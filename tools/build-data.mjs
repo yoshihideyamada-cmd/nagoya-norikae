@@ -25,6 +25,7 @@ for(const entry of stations){
  checkSide(entry,id)
  for(const spot of entry.spots||[]){
   if('out' in spot)assert(validOut(spot.out),id+' out: '+spot.out)
+  if('by' in spot)assert(spot.by.length&&spot.by.every(x=>['es','st'].includes(x)),id+' by: '+spot.by)
   if('step' in spot)assert(['up','down','flat'].includes(spot.step),id+' step: '+spot.step)
  }
 }

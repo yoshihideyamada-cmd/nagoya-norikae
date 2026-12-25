@@ -212,7 +212,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(readRoute('名古屋→東山線→伏見 8番出口'),/15番ドア.*降りたら左へ電車の後ろのほう。階段で向かいのホームへ渡り、エスカレーターか階段を上がる.*中改札口を出る/)
  assert.match(readRoute('星ヶ丘→東山線→一社 2番出口'),/正面の通路へ階段を下りて線路の下をくぐり、向かい側で南改札口へ上がる/)
  assert.match(readRoute('栄→名城線右回り→久屋大通 3A番出口'),/正面の階段へ階段を上がる.*南改札口を出る/)
- assert.match(readRoute('金山→名城線右回り→栄'),/前から6両目18番ドア.*栄で降りる降りたら左へ電車の後ろのほう。エスカレーターか階段を上がる.*南改札口を出る/)
+ assert.match(readRoute('金山→名城線左回り→自由ヶ丘'),/前から2両目5番ドア.*降りたら左へすぐ近くのエスカレーターか階段を、電車の後ろのほうへ上がる/)
+ assert.match(readRoute('金山→名城線右回り→栄'),/前から6両目18番ドア.*栄で降りる降りたら左へすぐ近くのエスカレーターか階段を、電車の後ろのほうへ上がる.*南改札口を出る/)
  assert.match(readRoute('08:10 発 金山 名古屋市営名城線右回り 3番ホーム 右側のドアが開きます 時刻表 4駅 08:19 着 栄'),/右のドアが開きます降りたら右へ/)
  assert.match(readRoute('高岳→桜通線→車道 1番出口'),/改札口を出る.*1番出口から外へ/)
  for(const [dir,door,ev,where] of [['右',10,11,'中央'],['左',1,1,'いちばん前']]){
@@ -415,7 +416,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  $('read').click()
  assert.match(result.firstChild.text,/前より.*金山で降りる.*西改札を出る/)
  assert.doesNotMatch(result.text,/へ出るなら|中央改札/)
- assert.match(result.children[1].text,/尾頭橋で降りる.*降りたら右へ.*階段を下りる/)
+ assert.match(result.children[1].text,/尾頭橋で降りる.*降りたら左へすぐ近くの階段を、電車の前のほうへ下りる/)
  $('clear').click()
  assert.equal(locations,0)
  await $('favorites').firstChild.firstChild.click()

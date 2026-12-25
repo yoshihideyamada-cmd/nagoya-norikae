@@ -13,7 +13,7 @@ import {railGuide} from '../js/positions.js'
 const net=network(data,places(data))
 const find=name=>net.stations.find(g=>g.name===name)
 const edge=(a,b)=>net.direct(net.byCode.get(a),net.byCode.get(b)).find(r=>r.steps===1&&r.to.code===b)
-test('旧版の便から保存した全隣接区間・出口・乗換方向と乗車位置が一致',()=>{
+test('全隣接区間・出口・乗換方向と乗車位置が一致',()=>{
  const seen=new Set()
  for(const [a,b,c,exit,elevator,expected] of fixture){
   const ride=edge(a,b)
@@ -26,6 +26,19 @@ test('旧版の便から保存した全隣接区間・出口・乗換方向と�
  }
  assert.equal(seen.size,190)
  assert.equal(fixture.length,1998)
+})
+test('改札名でも出口番号でも設備、方向案内、中央の順で選ぶ',()=>{
+ const {M16}=guide.platforms
+ const gate={name:'改札口',exits:['1'],down:[2,9,6,4],out:{down:{2:'front',6:'rear'}}}
+ const station={doorsPerTrain:18,doorsPerCar:3,gates:[gate],
+  down:gate.down.map(door=>({door,by:[door===4?'ev':'st']}))}
+ for(const options of [{gateName:'改札口'},{exit:'1'}]){
+  assert.equal(boarding(M16,'down',options).door,5)
+  assert.equal(boarding(station,'down',options).door,6)
+  assert.equal(boarding(station,'down',{...options,elevator:true}).door,4)
+  const escalator={...station,down:station.down.map(x=>x.door===9?{...x,by:['es']}:x)}
+  assert.equal(boarding(escalator,'down',options).door,9)
+ }
 })
 test('環状・名港直通・上飯田線と同社内の乗りかえ候補',()=>{
  const pair=(a,b)=>choices(net,find(a),find(b))
@@ -97,4 +110,18 @@ test('改札名に乗り換え先が付く駅でも、行き先に近い改札�
   }
  }
  assert(checked>5)
+})
+
+test('名鉄・JR・近鉄は上りならエスカレーター、下りなら階段もある所を選ぶ',()=>{
+ let up=0,down=0
+ for(const entry of source.stations){
+  const spots=(entry.spots||[]).filter(s=>s.by)
+  if(entry.src==='osm'||entry.hidden||spots.length<2||spots.length!==entry.spots.length||spots.some(s=>s.gate))continue
+  const {board}=railGuide(source,{stations:[]},{op:entry.operator,to:{name:entry.name},previous:entry.from})
+  const has=type=>spots.some(s=>s.by.includes(type))
+  const id=entry.name+' '+entry.from
+  if(spots.every(s=>s.step==='up')&&has('es')){assert(board.spot.by.includes('es'),id);up++}
+  if(spots.every(s=>s.step==='down')&&has('st')){assert(board.spot.by.includes('st'),id);down++}
+ }
+ assert(up>10&&down>10)
 })

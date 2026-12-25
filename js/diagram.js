@@ -7,18 +7,38 @@ function svg(tag,attrs,text){
  return node
 }
 
-export function gateDiagram(board,{side,out,title,detail}){
+// 右上がりを原形に、設備の傾きと矢印の向きを別々に反転する。
+function facility(map,type,x,y,sign,dy){
+ const mirror=sign*-dy
+ const ink={stroke:'var(--on)','stroke-width':2.3}
+ const icon=svg('g',{transform:'translate('+x+' '+y+') scale('+mirror+' 1)'})
+ if(type==='st'){
+  icon.append(svg('path',{...ink,d:'M-13 12h6V6h6V0h6v-6h6v-6h2'}))
+ }else{
+  icon.append(svg('path',{...ink,d:'M-13 7h5L6 -7h7v5H8L-6 12h-7Z M-5 3v-7l4 2h3'}),
+   svg('path',{stroke:'var(--on)','stroke-width':1.3,d:'M-8 10h5V5h5V0h5v-4h5'}),
+   svg('path',{fill:'var(--on)',d:'M-7.5 -8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0'}))
+ }
+ const arrow=type==='st'?'M-13 0L-2 -11m-7 0h7v7':'M3 13L13 3m-6 0h6v6'
+ icon.append(svg('path',{...ink,d:arrow,transform:dy<0?'':'rotate(180 '+(type==='st'?'-7.5 -5.5':'8 8')+')'}))
+ map.append(svg('rect',{x:x-17,y:y-17,width:34,height:34,rx:6,fill:'var(--button)'}),icon)
+}
+
+export function gateDiagram(board,{side,out,title,detail,step,by,via,walk}){
  const {door,car,doorsPerTrain,doorsPerCar}=board
  const above=side==='right',straight=out==='level'||out==='across'
- const trainY=above?66:18,platformY=above?21:63
+ const equipment=out!=='level'&&(step==='up'||step==='down')
+ const height=equipment?124:84
+ const trainY=above?height-18:18,platformY=above?21:63
+ const destination=via?'改札へ':(step==='up'?'上':'下')+'の階の改札へ'
  const x=52+216*(door?(door-.5)/doorsPerTrain:board.spot.pos)
  const y=trainY+(above?-12:12)
  const gateX=straight?x:out==='front'?21:299
  const start=door?'前から'+car+'両目の'+door+'番ドア':board.text
- const map=svg('svg',{class:'gateDiagram',viewBox:'0 0 320 84',role:'img',
-  'aria-label':'前が左の電車。'+start+'から改札へ。'+title+'。'+detail})
+ const map=svg('svg',{class:'gateDiagram',viewBox:'0 0 320 '+height,role:'img',
+  'aria-label':'前が左の電車。'+start+'で降りる。'+title+'。'+detail+(equipment?'。'+destination:'')})
  const label=(x,y,text,fill='currentColor')=>svg('text',{x,y:y+5,fill},text)
- map.append(svg('rect',{x:0,y:platformY-20,width:320,height:40,rx:8,fill:'var(--field)'}),
+ map.append(svg('rect',{x:0,y:equipment?(above?2:38):platformY-20,width:320,height:equipment?84:40,rx:8,fill:'var(--field)'}),
   label(21,trainY,'前'),label(299,trainY,'後ろ'))
  if(!door){
   const band=trainBand(board.text)
@@ -35,14 +55,34 @@ export function gateDiagram(board,{side,out,title,detail}){
    d:'M'+(left+1)+' '+(trainY+9)+'v-6q0 -15 '+(i?4:14)+' -15H'+(left+width-4)+'q3 0 3 3v18q0 3 -3 3H'+(left+4)+'q-3 0 -3 -3Z'}))
  }
  const sign=Math.sign(gateX-x)
- const tip=gateX-sign*24
  const dy=above?-1:1
+ const dot=svg('circle',{cx:x,cy:y,r:5,fill:'var(--accent)',stroke:'#111418','stroke-width':2})
+ if(equipment){
+  const types=['es','st'].filter(type=>by.includes(type))
+  const half=types.length===2?36:17
+  const cx=walk?(sign<0?half+4:316-half):Math.max(half+4,Math.min(316-half,x+sign*(half+12)))
+  const cy=y+dy*54
+  // 端では絵を内側に寄せ、矢印は手前の絵の範囲で向きを保つ。
+  const tip=straight?x:x+sign*Math.max(10,Math.abs(cx-x)-half+17)
+  const route=straight?'v'+(32*dy):'v'+(16*dy)+'H'+tip+'v'+(16*dy)
+  map.append(svg('path',{d:'M'+x+' '+y+route+'m-5 '+(-5*dy)+'l5 '+(5*dy)+'l5 '+(-5*dy),stroke:'currentColor','stroke-width':3}),dot)
+  types.forEach((type,i)=>facility(map,type,cx-half+17+i*38,cy,sign||1,step==='up'?-1:1))
+  const side=cx<=160?1:-1
+  const edge=cx+side*(half+6)
+  const caption=types.map(type=>type==='es'?'エスカレーター':'階段').join('・')
+  const note=(offset,y,text)=>svg('text',{x:edge+side*offset,y,fill:'currentColor','font-size':11.5,'text-anchor':side>0?'start':'end'},text)
+  map.append(note(0,cy-4,caption),
+   svg('path',{stroke:'currentColor',d:'M'+edge+' '+(cy+2)+'q0 9 '+(side*9)+' 9h'+(side*8)+'m'+(-side*4)+' -4l'+(side*4)+' 4l'+(-side*4)+' 4'}),
+   note(23,cy+16,destination))
+  return map
+ }
+ const tip=gateX-sign*24
  const arrow=straight?'M'+x+' '+y+'v'+(16*dy)+'m-5 '+(-5*dy)+'l5 '+(5*dy)+'l5 '+(-5*dy):
   'M'+x+' '+y+'V'+platformY+'H'+tip+'m'+(-6*sign)+' -6l'+(6*sign)+' 6l'+(-6*sign)+' 6'
  map.append(svg('path',{d:arrow,stroke:'currentColor','stroke-width':3}),
-  svg('circle',{cx:x,cy:y,r:5,fill:'var(--accent)',stroke:'#111418','stroke-width':2}),
+  dot,
   svg('rect',{x:gateX-19,y:platformY-13,width:38,height:26,rx:5,fill:'var(--button)'}),
-  label(gateX,platformY,'改札','var(--on)'))
+  label(gateX,platformY,out==='across'?'通路':'改札','var(--on)'))
  return map
 }
 

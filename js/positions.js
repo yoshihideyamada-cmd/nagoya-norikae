@@ -33,7 +33,10 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
   const unnamed=!next&&spots.every(s=>!s.gate)&&spots.some(s=>s.out)
   const stairs=spots.filter(s=>boardingGate?
    gateName(s.gate)===boardingGate||(!s.gate&&(single===boardingGate||unnamed)):!s.gate)
-  const spot=stairs.filter(s=>Number.isFinite(s.pos)).sort((a,b)=>Math.abs(a.pos-.5)-Math.abs(b.pos-.5))[0]
+  // 上りはエスカレーターを優先。下りは上り専用のことがあるため、階段もある所を優先する。
+  const ease=s=>!next&&s.by?.includes(s.step==='up'?'es':'st')
+  const spot=stairs.filter(s=>Number.isFinite(s.pos))
+   .sort((a,b)=>!!ease(b)-!!ease(a)||Math.abs(a.pos-.5)-Math.abs(b.pos-.5))[0]
   const pos=spot?.pos
   const guided=spot?.out&&(spot.step||spot.out==='level')
   if(!boardingGate&&!next&&!guided)return result

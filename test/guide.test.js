@@ -69,9 +69,9 @@ test('JRと地下鉄・名鉄を500m以内でまとめ、離れた駅は区別',
  assert.equal(places({stops:[{...point,code:'H01'}],railStations:[{op:'JR',...point,lat:35.005}]}).length,2)
 })
 
-test('同じ改札では中央に近い階段を選び、エレベーター指定を優先',()=>{
+test('降車はエスカレーター、鉄道乗り換えは中央寄り、エレベーター指定はどちらも優先',()=>{
  const gateName='北改札口'
- assert.equal(boarding(p.H08,'up',{gateName}).door,7)
+ assert.equal(boarding(p.H08,'up',{gateName}).door,5)
  assert.equal(boarding(p.H08,'up',{gateName,elevator:true}).door,2)
  const link=stations.links.find(l=>l.platform==='H08'&&l.gate===gateName)
  assert.equal(railBoard(p.H08,link,true,false).door,7)

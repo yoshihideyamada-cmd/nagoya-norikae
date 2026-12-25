@@ -31,8 +31,8 @@ export function exitGate(platform,dir,number,elevator=false){
 
 export function gateApproach(platform,dir,gateName,board,reportedSide){
  if(board?.spot){
-  const {out,step}=board.spot
-  return approach(out,step,reportedSide,board.doorSide,['st'])
+  const {out,step,by=['st']}=board.spot
+  return approach(out,step,reportedSide,board.doorSide,by)
  }
  if(!board?.door||board.approximate)return
  const gate=platform?.gates.find(g=>g.name===gateName)
@@ -47,16 +47,21 @@ function approach(out,step,reportedSide,doorSide,by,via,walk){
  if(out==='level')return {side,out,title:'すぐ横に改札',detail:'階段は使いません'}
  const equipment=[by?.includes('es')&&'エスカレーター',by?.includes('st')&&'階段'].filter(Boolean)
  if(!via&&(!equipment.length||!step))return
- const stairs=via||(step==='flat'?'階段は使いません':equipment.join('か')+'を'+(step==='up'?'上がる':'下りる'))
+ const move=step==='up'?'上がる':'下りる'
+ const stairs=via||(step==='flat'?'階段は使いません':equipment.join('か')+'を'+move)
+ // 線路の下をくぐる経路では、改札階へ上がる前にいったん下りる。
+ const firstStep=via?.startsWith('階段を下り')?'down':step
  if(out==='across'){
   const target=via||step==='flat'?'通路':by.includes('st')?'階段':'エスカレーター'
-  return {side,out,title:'正面の'+target+'へ',detail:stairs}
+  return {side,out,step:firstStep,by,via,title:'正面の'+target+'へ',detail:stairs}
  }
  const toward='電車の'+(out==='front'?'前':'後ろ')+'のほう'
  const right=(side==='left')===(out==='front')
  const title=side?'降りたら'+(right?'右':'左')+'へ':toward+'へ'
- const detail=(side?toward+(walk?'へ、':'。'):'')+(walk?'ホームの端まで歩く。':'')+stairs
- return {side,out,title,detail}
+ const detail=!via&&!walk&&step!=='flat'
+  ?'すぐ近くの'+equipment.join('か')+'を'+(side?'、'+toward+'へ':'')+move
+  :(side?toward+(walk?'へ、':'。'):'')+(walk?'ホームの端まで歩く。':'')+stairs
+ return {side,out,step:firstStep,by,via,walk,title,detail}
 }
 function platformWalk(platform,dir,gate,door){
  if(!gate?.walk?.[dir])return {}
@@ -105,9 +110,11 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,ex
  }
  if(!doors)return
  const candidates=[...new Set(doors)].filter(n=>Number.isInteger(n)&&n>0&&n<=doorsPerTrain)
- if(gateName){
+ if(gate&&!approximate){
   const stairs=n=>by(n,'st')||by(n,'es')
-  candidates.sort(centerFirst(doorsPerTrain)).sort((a,b)=>Number(stairs(b))-Number(stairs(a)))
+  const hasOut=n=>Boolean(gate.out?.[dir]?.[n])
+  const center=centerFirst(doorsPerTrain)
+  candidates.sort((a,b)=>stairs(b)-stairs(a)||by(b,'es')-by(a,'es')||hasOut(b)-hasOut(a)||center(a,b))
  }
  if(elevator&&!approximate)candidates.sort((a,b)=>Number(by(b,'ev'))-Number(by(a,'ev')))
  const [door,second]=candidates
