@@ -933,10 +933,11 @@ function showDiagram(box,way){
  open.append(map,el('small','案内図を拡大'))
  box.append(open)
 }
-function turnIcon(maneuver){
+const compass=['北','北東','東','南東','南','南西','西','北西']
+function turnIcon(maneuver,bearing=-1){
  const svg=icon('walk'),p=svg.firstChild
  const turn=maneuver.endsWith('_RIGHT')||maneuver.endsWith('_LEFT')
- if(!turn&&!['STRAIGHT','DEPART','NAME_CHANGE'].includes(maneuver))return svg
+ if(bearing<0&&!turn&&!['STRAIGHT','NAME_CHANGE'].includes(maneuver))return svg
  let d='M12 21V3m-6 6 6-6 6 6'
  if(turn){
   d='M5 21V9h16m-6-6 6 6-6 6'
@@ -945,28 +946,45 @@ function turnIcon(maneuver){
   else if(maneuver.includes('SHARP'))d='M5 21V3l15 13m-9 0h9V7'
   if(maneuver.endsWith('_LEFT'))p.setAttribute('transform','translate(24 0) scale(-1 1)')
  }
+ if(bearing>=0)p.setAttribute('transform','rotate('+bearing*45+' 12 12)')
  p.setAttribute('d',d)
  return svg
+}
+function walkAction(maneuver){
+ const side=maneuver.endsWith('_LEFT')?'左':maneuver.endsWith('_RIGHT')?'右':''
+ if(maneuver.startsWith('UTURN'))return side+'に折り返す'
+ if(maneuver.startsWith('TURN_SLIGHT'))return '斜め'+side+'へ'
+ if(maneuver.startsWith('FORK')||maneuver.startsWith('KEEP'))return side+'の道へ'
+ if(maneuver.startsWith('TURN'))return side+'に曲がる'
+ if(maneuver==='STRAIGHT'||maneuver==='NAME_CHANGE')return 'まっすぐ進む'
+ return ''
 }
 const meters=m=>'約'+(m?Math.max(10,Math.round(m/10)*10):0)+'m'
 const alightTime=stop=>stop.arrival||(stop.kind==='発'?undefined:stop.time)
 function arrival(box,info,from){
  const name=destination.facility||destination.name
- const holder=el('div')
+ const preview=el('div'),holder=el('div')
  box.append(el('h3',from+'から目的地まで','transfer'))
- box.append(holder)
+ box.append(preview,holder)
  timeline(holder,'pin',(info.seconds!=null?'歩いて約'+Math.ceil(info.seconds/60)+'分　':'')+name)
  if(!info.origin||info.pending||info.way?.direct||info.way?.center||!client.enabled()||!(showing||pasted))return
  // 各描画の専用領域だけを更新する。選び直すと以前の領域は画面から外れる。
- client.directions(info.origin,destination).then(route=>{
+ const ready=client.directions(info.origin,destination)
+ ready.then(route=>{
   if(!route||holder.isConnected===false)return
   holder.replaceChildren()
   const more=el('details',null,'moreSteps')
   more.append(el('summary','続きを見る'))
   route.steps.forEach(({text,m,maneuver},i)=>{
-   const row=el('div',null,'step turn'),description=el('span',text)
-   description.append(el('small',meters(m)))
-   row.append(turnIcon(maneuver),description)
+   const row=el('div',null,'step turn'),visual=el('span',null,'turnVisual')
+   const direction=maneuver==='DEPART'&&text.match(/^([東西南北]{1,2})(?:方向)?に/)?.[1]
+   const bearing=compass.indexOf(direction)
+   const description=el('div',null,'turnDetail')
+   const action=bearing>=0?direction+'へ':walkAction(maneuver)
+   visual.append(el('span',String(i+1)),turnIcon(maneuver,bearing))
+   description.append(el('strong',action||text),el('span',meters(m),'turnDistance'))
+   if(action&&action!==text)description.append(el('small',text))
+   row.append(visual,description)
    const parent=i<4?holder:more
    parent.append(row)
   })
@@ -976,6 +994,7 @@ function arrival(box,info,from){
   holder.append(el('small','Google Maps','credit'))
   for(const warning of route.warnings)holder.append(el('small',warning,'credit'))
  })
+ return {preview,ready}
 }
 function train(board){
  const diagram=el('div',null,'train')
@@ -1018,7 +1037,7 @@ function exitGuide(info,ride,by){
  const seconds=state.comparison?.seconds[candidates.indexOf(chosen)]
  return {...info,...info.select(chosen),seconds,pending:state.pending&&!manual}
 }
-function routeMap(box,bar,origin,title,by){
+function routeMap(box,bar,origin,title,by,walking){
  const url=by==='walking'&&client.embed(origin,destination)
  if(!url){
   const link=activeSlot?button(by==='walking'?'歩く道':'地図を開く',null,by==='walking'?'':'primary'):el('a','歩く道')
@@ -1035,22 +1054,27 @@ function routeMap(box,bar,origin,title,by){
   return
  }
  function show(){
-  walk.map=true
   const frame=el('iframe')
   frame.title=title+'から目的地までの徒歩経路'
   frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin')
+  frame.setAttribute('loading','lazy')
   frame.src=url
   holder.replaceChildren(frame)
  }
  const holder=el('div',null,'walkingMap')
  if(walk.map)show()
+ if(walking)walking.ready.then(route=>{
+  if(route&&holder.isConnected!==false&&!holder.firstChild)show()
+ })
  const open=button('歩く道',()=>{
+  walk.map=true
   if(!holder.firstChild)show()
   holder.scrollIntoView({block:'center'})
  })
  open.setAttribute('aria-label','歩く道を地図で見る')
  bar.append(open)
- box.append(holder)
+ const container=walking?.preview||box
+ container.append(holder)
 }
 const platformName=value=>value?.replace(/\s*番.*$/,'番のりば')
 function ridePlatform(ride,node){
@@ -1132,7 +1156,7 @@ function render(focus=false){
  const lift=$('lift').checked,last=nodes.at(-1),time=arrivalMinutes(last.arrival||last.time)
  const by=registeredStop(last.station)?.by||'walking'
  const onwardText=by==='transit'?'ここからバス。のりばは駅の案内板で確認':'ここから'+modes[by]
- let final,exitRow,skipWalk
+ let final,exitRow,skipWalk,walkingPreview
  for(const [i,r] of rides.entries()){
   if(i===skipWalk)continue
   const box=el('section',null,'ride')
@@ -1151,7 +1175,7 @@ function render(focus=false){
    if(stop.station?.placeId)box.append(el('small','Google Maps','credit'))
    if(stop===last&&destination){
     final={origin:Number.isFinite(last.station?.lat)?last.station:undefined}
-    arrival(box,final,stop.station?.name||stop.name)
+    walkingPreview=arrival(box,final,stop.station?.name||stop.name)
    }
    if(stop.busFrom)timeline(box,'walk','次はバス停「'+stop.busFrom+'」'+(stop.platform||'')+'へ')
    else if(rides[i+1])timeline(box,'walk',nextBoarding(rides[i+1],stop))
@@ -1273,7 +1297,7 @@ function render(focus=false){
   if(b?.exit)exitSign(timeline(box,'exit'),{number:b.exit},'乗りかえ')
   if(onward)timeline(box,'walk',onward+'の案内板に沿って進み、'+nextBoarding(guideNext,nextLeg))
   if(end&&by!=='walking')timeline(box,'pin',onwardText)
-  else if(end&&destination)arrival(box,info,r.to.name+'駅')
+  else if(end&&destination)walkingPreview=arrival(box,info,r.to.name+'駅')
   if(closed)box.append(el('p',number+'番出口は閉まっている時間です。','warning'))
  }
  if(destination){
@@ -1303,7 +1327,7 @@ function render(focus=false){
   if((by!=='walking'||!direct)&&(rides.at(-1)||final?.origin)){
    const station=rides.at(-1)?.to||last.station
    walk??={}
-   routeMap(box,bar,final?.origin||station,final?.label||station.name+(station.bus?'':'駅'),by)
+   routeMap(box,bar,final?.origin||station,final?.label||station.name+(station.bus?'':'駅'),by,walkingPreview)
   }
   box.append(change,bar)
   result.append(box)

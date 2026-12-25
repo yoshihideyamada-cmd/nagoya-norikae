@@ -154,6 +154,16 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .step details button{width:100%}
 .step.pin small{grid-column:2}
 .turn small,.credit{display:block;color:var(--muted)}
+.walkingMap:has(iframe){margin:8px 0 12px}
+.walkingMap iframe{display:block;height:clamp(240px,37dvh,320px);background:var(--field)}
+.step.turn{grid-template-columns:68px 1fr;gap:12px;padding:10px 0}
+.step.turn:has(+.turn):before{left:33px;top:74px}
+.turnVisual{display:grid;place-items:center;position:relative;width:68px;height:64px;background:var(--field);border-radius:12px;color:var(--ink)}
+.turnVisual>span{position:absolute;top:4px;left:5px;min-width:1.6em;padding:0 .2em;border-radius:6px;text-align:center;color:#111418;background:var(--accent);font-size:.75rem;font-weight:800}
+.turnVisual svg{width:36px;height:36px;margin:8px 0 0 8px}
+.turnDetail{align-self:center}
+.turnDetail strong{display:inline;color:var(--ink)}
+.turnDistance{display:inline-block;margin-left:.5em;font-weight:700}
 .moreSteps summary,.credit{padding-left:32px}
 .mapPreview{width:100%;display:block;padding:0 0 6px;background:var(--field);overflow:hidden}
 .mapPreview small{color:var(--muted)}
