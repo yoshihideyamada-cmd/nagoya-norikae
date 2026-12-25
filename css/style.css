@@ -166,7 +166,10 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .turnVisual svg{width:36px;height:36px;margin:8px 0 0 8px}
 .turnDetail{align-self:center}
 .turnDetail strong{display:inline;color:var(--ink)}
-.turnDistance{display:inline-block;margin-left:.5em;font-weight:700}
+.turnDetail .turnFrom{font-weight:700;margin-bottom:2px}
+.walkStart{padding:10px 12px;background:var(--field);border-radius:10px;margin:8px 0}
+.walkStart small{margin-top:4px}
+.walkPoint{display:inline-flex;min-height:44px;align-items:center;font-size:.875rem}
 .moreSteps summary,.credit{padding-left:32px}
 .mapPreview{width:100%;display:block;padding:0 0 6px;background:var(--field);overflow:hidden}
 .mapPreview small{color:var(--muted)}

@@ -346,16 +346,25 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal(directions.length,3)
  assert.equal(directions[2].body.origin.location.latLng.latitude,35.17021)
  const response=text=>({routes:[{duration:'129s',distanceMeters:321,warnings:['歩道に注意'],legs:[{
-  steps:Array.from({length:6},(_,i)=>({distanceMeters:118,navigationInstruction:{instructions:text+i,maneuver:'TURN_RIGHT'}}))
+  steps:Array.from({length:6},(_,i)=>({
+   distanceMeters:118,
+   startLocation:{latLng:{latitude:35.17021+i*.001,longitude:136.90799}},
+   endLocation:{latLng:{latitude:35.17021+(i+1)*.001,longitude:136.90799}},
+   navigationInstruction:{instructions:text+i,maneuver:i?'TURN_RIGHT':'DEPART'}
+  }))
  }]}]})
  directions[2].reply(response('右に曲がる'))
  await new Promise(resolve=>setImmediate(resolve))
  const turns=all(result).filter(e=>e.className==='step turn')
  assert.equal(turns.length,6)
  assert.equal(turns[0].firstChild.firstChild.text,'1')
- assert.equal(turns[0].firstChild.children[1].firstChild.d,'M5 21V9h16m-6-6 6 6-6 6')
+ assert.equal(turns[1].firstChild.children[1].firstChild.d,'M5 21V9h16m-6-6 6 6-6 6')
  assert.deepEqual(turns.map(e=>e.firstChild.firstChild.text),['1','2','3','4','5','6'])
- assert.match(turns[0].text,/右に曲がる約120m右に曲がる0/)
+ assert.match(turns[0].text,/3番出口から歩き始める.*最初に進む道を地図で見る/)
+ assert.match(turns[1].text,/前の地点から約120m進んだ所で進んできた向きから右に曲がる.*この曲がり角を地図で見る/)
+ const corner=new URL(all(turns[1]).find(e=>e.className==='walkPoint').href)
+ assert.equal(corner.pathname,'/maps/search/')
+ assert.equal(corner.searchParams.get('query'),(35.17021+.001)+',136.90799')
  assert.equal(frame().loading,'lazy')
  assert.match(frame().title,/3番出口.*徒歩経路/)
  const more=all(result).find(e=>e.className==='moreSteps')
@@ -799,7 +808,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.deepEqual(directions.at(-1).body.destination,{placeId:'mock'})
  directions.at(-1).reply(response('自宅への道順'))
  await new Promise(resolve=>setImmediate(resolve))
- assert.match(result.text,/右に曲がる約120m自宅への道順0/)
+ assert.match(result.text,/約120m進んだ所で進んできた向きから右に曲がる自宅への道順1/)
  assert.doesNotMatch(JSON.stringify([...store]),/自宅への道順/)
  $('clear').click()
  offline=true

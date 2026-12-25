@@ -25,6 +25,7 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
  function select(x){
   const gate=gateName(x?.way?.gate||x?.gate)
   const steps=gate?[gate+'を出る']:[]
+  if(x?.outside&&x.origin?.approach)steps.push(x.origin.approach)
   if(x?.outside)steps.push(x.label+'から外へ')
   const way=x?.way||{gate,steps}
   const boardingGate=gate||single
@@ -58,7 +59,8 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
   return fallback?.board?fallback:{needsGoal:!!entry}
  }
  const options=(points,outside)=>points.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon))
-  .map(origin=>({origin,label:outside?origin.name:gateName(origin.name),gate:outside?gateName(origin.gate):origin.name,outside,m:distance(origin,target)}))
+  .map(origin=>({origin,label:outside?origin.name:gateName(origin.name),
+   gate:outside?gateName(lift&&origin.liftGate||origin.gate):origin.name,outside,m:distance(origin,target)}))
   .sort((a,b)=>a.m-b.m)
  let choices=options(exits,true)
  if(!choices.length)choices=options(gates,false)

@@ -13,6 +13,15 @@ import {railGuide} from '../js/positions.js'
 const net=network(data,places(data))
 const find=name=>net.stations.find(g=>g.name===name)
 const edge=(a,b)=>net.direct(net.byCode.get(a),net.byCode.get(b)).find(r=>r.steps===1&&r.to.code===b)
+test('名鉄金山の徒歩は改札から総合駅の出口へ案内し、屋外から始める',()=>{
+ const ride={op:'名鉄',to:{name:'金山'},previous:'神宮前'}
+ const south=railGuide(data.positions,railExits,ride,false,undefined,{lat:35.14,lon:136.899})
+ assert.deepEqual(south.way.steps,['西改札を出る','総合駅の通路で「南口」の表示に沿って進む','南口から外へ'])
+ assert.deepEqual([south.origin.lat,south.origin.lon],[35.14253,136.90091])
+ assert.match(south.origin.cue,/右手に金山南ビル/)
+ const north=railGuide(data.positions,railExits,ride,true,undefined,{lat:35.144,lon:136.901})
+ assert.deepEqual(north.way.steps,['西改札を出る','総合駅の通路で「北口」の表示に沿って進む','北口から外へ'])
+})
 test('全隣接区間・出口・乗換方向と乗車位置が一致',()=>{
  const seen=new Set()
  for(const [a,b,c,exit,elevator,expected] of fixture){

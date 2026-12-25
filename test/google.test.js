@@ -99,7 +99,7 @@ test('出口からの徒歩手順は旧版の利用回数に関係なく取得�
  const {url,options}=state.calls[0]
  assert.equal(url,'https://routes.googleapis.com/directions/v2:computeRoutes')
  assert.equal(options.method,'POST')
- assert.equal(options.headers['X-Goog-FieldMask'],'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction')
+ assert.equal(options.headers['X-Goog-FieldMask'],'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction,routes.legs.steps.startLocation,routes.legs.steps.endLocation')
  const p={location:{latLng:{latitude:35,longitude:136}}}
  assert.deepEqual(JSON.parse(options.body),{origin:p,destination:{placeId:'private'},travelMode:'WALK',languageCode:'ja',units:'METRIC'})
  await client.directions(origin,origin)

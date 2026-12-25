@@ -935,10 +935,10 @@ function showDiagram(box,way){
  box.append(open)
 }
 const compass=['北','北東','東','南東','南','南西','西','北西']
-function turnIcon(maneuver,bearing=-1){
+function turnIcon(maneuver,relative){
  const svg=icon('walk'),p=svg.firstChild
  const turn=maneuver.endsWith('_RIGHT')||maneuver.endsWith('_LEFT')
- if(bearing<0&&!turn&&!['STRAIGHT','NAME_CHANGE'].includes(maneuver))return svg
+ if(relative==null&&!turn&&!['STRAIGHT','NAME_CHANGE'].includes(maneuver))return svg
  let d='M12 21V3m-6 6 6-6 6 6'
  if(turn){
   d='M5 21V9h16m-6-6 6 6-6 6'
@@ -947,7 +947,7 @@ function turnIcon(maneuver,bearing=-1){
   else if(maneuver.includes('SHARP'))d='M5 21V3l15 13m-9 0h9V7'
   if(maneuver.endsWith('_LEFT'))p.setAttribute('transform','translate(24 0) scale(-1 1)')
  }
- if(bearing>=0)p.setAttribute('transform','rotate('+bearing*45+' 12 12)')
+ if(relative!=null)p.setAttribute('transform','rotate('+relative*45+' 12 12)')
  p.setAttribute('d',d)
  return svg
 }
@@ -959,6 +959,28 @@ function walkAction(maneuver){
  if(maneuver.startsWith('TURN'))return side+'に曲がる'
  if(maneuver==='STRAIGHT'||maneuver==='NAME_CHANGE')return 'まっすぐ進む'
  return ''
+}
+function departureAction(origin,{start,maneuver,text}){
+ const facing=compass.indexOf(origin.facing)
+ if(facing<0||!start||distance(origin,start)>25||maneuver!=='DEPART')return
+ const heading=compass.indexOf(text.match(/^([東西南北]{1,2})(?:方向)?に/)?.[1])
+ if(heading<0)return
+ const relative=(heading-facing+8)%8
+ const action=['まっすぐ','右斜め前へ','右へ',null,null,null,'左へ','左斜め前へ'][relative]
+ if(action)return {action,relative}
+}
+function walkPointLink(step,first){
+ if(!step.start)return
+ const point=p=>p.lat+','+p.lon
+ const edge=(first||step.maneuver==='DEPART')&&step.end&&distance(step.start,step.end)>1
+ const params=edge?{api:1,travelmode:'walking',origin:point(step.start),destination:point(step.end)}:{api:1,query:point(step.start)}
+ const title=edge?(first?'最初に進む道を地図で見る':'ここから進む道を地図で見る'):first?'出発地点を地図で見る':
+  /(?:LEFT|RIGHT)$/.test(step.maneuver)?'この曲がり角を地図で見る':'この地点を地図で見る'
+ const link=el('a',title,'walkPoint')
+ link.href='https://www.google.com/maps/'+(edge?'dir':'search')+'/?'+new URLSearchParams(params)
+ link.target='_blank'
+ link.rel='noopener noreferrer'
+ return link
 }
 const meters=m=>'約'+(m?Math.max(10,Math.round(m/10)*10):0)+'m'
 const alightTime=stop=>stop.arrival||(stop.kind==='発'?undefined:stop.time)
@@ -974,6 +996,13 @@ function arrival(box,info,from){
  const name=destination.facility||destination.name
  const preview=el('div'),holder=el('div')
  box.append(el('h3',from+'から目的地まで','transfer'))
+ const startName=info.label||info.way?.exit?.ref||from
+ if(info.origin&&!info.way?.direct&&!info.way?.center){
+  const start=el('div',null,'walkStart')
+  start.append(el('strong','徒歩の出発地点　'+startName))
+  if(info.origin.cue)start.append(el('small',info.origin.cue))
+  box.append(start)
+ }
  box.append(preview,holder)
  timeline(holder,'pin',(info.seconds!=null?'歩いて約'+Math.ceil(info.seconds/60)+'分　':'')+name)
  if(info.way?.direct||info.way?.center)return
@@ -999,21 +1028,30 @@ function arrival(box,info,from){
   holder.replaceChildren()
   const more=el('details',null,'moreSteps')
   more.append(el('summary','続きを見る'))
-  route.steps.forEach(({text,m,maneuver},i)=>{
+  route.steps.forEach((step,i)=>{
+   const {text,maneuver}=step
    const row=el('div',null,'step turn'),visual=el('span',null,'turnVisual')
-   const direction=maneuver==='DEPART'&&text.match(/^([東西南北]{1,2})(?:方向)?に/)?.[1]
-   const bearing=compass.indexOf(direction)
    const description=el('div',null,'turnDetail')
-   const action=bearing>=0?direction+'へ':walkAction(maneuver)
-   visual.append(el('span',String(i+1)),turnIcon(maneuver,bearing))
-   description.append(el('strong',action||text),el('span',meters(m),'turnDistance'))
-   if(action&&action!==text&&!(bearing>=0&&text===direction+'に進む'))description.append(el('small',text))
+   const direction=i===0&&departureAction(info.origin,step)
+   const action=i?(maneuver==='DEPART'?'この地点から次の道へ':walkAction(maneuver)):
+    direction?'出口を背にして'+direction.action+'進む':startName+'から歩き始める'
+   const incoming=i?route.steps[i-1].m:0
+   const turning=/(?:LEFT|RIGHT)$/.test(maneuver)
+   visual.append(el('span',String(i+1)),turnIcon(i?maneuver:'DEPART',direction?.relative))
+   if(i)description.append(el('small',incoming?'前の地点から'+meters(incoming)+'進んだ所で':'前の手順に続いて','turnFrom'))
+   description.append(el('strong',i&&turning&&action?'進んできた向きから'+action:action||text))
+   if(!i&&step.m)description.append(el('small','次の案内地点まで'+meters(step.m)))
+   if(action&&action!==text&&!/^[東西南北]{1,2}(?:方向)?に進む[。.]?$/.test(text))description.append(el('small',text))
+   const link=walkPointLink(step,i===0)
+   if(link)description.append(link)
    row.append(visual,description)
    const parent=i<4?holder:more
    parent.append(row)
   })
   if(route.steps.length>4)holder.append(more)
   const pin=timeline(holder,'pin',name)
+  const lastDistance=route.steps.at(-1).m
+  if(lastDistance)pin.append(el('small','最後の案内地点から'+meters(lastDistance)+'で到着'))
   pin.append(el('small','歩いて約'+route.minutes+'分・'+meters(route.m)))
   holder.append(el('small','Google Maps','credit'))
   for(const warning of route.warnings)holder.append(el('small',warning,'credit'))
