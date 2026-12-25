@@ -1,11 +1,13 @@
 import {distance} from './places.js'
 
-export function navitimeURL(from,to){
+export function navitimeURL(from,to,fromName,toName){
  const valid=code=>typeof code==='string'&&/^\d{8}$/.test(code)
  const direct=valid(from)&&valid(to)
  const url=new URL('https://www.navitime.co.jp/transfer/'+(direct?'searchlist':''))
  if(valid(from))url.searchParams.set('orvStationCode',from)
  if(valid(to))url.searchParams.set('dnvStationCode',to)
+ if(!direct&&valid(from)&&fromName)url.searchParams.set('orvStationName',fromName)
+ if(!direct&&valid(to)&&toName)url.searchParams.set('dnvStationName',toName)
  return url.href
 }
 

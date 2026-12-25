@@ -261,7 +261,8 @@ function launchButtons(complete){
  if(!complete)return
  const code=station=>navitimeCodes[station.bus?'bus':'rail']?.[stationId(station)]
  const fromCode=code(from),toCode=code(to)
- link.href=navitimeURL(fromCode,toCode)
+ const name=station=>station.bus?station.name:station.name+(station.area||'')
+ link.href=navitimeURL(fromCode,toCode,name(from),name(to))
  const missing=[!fromCode&&'出発「'+from.name+'」',!toCode&&'到着「'+to.name+'」'].filter(Boolean)
  link.textContent=missing.length?'乗換NAVITIMEのWeb版を開く':'乗換NAVITIMEのWeb版で検索'
  hint.textContent=opened?'Web版で経路の詳細を開き、出発から到着までの文字をコピーしてください。':
