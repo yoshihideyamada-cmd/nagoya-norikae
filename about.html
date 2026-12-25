@@ -20,7 +20,7 @@
 <p>自宅・職場への徒歩の道案内では、登録した場所の位置情報または場所のIDをGoogleに送ります。</p>
 <p>徒歩時間の比較のために目的地と出口候補の位置を Google に送ります。選んだ出口から目的地までの徒歩の道順を調べるときは、出口の位置と目的地の場所IDまたは位置を Google に送ります。地図を開くときは目的地と選んだ出口（出口が不明なら駅）の位置を送ります。</p>
 <details id="personal"><summary>この端末のキーを設定する</summary>
-<p>個人の Google Maps Platform キーはこの端末にだけ保存し、Google 以外には送りません。個人のキーを優先します。</p>
+<p>個人の Google Maps Platform キーはこの端末にだけ保存し、Google 以外には送りません。個人のキーを優先します。徒歩の道順は、個人のキーでアクセスが拒否された場合に公開サイトのキーで再取得します。</p>
 <label>API キー<input type="password" id="key" autocomplete="off" spellcheck="false"></label>
 <div class="row"><button id="storeKey">保存</button><button id="deleteKey">消す</button><button id="testKey">試す</button></div>
 <p id="keyResult" role="status"></p></details></section>

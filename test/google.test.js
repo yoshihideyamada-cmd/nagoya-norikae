@@ -25,7 +25,8 @@ function mock(t,key=secret){
     return answer({key})
    }
    calls.push({url,options})
-   if(state.status!==200)return {status:state.status}
+   const status=state.statuses?.shift()??state.status
+   if(status!==200)return {status}
    if(state.matrix)return answer(state.matrix)
    return answer(options.method==='GET'?{id:'abc',location:{latitude:35.17,longitude:136.9}}:
     {suggestions:Array(6).fill(prediction)})
@@ -85,13 +86,13 @@ test('出口から徒歩で向かう道順の指定、同時取得の共有、�
   {...step,navigationInstruction:{instructions:'長'.repeat(501)}},{...step,distanceMeters:-1}]}]}]}
  const get=()=>client.directions(origin,target)
  state.online=false
- assert.equal(await get(),undefined)
+ assert.deepEqual(await get(),{error:'offline'})
  state.online=true
- assert.equal(await client.directions(origin,points[1]),undefined)
- assert.equal(await client.directions(origin),undefined)
+ assert.deepEqual(await client.directions(origin,points[1]),{error:'range'})
+ assert.deepEqual(await client.directions(origin),{error:'range'})
  const [a,b]=await Promise.all([get(),get()])
  assert.equal(a,b)
- assert.deepEqual(a,{minutes:2,m:122,warnings:[],steps:[{text:'左に曲がる',maneuver:'TURN_LEFT',m:122}]})
+ assert.deepEqual(a.route,{minutes:2,m:122,warnings:[],steps:[{text:'左に曲がる',maneuver:'TURN_LEFT',m:122}]})
  assert.equal(state.calls.length,1)
  const {url,options}=state.calls[0]
  assert.equal(url,'https://routes.googleapis.com/directions/v2:computeRoutes')
@@ -102,21 +103,43 @@ test('出口から徒歩で向かう道順の指定、同時取得の共有、�
  await client.directions(origin,origin)
  assert.deepEqual(JSON.parse(state.calls[1].options.body).destination,p)
  for(let i=0;i<29;i++)await client.compare([origin],target)
- assert.equal(await client.directions({...origin,lat:35.001},target),undefined)
+ assert.equal(state.calls.length,20)
+ for(let i=1;i<=10;i++)assert.ok((await client.directions({...origin,lat:35+i*.0001},target)).route)
+ assert.deepEqual(await client.directions({...origin,lat:35.002},target),{error:'limit'})
  assert.equal(state.calls.length,30)
  assert.equal(await get(),a)
  assert.doesNotMatch(JSON.stringify([...state.store]),/private|左に曲がる|136/)
 })
-test('徒歩の返事が壊れている場合や通信失敗では手順を返さない',async t=>{
+test('不明な徒歩手順は出さず、一時的な障害の後は同じ条件で取得できる',async t=>{
  const state=mock(t),p=points[0]
  const r={distanceMeters:100,duration:'30s',legs:[{steps:[{distanceMeters:100,navigationInstruction:{instructions:'直進'}}]}]}
  for(const bad of [null,{}, {...r,legs:[null]}, {...r,duration:[]},{...r,warnings:[{}]},
   {...r,distanceMeters:-1},{...r,legs:[{steps:[{distanceMeters:1,navigationInstruction:{instructions:[]}}]}]}]){
   state.matrix={routes:[bad]}
-  assert.equal(await googleClient().directions(p,p),undefined)
+  assert.deepEqual(await googleClient().directions(p,p),{error:'unavailable'})
  }
- state.status=500
- assert.equal(await googleClient().directions(p,p),undefined)
+ const client=googleClient()
+ state.matrix={routes:[r]}
+ state.statuses=[503,503]
+ assert.deepEqual(await client.directions(p,p),{error:'network'})
+ state.statuses=[503,200]
+ assert.equal((await client.directions(p,p)).route.steps[0].text,'直進')
+ assert.equal(state.calls.length,11)
+})
+test('個人のキーに権限がない場合は公開キーを使い、通信が戻っても応答は再利用する',async t=>{
+ const state=mock(t),client=googleClient(),p=points[0]
+ state.store.set(keyName,'personal')
+ navigator.locks={request:()=>Promise.reject(Error('Storage access denied'))}
+ state.matrix={routes:[{distanceMeters:100,duration:'30s',legs:[{steps:[{distanceMeters:100,navigationInstruction:{instructions:'直進'}}]}]}]}
+ state.statuses=[403,200]
+ const result=await client.directions(p,p)
+ assert.equal(result.route.steps[0].text,'直進')
+ assert.deepEqual(state.calls.map(c=>c.options.headers['X-Goog-Api-Key']),['personal',secret])
+ assert.equal(JSON.parse(state.store.get('nagoya-routes-count')).count,2)
+ assert.equal(await client.directions(p,p),result)
+ state.statuses=[429]
+ assert.deepEqual(await client.directions(p,{...p,placeId:'different'}),{error:'busy'})
+ assert.equal(state.calls.length,3)
 })
 test('徒歩行列の列・行、部分失敗、通信不可、日次上限と保存内容',async t=>{
  const state=mock(t),client=googleClient()
@@ -145,9 +168,9 @@ test('徒歩行列の列・行、部分失敗、通信不可、日次上限と�
  assert.equal(await compare(),undefined)
  state.status=200
  state.matrix=[row(1),row(0)]
- for(let i=8;i<30;i++)assert.deepEqual(await compare(),{index:1,seconds:[90,45.5]})
+ for(let i=8;i<20;i++)assert.deepEqual(await compare(),{index:1,seconds:[90,45.5]})
  assert.equal(await googleClient().compare(points,points[0]),undefined)
- assert.equal(state.calls.length,30)
+ assert.equal(state.calls.length,20)
  assert.deepEqual(Object.keys(JSON.parse(state.store.get('nagoya-routes-count'))),['date','count'])
 })
 test('キーなしの比較と埋め込み、徒歩地図の座標と場所ID',async t=>{

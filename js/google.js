@@ -10,13 +10,17 @@ const day=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10)
 async function reserve(key,limit){
  function increment(){
   const id=key+'-count',date=day()
-  const saved=JSON.parse(localStorage.getItem(id)||'null')
+  let saved
+  try{saved=JSON.parse(localStorage.getItem(id)||'null')}catch{}
   const count=saved?.date===date?saved.count:0
   if(!Number.isInteger(count)||count<0||count>=limit)return false
   localStorage.setItem(id,JSON.stringify({date,count:count+1}))
   return true
  }
- try{return await (navigator.locks?navigator.locks.request(key,increment):increment())}catch{return false}
+ try{
+  if(navigator.locks)return await navigator.locks.request(key,increment)
+ }catch{}
+ try{return increment()}catch{return null}
 }
 const validPoint=p=>Number.isFinite(p?.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180
 const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,512}$/.test(id)
@@ -119,43 +123,67 @@ export function googleClient(){
   const {data}=await request('/'+stop.placeId+'?languageCode=ja&regionCode=JP','id,location,displayName',signal)
   if(data?.id===stop.placeId)return busPlace(data)
  }
- async function routes(path,mask,body){
+ async function routes(path,mask,body,limit,secret){
   await ready
-  const secret=key()
-  if(!secret||navigator.onLine===false)return
+  secret??=key()
+  if(!secret)return {error:'settings'}
+  if(navigator.onLine===false)return {error:'offline'}
+  const reserved=await reserve('nagoya-routes',limit)
+  if(reserved!==true)return {error:reserved===null?'storage':'limit'}
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),8000)
   try{
-   if(!await reserve('nagoya-routes',30))return
    const r=await fetch('https://routes.googleapis.com/'+path,{
-    method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000),
+    method:'POST',cache:'no-store',redirect:'error',signal:controller.signal,
     referrerPolicy:'strict-origin-when-cross-origin',
     headers:{'Content-Type':'application/json','X-Goog-Api-Key':secret,
      'X-Goog-FieldMask':mask},
     body:JSON.stringify({...body,travelMode:'WALK'})
    })
-   if(!r.ok)return
-   return await r.json()
-  }catch{}
+   if(r.ok)return {data:await r.json()}
+   if(r.status===401||r.status===403)return {error:'settings'}
+   if(r.status===429)return {error:'busy'}
+   return {error:r.status===408||r.status>=500?'network':'unavailable'}
+  }catch{
+   return {error:navigator.onLine===false?'offline':'network'}
+  }finally{clearTimeout(timer)}
  }
  const point=({lat,lon})=>({location:{latLng:{latitude:lat,longitude:lon}}})
  async function compare(origins,target){
   if(!origins.length||origins.length>5)return
   const wrap=p=>({waypoint:point(p)})
-  const rows=await routes('distanceMatrix/v2:computeRouteMatrix',
+  const {data}=await routes('distanceMatrix/v2:computeRouteMatrix',
    'originIndex,destinationIndex,status,condition,distanceMeters,duration',
-   {origins:origins.map(wrap),destinations:[wrap(target)]})
-  return fastest(rows,origins.length)
+   {origins:origins.map(wrap),destinations:[wrap(target)]},20)
+  return fastest(data,origins.length)
  }
  const walks=new Map()
+ async function fetchWalk(body){
+  await ready
+  const secret=key()
+  const request=apiKey=>routes('directions/v2:computeRoutes',
+   'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction',
+   body,30,apiKey)
+  let result=await request(secret)
+  if(result.error==='settings'&&shared&&secret!==shared)result=await request(shared)
+  else if(result.error==='network'){
+   await new Promise(resolve=>setTimeout(resolve,450))
+   result=await request(secret)
+  }
+  if(result.error)return result
+  const route=walkingRoute(result.data)
+  return route?{route}:{error:'unavailable'}
+ }
  async function directions(origin,target){
-  if(!origin||!target||!(distance(origin,target)<=2000))return
+  if(!origin||!target||!(distance(origin,target)<=2000))return {error:'range'}
   const body={origin:point(origin),destination:target.placeId?{placeId:target.placeId}:point(target),
    languageCode:'ja',units:'METRIC'}
   const id=JSON.stringify(body)
   if(walks.has(id))return walks.get(id)
-  if(navigator.onLine===false)return
-  const pending=routes('directions/v2:computeRoutes',
-   'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction',
-   body).then(walkingRoute)
+  const pending=fetchWalk(body).then(result=>{
+   if(!result.route)walks.delete(id)
+   return result
+  })
   walks.set(id,pending)
   return pending
  }

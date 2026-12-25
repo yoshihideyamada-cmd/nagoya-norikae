@@ -961,6 +961,16 @@ function walkAction(maneuver){
 }
 const meters=m=>'約'+(m?Math.max(10,Math.round(m/10)*10):0)+'m'
 const alightTime=stop=>stop.arrival||(stop.kind==='発'?undefined:stop.time)
+const walkingErrors={
+ network:'徒歩案内の通信が一時的に途切れました。',
+ offline:'インターネットに接続すると徒歩案内を取得できます。',
+ busy:'地図サービスが混み合っています。時間をおいてお試しください。',
+ limit:'この端末の徒歩検索は今日の上限に達しました。日本時間の午前0時以降に再開します。',
+ storage:'端末で徒歩検索の利用回数を記録できません。',
+ settings:'徒歩案内サービスに接続できません。地図サービスの設定をご確認ください。',
+ range:'駅から目的地が離れているため、徒歩ルートは地図で確認できます。',
+ unavailable:'この出発地点からの徒歩手順が見つかりませんでした。'
+}
 function arrival(box,info,from){
  const name=destination.facility||destination.name
  const preview=el('div'),holder=el('div')
@@ -972,12 +982,19 @@ function arrival(box,info,from){
  if(!info.origin||info.pending||!client.enabled()||!(showing||pasted))return walking
  const status=el('p','徒歩の道順を取得中…','walkStatus')
  status.setAttribute('role','status')
- holder.append(status)
+ const retry=button('徒歩の道順を再取得',()=>loadSteps(),'walkRetry')
+ retry.hidden=true
+ holder.append(status,retry)
  // 各描画の専用領域だけを更新する。選び直すと以前の領域は画面から外れる。
- client.directions(info.origin,destination).then(route=>{
+ const target=destination
+ async function loadSteps(){
+  status.textContent='徒歩の道順を取得中…'
+  retry.hidden=true
+  const {route,error}=await client.directions(info.origin,target)
   if(holder.isConnected===false)return
   if(!route){
-   status.textContent='細かい道順を取得できませんでした。地図で徒歩ルートを確認できます。'
+   status.textContent=walkingErrors[error]||walkingErrors.unavailable
+   retry.hidden=!['network','offline','busy','unavailable'].includes(error)
    return
   }
   holder.replaceChildren()
@@ -1001,7 +1018,8 @@ function arrival(box,info,from){
   pin.append(el('small','歩いて約'+route.minutes+'分・'+meters(route.m)))
   holder.append(el('small','Google Maps','credit'))
   for(const warning of route.warnings)holder.append(el('small',warning,'credit'))
- })
+ }
+ loadSteps()
  return walking
 }
 function train(board){
@@ -1031,7 +1049,7 @@ function exitGuide(info,ride,by){
  if(walk?.id!==id)walk={id}
  const state=walk
  if(!info.candidates?.length)return info
- if(by==='walking'&&candidates.length&&!state.started&&client.enabled()&&(showing||pasted)){
+ if(by==='walking'&&candidates.length>1&&!state.started&&client.enabled()&&(showing||pasted)){
   state.started=true
   state.pending=true
   client.compare(candidates.map(x=>x.origin),destination).then(comparison=>{

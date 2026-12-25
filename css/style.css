@@ -158,6 +158,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .walkingMap iframe{display:block;height:clamp(240px,37dvh,320px);background:var(--field)}
 .walkingMapLink{display:flex;align-items:center;min-height:44px;font-size:.875rem}
 .walkStatus{font-size:.875rem;color:var(--muted);margin-top:4px}
+.walkRetry{margin-top:8px;background:var(--field)}
 .step.turn{grid-template-columns:68px 1fr;gap:12px;padding:10px 0}
 .step.turn:has(+.turn):before{left:33px;top:74px}
 .turnVisual{display:grid;place-items:center;position:relative;width:68px;height:64px;background:var(--field);border-radius:12px;color:var(--ink)}
