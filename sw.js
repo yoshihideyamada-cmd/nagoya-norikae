@@ -1,8 +1,8 @@
 const prefix='nagoya-norikae-'
-const version='7037468ee0b9ed90'
+const version='0cb97f68484e7435'
 const cacheName=prefix+version
 const assets=['./','./index.html','./about.html','./css/style.css','./manifest.webmanifest','./js/boot.js',
- './js/shortcut.js','./js/diagram.js','./data/shortcut.json',
+ './js/update.js','./js/shortcut.js','./js/diagram.js','./data/shortcut.json',
  './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/lines.js','./js/guide.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/google.js','./js/settings.js','./js/install.js',
  './data/stations.json','./data/rail-exits.json','./data/station-guide.json','./data/underground.json','./icons/sign.svg','./icons/sign-180.png','./icons/sign-192.png','./icons/sign-512.png']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
@@ -13,7 +13,29 @@ self.addEventListener('install',e=>e.waitUntil((async()=>{
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==cacheName)await caches.delete(key)
  await self.clients.claim()
+ let expired=false
+ const check=async()=>{
+  const windows=await self.clients.matchAll({type:'window'})
+  await Promise.allSettled(windows.map(async client=>{
+   if(expired||!client.url.startsWith(self.registration.scope))return
+   const {port1,port2}=new MessageChannel()
+   const answered=await new Promise(resolve=>{
+    const timer=setTimeout(()=>resolve(false),1000)
+    port1.onmessage=()=>{clearTimeout(timer);resolve(true)}
+    client.postMessage({type:'version'},[port2])
+   })
+   port1.close()
+   if(!answered&&!expired&&client.url.startsWith(self.registration.scope))await client.navigate(client.url)
+  }))
+ }
+ let timer
+ await Promise.race([check().catch(()=>{}),new Promise(resolve=>{timer=setTimeout(resolve,2000)})])
+ expired=true
+ clearTimeout(timer)
 })()))
+self.addEventListener('message',e=>{
+ if(e.data?.type==='version')e.ports[0]?.postMessage(version)
+})
 self.addEventListener('fetch',e=>{
  const req=e.request
  if(new URL(req.url).pathname.endsWith('/data/google.json')||req.method!=='GET'||!req.url.startsWith(self.registration.scope))return
