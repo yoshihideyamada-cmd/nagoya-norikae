@@ -30,20 +30,31 @@ export function exitGate(platform,dir,number,elevator=false){
 }
 
 export function gateApproach(platform,dir,gateName,board,reportedSide){
+ if(board?.spot){
+  const {out,step}=board.spot
+  return approach(out,step,reportedSide,board.doorSide,['st'])
+ }
  if(!board?.door||board.approximate)return
  const gate=platform?.gates.find(g=>g.name===gateName)
  const out=gate?.out?.[dir]?.[board.door]
  if(!out)return
- const side=({'左':'left','右':'right'})[reportedSide]||platform.doorSide
- if(out==='level')return {side,out,title:'すぐ横に改札',detail:'階段は使いません'}
  const by=platform[dir].find(x=>x.door===board.door)?.by
+ return approach(out,platform.move,reportedSide,platform.doorSide,by,gate.via?.[dir]?.[board.door],gate.walk?.[dir])
+}
+function approach(out,step,reportedSide,doorSide,by,via,walk){
+ if(!out)return
+ const side=({'左':'left','右':'right'})[reportedSide]||doorSide
+ if(out==='level')return {side,out,title:'すぐ横に改札',detail:'階段は使いません'}
  const equipment=[by?.includes('es')&&'エスカレーター',by?.includes('st')&&'階段'].filter(Boolean)
- if(!equipment.length||!platform.move)return
- const stairs=equipment.join('か')+'を'+(platform.move==='up'?'上がる':'下りる')
+ if(!via&&(!equipment.length||!step))return
+ const stairs=via||(step==='flat'?'階段は使いません':equipment.join('か')+'を'+(step==='up'?'上がる':'下りる'))
+ if(out==='across'){
+  const target=via||step==='flat'?'通路':by.includes('st')?'階段':'エスカレーター'
+  return {side,out,title:'正面の'+target+'へ',detail:stairs}
+ }
  const toward='電車の'+(out==='front'?'前':'後ろ')+'のほう'
  const right=(side==='left')===(out==='front')
  const title=side?'降りたら'+(right?'右':'左')+'へ':toward+'へ'
- const walk=gate.walk?.[dir]
  const detail=(side?toward+(walk?'へ、':'。'):'')+(walk?'ホームの端まで歩く。':'')+stairs
  return {side,out,title,detail}
 }

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import data from '../data/stations.json' with {type:'json'}
 import source from '../data-src/rail-positions.json' with {type:'json'}
+import railExits from '../data-src/rail-exits.json' with {type:'json'}
 import guide from '../data/station-guide.json' with {type:'json'}
 import fixture from './fixtures/boarding.json' with {type:'json'}
 import {boarding} from '../js/guide.js'
@@ -80,4 +81,20 @@ test('金山の乗りかえは次の会社で選び、同じ改札なら中央�
  const single=lift=>railGuide(sample,{stations:[]},kanayama,lift).board
  assert.equal(single(false).text,'まん中あたり')
  assert.equal(single(true).text,'後ろより')
+})
+
+test('改札名に乗り換え先が付く駅でも、行き先に近い改札の位置と向きが出る',()=>{
+ let checked=0
+ for(const s of railExits.stations)for(const gate of s.gates||[]){
+  if(!gate.name.includes('・')||!gate.lat)continue
+  for(const entry of source.stations.filter(x=>x.operator===s.operator&&x.name===s.name&&x.src!=='osm'&&!x.hidden)){
+   if(!entry.spots.some(x=>x.gate===gate.name))continue
+   const result=railGuide(source,{stations:[{...s,exits:[]}]},{op:s.operator,to:{name:s.name},previous:entry.from},false,undefined,gate)
+   const id=s.name+' '+gate.name+' '+entry.from
+   assert.equal(result.way.gate,gate.name.split('・')[0],id)
+   assert(result.board,id)
+   checked++
+  }
+ }
+ assert(checked>5)
 })

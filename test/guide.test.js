@@ -86,7 +86,8 @@ test('全改札の上下で乗車位置を案内し、ホームを進むのは�
   assert.equal(!!b.approximate,!gate[dir].length)
  }
  const gateName='南改札口'
- assert.equal(boarding(p.M20,'up',{gateName}).walk,'ホームを「南改札口」の案内のほうへ進む')
+ const middle={...p.M20,gates:[{name:gateName,walk:{up:true},up:[8]}]}
+ assert.equal(boarding(middle,'up',{gateName}).walk,'ホームを「南改札口」の案内のほうへ進む')
  const front={...p.H08,gates:[{name:gateName,walk:{up:true},up:[1]}]}
  assert.equal(boarding(front,'up',{gateName}).walk,'ホームを、電車の前の方向へ進む')
  const missing={...p.H08,gates:p.H08.gates.map(g=>g.name===gateName?{...g,up:[]}:g)}

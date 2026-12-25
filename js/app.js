@@ -4,7 +4,7 @@ import {places,suggest,distance} from './places.js'
 import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes} from './itinerary.js'
 import {subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,transferReason,exitGate,gateApproach} from './guide.js'
-import {railGuide} from './positions.js'
+import {railGuide,trainBand} from './positions.js'
 import {underground} from './underground.js'
 import {diagram,gateDiagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
@@ -349,6 +349,7 @@ function checkGoal(station){
  if(station&&destination&&distance(station,destination)<=3000)return
  resetGoal()
  $('goal').value=''
+ goalField.reset()
 }
 async function chooseGoal(g,restoring=false){
  resetGoal()
@@ -826,8 +827,7 @@ function train(board){
  diagram.append(el('small','前'))
  if(!board.door){
   const band=el('div',null,'body')
-  const range=board.text.includes('まん中')?'middle':board.text.includes('後ろ')?'back':'front'
-  band.append(el('i',null,range+(board.text.includes('いちばん')?' edge':'')))
+  band.append(el('i',null,trainBand(board.text)))
   diagram.append(band)
  }
  for(let n=1;n<=(board.doorsPerTrain||0);n+=board.doorsPerCar){
@@ -1170,6 +1170,7 @@ $('clear').onclick=()=>{
  $('manualHelp').textContent=''
  resetGoal()
  $('goal').value=$('source').value=$('status').textContent=''
+ goalField.reset()
  $('manualPaste').hidden=true
  nodes=[{},{}]
  put('nagoya-last',null)

@@ -129,6 +129,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .transfer{font-size:1.25rem;border-top:2px solid var(--line);margin:12px 0 0;padding:12px 0 4px}
 .stop,.pin{font-weight:700}.stop svg{fill:currentColor}
 .step details{grid-column:2}
+.step small:has(+.gateDiagram){margin-right:-6px}
 .gateDiagram{display:block;width:100%;max-width:340px;height:auto;max-height:90px;margin:6px auto 0;stroke:none;font-size:15px;font-weight:700;text-anchor:middle}
 .step:has(details:not([open])){grid-template-columns:24px 1fr auto}
 .step details:not([open]){grid-column:3;grid-row:1;margin-block:-10px}

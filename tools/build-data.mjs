@@ -15,6 +15,32 @@ fs.mkdirSync('data',{recursive:true})
 const railExits=fs.existsSync('data-src/rail-exits.json')?read('rail-exits'):{stations:[]}
 const transfers=read('transfers')
 const string=x=>typeof x==='string'&&x.trim().length>0
+const guide=read('station-guide')
+const validOut=x=>['front','rear','across','level'].includes(x)
+function checkSide(entry,id){
+ if('doorSide' in entry)assert(['left','right'].includes(entry.doorSide),id+' doorSide')
+}
+for(const entry of stations){
+ const id=[entry.operator,entry.name,entry.from].join('/')
+ checkSide(entry,id)
+ for(const spot of entry.spots||[]){
+  if('out' in spot)assert(validOut(spot.out),id+' out: '+spot.out)
+  if('step' in spot)assert(['up','down','flat'].includes(spot.step),id+' step: '+spot.step)
+ }
+}
+for(const [code,platform] of Object.entries(guide.platforms)){
+ checkSide(platform,code)
+ for(const gate of platform.gates)for(const field of ['out','via']){
+  for(const [dir,doors] of Object.entries(gate[field]||{})){
+   assert(['up','down'].includes(dir),code+' '+dir)
+   for(const [door,value] of Object.entries(doors)){
+    const id=[code,gate.name,dir,door,field,value].join('/')
+    assert(gate[dir].includes(Number(door)),id)
+    assert(field==='out'?validOut(value):string(value)&&gate.out?.[dir]?.[door],id)
+   }
+  }
+ }
+}
 const list=x=>Array.isArray(x)&&x.length>0
 const strings=x=>list(x)&&x.every(string)
 const operator=x=>['名鉄','JR','近鉄'].includes(x)
@@ -41,7 +67,7 @@ for(const t of transfers.terminals){
  }
 }
 const files={transfers,'rail-exits':railExits,stations:{stops,lines,through,railStations,positions,links,navitimeNames:read('navitime-names')},
- 'station-guide':read('station-guide'),underground:read('underground'),shortcut:read('shortcut'),google:{key:''}}
+ 'station-guide':guide,underground:read('underground'),shortcut:read('shortcut'),google:{key:''}}
 let size=0
 for(const [name,value] of Object.entries(files)){
  const json=JSON.stringify(value)

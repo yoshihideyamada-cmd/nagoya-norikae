@@ -23,11 +23,14 @@ function report(){
 }
 report()
 if(width===375){
- for(const text of ['金山→名城線右回り→栄','栄→東山線→名古屋 6番出口']){
+ for(const text of ['金山→名城線右回り→栄','栄→東山線→名古屋 6番出口','名古屋→東山線→伏見 8番出口','星ヶ丘→東山線→一社 2番出口','栄→名城線右回り→久屋大通 3A番出口']){
   $('source').value=text
   $('read').click()
   const map=d.querySelector('.gateDiagram')
   if(!map||!map.clientWidth||map.clientHeight>90||map.getBoundingClientRect().right>width)throw Error('改札の図 '+text)
+  const detail=map.previousElementSibling
+  if(scale===100&&detail.offsetHeight>2*parseFloat(frame.contentWindow.getComputedStyle(detail).lineHeight))
+   throw Error('降車案内が3行以上 '+text+' '+detail.clientWidth+'px '+detail.offsetHeight+'px')
   report()
  }
  $('clear').click()
