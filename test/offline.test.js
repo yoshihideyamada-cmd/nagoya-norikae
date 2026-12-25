@@ -29,7 +29,7 @@ test('新規保存、旧版の時刻表キャッシュ削除、オフライン�
  assert(entries.has('other'))
  const assets=[...entries.values()].flatMap(set=>[...set])
  assert(!assets.some(s=>/trips|meta.json|checked|special-days|google.json/.test(s)))
- for(const file of ['','about.html','data/stations.json','data/station-guide.json','data/underground.json',...fs.readdirSync('js').map(f=>'js/'+f)]){
+ for(const file of ['','about.html','setup.html','data/stations.json','data/station-guide.json','data/underground.json',...fs.readdirSync('js').map(f=>'js/'+f)]){
   const request={url:scope+file,method:'GET',mode:file?'cors':'navigate'}
   assert(await new Promise(resolve=>events.fetch({request,respondWith:resolve})),file)
  }
@@ -155,7 +155,8 @@ test('公開版 a40c941 からの更新は新しい一式の保存後に切り�
  assert.deepEqual(navigated,['確認 index.html',scope+'index.html'])
  assert.equal(await next.request('js/update.js'),fs.readFileSync('js/update.js','utf8'))
  assert.equal(entries.size,1)
- for(const path of paths)assert.equal(await next.request(path),fs.readFileSync(path,'utf8'))
+ for(const path of [...paths,'setup.html','js/setup.js'])assert.equal(await next.request(path),fs.readFileSync(path,'utf8'))
+ assert.equal(await next.request('setup.html?offline'),fs.readFileSync('setup.html','utf8'))
 })
 
 function newPage(controlled=true,storage=new Map()){

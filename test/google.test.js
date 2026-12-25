@@ -171,7 +171,7 @@ test('1日100回の候補上限をページをまたいで適用',async t=>{
  assert.equal(calls.length,100)
 })
 test('CSP・公開対象・空の原本・公開用の複製だけにキーを挿入',t=>{
- for(const p of ['index.html','about.html']){
+ for(const p of ['index.html','about.html','setup.html']){
   assert.match(read(p),/connect-src 'self' https:\/\/places\.googleapis\.com https:\/\/routes\.googleapis\.com; frame-src https:\/\/www\.google\.com"/)
   assert.match(read(p),/strict-origin-when-cross-origin/)
   assert.doesNotMatch(read(p),/<script[^>]+src="https:/)
@@ -183,7 +183,7 @@ test('CSP・公開対象・空の原本・公開用の複製だけにキーを�
  for(const key of ['',secret]){
   const dir=join(root,key?'shared':'empty')
   buildSite(dir,key)
-  assert.deepEqual(readdirSync(dir).sort(),['.nojekyll','about.html','css','data','icons','index.html','js','manifest.webmanifest','sw.js'])
+  assert.deepEqual(readdirSync(dir).sort(),['.nojekyll','about.html','css','data','icons','index.html','js','manifest.webmanifest','setup.html','sw.js'])
   assert.deepEqual(JSON.parse(read(join(dir,'data/google.json'))),{key})
  }
  assert.equal(read('data/google.json').trim(),'{"key":""}')

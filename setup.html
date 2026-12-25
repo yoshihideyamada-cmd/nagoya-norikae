@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; worker-src 'self'; connect-src 'self' https://places.googleapis.com https://routes.googleapis.com; frame-src https://www.google.com">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F5F7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0D0F12">
+<title>共有ボタンから開く設定｜なごや乗りかえ</title>
+<link rel="stylesheet" href="./css/style.css">
+</head><body>
+<header><div><strong>なごや乗りかえ</strong></div></header>
+<main class="about setup">
+<a href="./index.html">← もどる</a>
+<h1>共有ボタンから開く設定</h1>
+<p>iPhone用の設定です。最初に一度だけ行います。5分ほどかかります。</p>
+<strong>できあがると：</strong>
+<div class="setupFlow">
+<span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 10H4v12h16V10h-4M12 15V2M7 7l5-5 5 5"/></svg>乗換NAVITIMEで共有</span> →
+<span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="17" rx="4"/><path d="M4 11h16M8 15h1m6 0h1M8 19l-3 3m11-3 3 3"/></svg>なごや乗りかえ</span> →
+<span><svg aria-hidden="true" viewBox="0 0 36 24"><rect x="1" y="7" width="10" height="12" rx="2"/><rect x="13" y="7" width="10" height="12" rx="2" fill="var(--accent)"/><rect x="25" y="7" width="10" height="12" rx="2"/></svg>乗る位置が出ます</span>
+</div>
+<section>
+<h2>1. アイコンを入れ直す</h2>
+<div id="standalone" hidden>
+今は前のアイコンで開いています。下のボタンでリンクをコピーし、Safariのアドレス欄に貼り付けて開いてください。
+<div><button id="copyLink">リンクをコピー</button><p role="status"></p><input readonly hidden aria-label="設定ページのリンク"></div>
+</div>
+<p>今のアイコンのままだと、共有から開いた画面に行き先や自宅が引き継がれません。</p>
+<ol>
+<li>Safariで、下の「アプリを開く」を押す
+<a class="primary" href="./index.html">アプリを開く</a></li>
+<li>共有（□に↑）を押す。見つからないときは「…」の中</li>
+<li>「ホーム画面に追加」を押す。ないときは「その他」の中</li>
+<li><strong>「Webアプリとして開く」をオフにする</strong>
+<div class="setupSwitch"><b>一番大事</b> オフ <i aria-hidden="true"></i></div>
+<p>スイッチが出ないときは、そのまま追加して、手順3の「試す」まで進んでください。</p></li>
+<li>「追加」を押す</li>
+<li>新しいアイコンから開き、自宅・職場・よく行く場所を登録し直す</li>
+<li>前のアイコンは、新しいほうに登録してから消す</li>
+<li>新しいアイコンで開いた画面の「•••」→「共有ボタンから開けるようにする」で、このページに戻る</li>
+</ol>
+<label class="check"><input type="checkbox">できた</label>
+</section>
+<section>
+<h2>2. ショートカットを作る</h2>
+<ol>
+<li><a class="primary" href="shortcuts://create-shortcut">ショートカットの新規作成を開く</a>
+<p>開かないときは『ショートカット』アプリを開き、右上の＋を押す</p></li>
+<li>上の名前を押して「名称変更」→「<strong id="shortcutName">なごや乗りかえ</strong>」
+<div><button id="copyName">名前をコピー</button><p role="status"></p><input readonly hidden aria-label="ショートカットの名前"></div></li>
+<li>画面の「ⓘ」（ないときは右上の「…」）から「共有シートに表示」をオンにして戻る
+<div class="setupSwitch enabled">共有シートに表示　オン <i aria-hidden="true"></i></div></li>
+<li>「アクションを検索」で「URLエンコード」を探して押す。青い文字が「ショートカットの入力」になっているか見る。違うときは押して「ショートカットの入力」を選ぶ</li>
+<li>同じように「テキスト」を探して押す。下の文を貼り付ける
+<p id="prefix"></p>
+<div><button id="copyText">文をコピー</button><p role="status"></p><input readonly hidden aria-label="貼り付ける文"></div></li>
+<li>貼り付けた文のすぐ後ろで、キーボードの上に出る「URLエンコードされたテキスト」を押す。
+<p><strong>間に空白や改行を入れない</strong></p></li>
+<li>「URLを開く」を探して押す。「テキスト」を開く、になっているか見る</li>
+<li>右上の「完了」（✓）を押す</li>
+</ol>
+<figure class="setupCards">
+<figcaption>この形になればできあがり</figcaption>
+<div>共有シートから入力を受け取る</div>
+<div><span>ショートカットの入力</span> を URLエンコード</div>
+<div>テキスト: https://…/#t=<span>URLエンコードされたテキスト</span></div>
+<div><span>テキスト</span> を開く</div>
+</figure>
+<label class="check"><input type="checkbox">できた</label>
+</section>
+<section>
+<h2>3. 試す</h2>
+<p>試すと、今開いている案内は見本に置き換わります。</p>
+<button class="primary" id="sample">見本で試す</button>
+<p id="shareResult" role="status"></p>
+<p>共有の一覧から「なごや乗りかえ」を押す。「前から2両目」と出れば成功。</p>
+<p>初めてのときに『許可』を聞かれたら『許可』を押します。</p>
+<strong>本番</strong>
+<p>乗換NAVITIMEで結果を出し、共有 →「なごや乗りかえ」。</p>
+<label class="check"><input type="checkbox">できた</label>
+</section>
+<section>
+<h2>うまくいかないとき</h2>
+<details><summary>一覧に「なごや乗りかえ」がない</summary>
+<p>共有の一覧を下へ送り、「アクションを編集」から追加します。手順2-3のスイッチも確認してください。</p></details>
+<details><summary>アプリは開くが「共有された文章を読み取れません」や何も出ない</summary>
+<p>手順2-6で間に空白や改行がないか、手順2-4で「ショートカットの入力」を選んでいるか確認してください。</p></details>
+<details><summary>行き先や自宅が出ない</summary>
+<p>アイコンの「Webアプリとして開く」がオンになっています。手順1をやり直してください。</p></details>
+<p>うまくいかない間も、これまでどおりコピー→貼り付けで使えます。</p>
+</section>
+<small id="version"></small>
+<a href="./index.html">← もどる</a></main>
+<script type="module" src="./js/update.js"></script>
+<script type="module" src="./js/setup.js"></script>
+</body></html>

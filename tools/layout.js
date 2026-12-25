@@ -141,6 +141,22 @@ report()
 $('suggestions').firstChild.click()
 if(!$('result').textContent.includes('改札口を出る'))throw Error('改札なし')
 report()
+if(width===375){
+ await new Promise(resolve=>{
+  frame.onload=resolve
+  frame.src='../setup.html'
+ })
+ const setup=frame.contentDocument
+ for(const rule of setup.styleSheets[0].cssRules){
+  if(rule.media?.mediaText.includes('prefers-color-scheme'))rule.media.mediaText=dark?'all':'not all'
+ }
+ setup.documentElement.style.fontSize=scale+'%'
+ setup.getElementById('standalone').hidden=false
+ setup.querySelectorAll('details').forEach(item=>item.open=true)
+ const targets=setup.querySelectorAll('button,a,summary,.check')
+ if(setup.documentElement.scrollWidth>width||[...targets].some(x=>x.offsetHeight<44||x.offsetWidth<44))
+  throw Error('共有ボタンの設定 '+scale+'%')
+}
 frame.remove()
 }
 const keys=['nagoya-app-start','nagoya-last','nagoya-recent','nagoya-fav']
