@@ -14,27 +14,6 @@ export function walkingUrl(os,app,{lat,lon,name}){
  return 'https://www.google.com/maps/dir/?api=1&destination='+dest+'&travelmode=walking'+(os==='android'?'&dir_action=navigate':'')
 }
 
-// 最後の徒歩が0分なら乗車の段で扱う。
-export function navigationStep(legs,i,destination,operator){
- const leg=legs[i],prev=legs[i-1],next=legs[i+1]
- if(next){
-  if(leg.kind==='walk'&&prev?.kind==='subway'&&next.kind==='bus')
-   return {target:next.from,prefix:'出口を出た'}
-  return
- }
- const ride=leg.kind==='walk'?prev:leg
- const target=destination.facility?{name:destination.facility}:destination
- if(!ride)return {target,prefix:''}
- if(!destination.facility&&ride.kind==='bus'&&destination.bus&&
-    (ride.b==null?ride.to.name===destination.name:destination.ids?.includes(ride.b)))
-  return {station:true,bus:true}
- if(!destination.facility&&ride.kind==='subway'&&destination.rail&&ride.to.name===destination.name){
-  if(!operator)return {station:true}
-  return
- }
- return {target,prefix:ride.kind==='bus'?'バスを降りた':ride.kind==='ship'?'船を降りた':'出口を出た'}
-}
-
 const key='nagoya-navi-app'
 export function navigation(os,choose,update){
  let saved=null,cancel=()=>{}

@@ -1,0 +1,184 @@
+import {choices} from './lines.js'
+
+const longest=names=>[...names].sort((a,b)=>b.length-a.length).map(n=>n.replace(/[.*+?^$()|[\]\\]/g,'\\$&')).join('|')
+const clock=/\b(?:[01]?\d|2[0-9]):[0-5]\d\b/g
+const platform=/\d+(?:・\d+)*\s*番(?:線|ホーム|のりば)/g
+const exit=/(?:([A-Z]?\d+[a-z]?)番?出口|出口\s*([A-Z]?\d+[a-z]?))/i
+const last=(s,re)=>[...s.matchAll(re)].at(-1)?.[0]
+const unsupported=s=>/バス|新幹線|リニモ|あおなみ線|ゆとりーとライン|[一-龥ぁ-んァ-ヶa-zA-Z]+線/.test(s.replace(platform,''))
+const warning='ここが読み取れませんでした'
+
+// 乗換NAVITIME のコピーでは時刻付きの【駅名】だけが区間の境界。
+function navitime(text,net,names,lines){
+ const raw=text.split(/\r?\n/),nodes=[],errors=[]
+ const rows=raw.map(s=>s.normalize('NFKC'))
+ const count=rows.join('\n').match(/【乗換】\s*(なし|\d+回)/)?.[1]
+ let start
+ for(const [i,row] of rows.entries()){
+  if(/^\s*(?:■料金内訳|【乗換NAVITIME】|https?:)/.test(row))break
+  const station=row.match(/【([^】]+)】/)?.[1]
+  if(!station||/^\s*[|│┃]/.test(row))continue
+  const events=[...row.matchAll(/((?:[01]?\d|2\d):[0-5]\d)\s*([発着])/g)]
+  if(!events.length)continue
+  const arrival=events.find(e=>e[2]==='着')?.[1],departure=events.find(e=>e[2]==='発')?.[1]
+  const pref=station.match(/\(([^()]+県)\)$/)?.[1]
+  const name=station.replace(/\([^()]+県\)$/,'').replace(/駅$/,'')
+  const prior=nodes.at(-1)
+  if(prior?.name===name&&departure&&prior.kind==='着'){
+   prior.arrival=prior.time
+   prior.time=departure
+   prior.kind='発'
+   start=i
+   continue
+  }
+  if(prior){
+   const body=rows.slice(start+1,i).map(s=>s.replace(/^\s*[|│┃]\s*/,'').trim()).join('\n')
+   const op=body.match(/名鉄|近鉄|JR|地下鉄/)?.[0]
+   const line=[...lines.keys()].sort((a,b)=>b.length-a.length).find(k=>body.includes(k))
+   prior.hint={op,line:lines.get(line),dir:/右[回ま]わ?り/.test(body)?'up':/左[回ま]わ?り/.test(body)?'down':undefined,navitime:true}
+   prior.service=body.match(/快速特急|快速急行|特別快速|新快速|区間快速|特急|急行|準急|普通|快速|各駅停車/)?.[0]
+   prior.platform=body.match(platform)?.[0]
+   prior.bound=body.split(/\s+/).find(s=>/行き?$/.test(s)&&!/急行$/.test(s))
+   if(/徒歩|バス|新幹線/.test(body)||!op&&!line&&unsupported(body))prior.raw=raw.slice(start,i+1).join('\n')
+  }
+  nodes.push({name,candidates:(names.get(name)||[]).filter(g=>!pref||!g.pref||g.pref===pref),
+   time:departure||arrival,arrival:departure?arrival:undefined,kind:departure?'発':'着'})
+  start=i
+ }
+ if(!nodes.length)return
+ if(count&&nodes.length-1!==(count==='なし'?1:parseInt(count,10)+1))errors.push('読み取りが合っているか確かめてください')
+ for(const [i,n] of nodes.entries())if(!n.candidates.length&&!n.raw&&!nodes[i-1]?.raw)errors.push(warning+'（'+n.name+'）')
+ return resolve(nodes,errors,net)
+}
+
+// 行番号と文字位置を残し、駅の間の記述だけをその区間の手掛かりにする。
+export function parseItinerary(text,net){
+ const names=new Map(),lines=new Map()
+ for(const g of net.stations){
+  const name=g.name.normalize('NFKC')
+  if(!names.has(name))names.set(name,[])
+  names.get(name).push(g)
+ }
+ for(const r of net.routes)for(const key of r.name.split('・')){
+  lines.set(key,r.name)
+  if(r.op==='JR')lines.set(key.replace(/線$/,'本線'),r.name)
+ }
+ const copy=navitime(text,net,names,lines)
+ if(copy)return copy
+ const token=new RegExp('(?:名鉄|近鉄)?('+longest(lines.keys())+')|('+longest(names.keys())+')(?:駅)?(?:\\(([^)]+県)\\))?|([一-龥ぁ-んァ-ヶA-Za-z]+駅)','g')
+ const raw=text.split(/\r?\n/)
+ const rows=raw.map(s=>s.normalize('NFKC').replace(/https?:\/\/\S+/gi,'')
+  .replace(/(?:途中(?:停車)?駅|停車駅)(?:一覧)?\s*[:(].*?(?:\)|$)/g,' ')
+  .replace(/(?:運賃|料金|IC)\s*[:：]?\s*[\d,]+円?.*$/,' ')
+  .replace(/^\s*[│┃|]?\s*(?:徒歩|運賃|料金).*$/,''))
+ const hasMarkers=rows.some(x=>/[■◆●]/.test(x))
+ const marks=[],lineMarks=[],starts=[],skipped=new Set()
+ let offset=0,listing=false
+ for(const [row,original] of rows.entries()){
+  starts.push(offset)
+  const s=original.replace(/JR|地下鉄|から|まで|出発|到着|乗換|乗車|下車/gi,x=>' '.repeat(x.length))
+  if(/^\s*(?:途中(?:停車)?駅|停車駅)(?:一覧)?\s*$/.test(s))listing=true
+  if(listing&&/[■◆●]|[0-9]:\d\d|到着|着$/.test(s))listing=false
+  if(listing||/^\s*[│┃|]\s*[^\d]+$/.test(s)&&!/[発着線番]/.test(s)&&hasMarkers)skipped.add(row)
+  if(!skipped.has(row))for(const m of s.matchAll(token)){
+   const start=offset+m.index,end=start+m[0].length
+   if(m[1]){
+    if(/(?:鉄道|電鉄)$/.test(s.slice(0,m.index)))continue
+    lineMarks.push({start,end,name:lines.get(m[1])});continue}
+   const suffix=s.slice(m.index+m[0].length)
+   if(/^(?:行[き]?|方面|ゆき|線|本線|市営|市交通局)/.test(suffix))continue
+   if(m[4]&&/^(?:乗車駅|下車駅|出発駅|到着駅|途中駅|停車駅|乗換駅|各駅)$/.test(m[4]))continue
+   if(m[2]?.length===1&&m[0]===m[2]&&(/[一-龥]/.test(s[m.index-1]||'')||/^[一-龥]/.test(suffix)&&!/^[発着]/.test(suffix)))continue
+   const candidates=(names.get(m[2])||[]).filter(g=>!m[3]||g.pref===m[3])
+   marks.push({row,start,end,column:m.index,limit:m.index+m[0].length,name:m[2]||m[4],candidates})
+  }
+  offset+=s.length+1
+ }
+ const body=rows.join('\n')
+ const nodes=[],errors=[]
+ // 不明な駅をまたいで前後の路線をつなげない。
+ for(const m of body.matchAll(/(?:^|→|⇒|->|\n)\s*([一-龥ぁ-んァ-ヶ]{2,})(?=\s*(?:→|⇒|->|\n|$))/g)){
+  const name=m[1],start=m.index+m[0].lastIndexOf(name),end=start+name.length
+  if(/線|徒歩|乗換|乗りかえ|運賃|バス|行き?$|方面|停車駅|途中駅|地下鉄|名鉄|近鉄|普通|急行|快速|特急|乗車|下車|到着|出発|リニモ/.test(name))continue
+  if([...marks,...lineMarks].some(x=>x.start<end&&x.end>start))continue
+  const row=starts.findLastIndex(x=>x<=start)
+  if(skipped.has(row))continue
+  marks.push({row,start,end,column:start-starts[row],limit:end-starts[row],name,candidates:[]})
+ }
+ marks.sort((a,b)=>a.start-b.start)
+ function originalPart(a,b){
+  const first=a?.row??0,end=b?.row??raw.length-1
+  const chunk=raw.slice(first,end+1)
+  if(b)chunk[chunk.length-1]=chunk.at(-1).slice(0,b.limit)
+  if(a)chunk[0]=chunk[0].slice(a.column)
+  return chunk.join('\n')
+ }
+ const leading=marks.length&&body.slice(0,marks[0].start)
+ if(leading&&unsupported(leading)&&!lineMarks.some(x=>x.start<marks[0].start))
+  nodes.push({raw:originalPart(null,marks[0]),candidates:[]})
+ for(const [i,m] of marks.entries()){
+  const prev=marks[i-1],next=marks[i+1]
+  const left=body.slice(prev?.end||0,m.start),right=body.slice(m.end,next?.start)
+  const prefix=left.split('\n').at(-1),suffix=right.split('\n')[0]
+  const previousLine=left.split('\n').at(-2)||''
+  const nextLine=right.split('\n')[1]||''
+  const preceding=/着|到着/.test(previousLine)?previousLine+' '+prefix:prefix
+  const following=/発|出発|番線/.test(nextLine)&&!/着/.test(nextLine)?suffix+' '+nextLine:suffix
+  // 矢印の左にある出発時刻を次の駅の到着時刻に使わない。
+  const boundary=/→|⇒|->/
+  const localPrefix=preceding.split(boundary).at(-1)
+  const before=last(localPrefix,clock),after=following.split(boundary)[0].match(clock)?.[0]
+  const belongsHere=!prev||prev.row!==m.row||boundary.test(prefix)||/着/.test(prefix)||prefix.match(clock)?.length>1
+  const time=before&&belongsHere?before:after
+  const number=exit.exec(right)
+  const track=following.split(boundary)[0].match(platform)?.[0]||(belongsHere?last(localPrefix,platform):undefined)
+  const node={name:m.name,candidates:m.candidates,time,platform:track,
+   exit:number?.[1]||number?.[2]}
+  const begin=i||nodes.length?m.end:0,finish=next?.start??body.length
+  const segment=body.slice(begin,finish)
+  const line=lineMarks.find(x=>x.start>=begin&&x.end<=finish)?.name
+  const op=segment.match(/JR|名鉄|近鉄|地下鉄/i)?.[0]||(/^名鉄|^近鉄/.exec(m.name)?.[0])
+  const dir=/右回り|右まわり/.test(segment)?'up':/左回り|左まわり/.test(segment)?'down':undefined
+  node.hint={op:op?.toUpperCase(),line,dir}
+  const other=/バス|新幹線/.test(segment)||!line&&unsupported(segment)
+  if(other||next&&/徒歩/.test(segment)&&!line)node.raw=originalPart(m,next)
+  if(!m.candidates.length&&!node.raw&&!nodes.at(-1)?.raw)errors.push(warning+'（'+m.name+'）')
+  const prior=nodes.at(-1)
+  if(prior?.name===m.name&&!prior.raw){
+   node.arrival=prior.arrival||prior.time
+   node.time??=prior.time
+   node.platform??=prior.platform
+   nodes.pop()
+  }
+  nodes.push(node)
+ }
+ if(nodes.at(-1)?.raw)nodes.push({candidates:[]})
+ if(nodes.length<2&&unsupported(body)&&!lineMarks.length)return {nodes:[{raw:text},{}],errors:[]}
+ return resolve(nodes,errors,net)
+}
+function resolve(nodes,errors,net){
+ // 前後どちらかに絞り込みの根拠がある場合だけ候補を減らす。
+ for(let pass=0;pass<2;pass++)for(const [i,node] of nodes.entries()){
+  for(const j of [i-1,i+1]){
+   const neighbor=nodes[j],start=nodes[Math.min(i,j)]
+   if(!neighbor||start.raw)continue
+   const valid=node.candidates.filter(a=>neighbor.candidates.some(b=>
+    (j<i?choices(net,b,a,start.hint):choices(net,a,b,start.hint)).length))
+   if(valid.length)node.candidates=valid
+  }
+  node.station=node.candidates.length===1?node.candidates[0]:undefined
+ }
+ if(nodes.length<2){
+  errors.push(warning)
+ }
+ for(const [i,node] of nodes.entries()){
+  const next=nodes[i+1]
+  if(!next||node.raw||!node.station||!next.station)continue
+  if(!choices(net,node.station,next.station,node.hint).length)errors.push(warning+'（'+node.name+' → '+next.name+'）')
+ }
+ return {nodes,errors:[...new Set(errors)]}
+}
+export function arrivalMinutes(time,now=new Date()){
+ if(time){const [h,m]=time.split(':').map(Number);return h*60+m}
+ return (now.getUTCHours()+9)%24*60+now.getUTCMinutes()
+}

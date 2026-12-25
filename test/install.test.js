@@ -59,6 +59,6 @@ test('ホーム画面の名前、相対パス、PNGの大きさ、オフライ�
  assert(manifest.icons.some(x=>x.sizes==='512x512'&&x.purpose.includes('maskable')&&x.type==='image/png'))
  const png=readFileSync('icons/sign-180.png')
  assert.equal(png.readUInt32BE(16),180);assert.equal(png.readUInt32BE(20),180)
- for(const path of ['icons/sign-180.png','js/install.js','js/guide.js','js/special.js','data/station-guide.json','data/special-days.json'])
+ for(const path of ['icons/sign-180.png','js/install.js','js/guide.js','data/station-guide.json'])
   assert(read('sw.js').includes("'./"+path+"'"))
 })

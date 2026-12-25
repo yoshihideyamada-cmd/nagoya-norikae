@@ -1,10 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {device,walkingUrl,navigationStep,navigation} from '../js/navigation.js'
-import {places,suggest} from '../js/places.js'
-import stations from '../data/stations.json' with {type:'json'}
-
-const point={name:'現在地',lat:35.1,lon:136.9,gps:true}
+import {device,walkingUrl,navigation} from '../js/navigation.js'
+const point={name:'目的地',lat:35.1,lon:136.9}
 test('端末別の徒歩URLは出発地を指定しない',()=>{
  assert.equal(device({userAgent:'Android'}),'android')
  assert.equal(device({userAgent:'iPhone'}),'ios')
@@ -24,25 +21,6 @@ test('駅からの自由入力を1つの検索語として渡す',()=>{
   assert.equal(url.searchParams.get(key),name)
   assert.equal(url.hash,'')
  }
-})
-test('駅の改札、バス停、施設、現在地、徒歩だけ、乗りかえの表示位置',()=>{
- const groups=places(stations),station=suggest(groups,'名古屋港')[0]
- const facility=suggest(groups,'なごやこうすいぞくかん')[0]
- const stop=suggest(groups,'高辻')[0]
- const subway={kind:'subway',to:{name:station.name}},walk={kind:'walk'},bus={kind:'bus',from:stop,to:stop}
- assert.deepEqual(navigationStep([subway,walk],1,station),{station:true})
- assert.equal(navigationStep([subway,walk],1,station,'JR'),undefined)
- assert.deepEqual(navigationStep([subway,walk],1,facility),{prefix:'出口を出た',target:{name:'名古屋港水族館'}})
- assert.deepEqual(navigationStep([walk],0,station),{prefix:'',target:station})
- assert.deepEqual(navigationStep([bus],0,stop),{station:true,bus:true})
- assert.deepEqual(navigationStep([{...bus,b:stop.ids[0]},walk],1,stop),{station:true,bus:true})
- assert.deepEqual(navigationStep([{...bus,b:-1},walk],1,stop),{prefix:'バスを降りた',target:stop})
- assert.deepEqual(navigationStep([bus,walk],1,point),{prefix:'バスを降りた',target:point})
- assert.deepEqual(navigationStep([subway,walk],1,point),{prefix:'出口を出た',target:point})
- assert.deepEqual(navigationStep([subway,walk,bus],1,point),{prefix:'出口を出た',target:stop})
- assert.equal(navigationStep([subway,walk,subway],1,point),undefined)
- assert.equal(navigationStep([walk,bus],0,point),undefined)
- assert.equal(navigationStep([bus,walk,bus],1,point),undefined)
 })
 test('初回選択、再読込、自動起動、変更、未起動の選び直し、非表示後の復帰',t=>{
  const values=new Map(),choices=[],updates=[],opened=[]

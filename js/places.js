@@ -10,7 +10,7 @@ const facilities={
 const aliases={名古屋:'名駅 めいえき 名古屋駅 なごやえき',...facilities}
 export const norm=s=>s.normalize('NFKC').replace(/[\s\u{e0100}-\u{e01ef}]/gu,'').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)).toLowerCase()
 export const prefectures={21:'岐阜県',22:'静岡県',23:'愛知県',24:'三重県'}
-export function places({stops,railStations=[],links=[],feeds=[],meta,underground}){
+export function places({stops,railStations=[],links=[],underground}){
  const groups=[],byName=new Map()
  function group(s){
   if(!byName.has(s.name))byName.set(s.name,[])
@@ -23,18 +23,12 @@ export function places({stops,railStations=[],links=[],feeds=[],meta,underground
   return g
  }
  stops.forEach((s,i)=>{
-  const base=s.name.replace(/^地下鉄/,'').replace(/駅$/,'')
-  const g=byName.get(base)?.find(x=>x.rail&&distance(x,s)<=500)||group(s)
-  const f=(meta?.feeds||feeds)[s.feed]
+  const g=group(s)
   ;(g.ids??=[]).push(i)
-  if(s.code)g.rail=true
-  else if(s.train)g.timedRail=true
-  else if(s.ship)g.ship=true
-  else g.bus=true
-  g.pref||=prefectures[f?.pref]||'愛知県'
-  const op=s.code?'地下鉄':f?.org||'市バス'
-  g.operators.push(op)
-  if(s.code||s.train)(g.stationKeys??=[]).push(s.name,s.kana,op+s.name)
+  g.rail=true
+  g.pref='愛知県'
+  g.operators.push('地下鉄')
+  ;(g.stationKeys??=[]).push(s.name,s.kana,'地下鉄'+s.name)
   g.keys.push(s.name,s.kana)
  })
  for(const s of railStations){
@@ -42,7 +36,6 @@ export function places({stops,railStations=[],links=[],feeds=[],meta,underground
   if(!g.rail&&!g.trains.length)Object.assign(g,{lat:s.lat,lon:s.lon,kana:s.kana,pref:s.pref})
   const badge={名鉄:'meitetsu',JR:'jr',近鉄:'kintetsu'}[s.op]
   if(badge)g[badge]=true
-  ;(g.railLines??={})[s.op]=s.lines
   g.trains.push(s.op);g.operators.push(s.op)
   ;(g.stationKeys??=[]).push(s.name,s.kana,s.op+s.name)
   if(s.op==='近鉄'&&s.name.startsWith('近鉄')){
@@ -65,8 +58,6 @@ export function places({stops,railStations=[],links=[],feeds=[],meta,underground
   g.keys=[...new Set([g.name,g.kana,...g.keys,...(g.stationKeys||[]),...(g.rail&&!(underground&&g.name==='栄')&&aliases[g.name]||'').split(' ')].filter(Boolean).map(norm))]
  }
  if(underground){
-  // バス停の読み「さかえ（おあしす21）」も施設名だけの検索に重なる。
-  for(const g of byName.get('栄')||[])g.keys=g.keys.filter(k=>k!=='さかえ(おあしす21)')
   const malls=[['サカエチカ','Phenix'],['ユニモール','UM8862'],['セントラルパーク','CP中'],['サンロード','SR中'],['森の地下街','錦大津']]
   const centers=malls.map(([name,center])=>({name,center,kana:name==='森の地下街'?'もりのちかがい':name,...underground.nodes[center]}))
   for(const p of [...underground.landmarks,...centers]){
@@ -77,7 +68,7 @@ export function places({stops,railStations=[],links=[],feeds=[],meta,underground
  }
  return groups
 }
-export function suggest(groups,input,current,limit=10){
+export function suggest(groups,input,limit=10){
  const q=norm(input)
  if(!q)return []
  const hits=[]
@@ -86,9 +77,9 @@ export function suggest(groups,input,current,limit=10){
   const station=base!==q&&!!g.stationKeys?.includes(base)
   let match=station?0:3
   for(const s of g.keys)if(s.includes(q))match=Math.min(match,s===q?0:s.startsWith(q)?1:2)
-  if(match<3)hits.push({g,station,rank:match*3+(g.rail?0:g.stationKeys?1:2),d:current?distance(g,current):0})
+  if(match<3)hits.push({g,station,rank:match*3+(g.rail?0:g.stationKeys?1:2)})
  }
- return hits.sort((a,b)=>b.station-a.station||a.d-b.d||a.rank-b.rank).slice(0,limit).map(({g})=>{
+ return hits.sort((a,b)=>b.station-a.station||a.rank-b.rank).slice(0,limit).map(({g})=>{
   const names=g.rail&&facilities[g.name]?.split(' ')
   return names&&names.some(s=>norm(s)===q)?{...g,facility:names[0]}:g
  })

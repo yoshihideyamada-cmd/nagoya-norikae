@@ -13,8 +13,17 @@ export function passable({open,close},time){
 // 複数の改札を始点にして、各節までの最短経路と案内板の順を保存する。
 export function underground({nodes,edges,areas},guide){
  const adj=new Map(),gates=new Map(),trees=new Map()
+ const sides=new Map(),first=new Map()
  for(const [id,node] of Object.entries(nodes)){
   adj.set(id,[])
+  if(node.type==='exit'){
+   const key=node.mall+'/'+node.ref,other=first.get(key)
+   if(other){
+    const [west,east]=[node,other].sort((a,b)=>a.lon-b.lon)
+    sides.set(west,'（西側）')
+    sides.set(east,'（東側）')
+   }else first.set(key,node)
+  }
   if(node.type==='gate'){
    if(!gates.has(node.station))gates.set(node.station,[])
    gates.get(node.station).push(id)
@@ -50,13 +59,11 @@ export function underground({nodes,edges,areas},guide){
   trees.set(key,found)
   return found
  }
- function choose(station,target,time,slow=false,inbound=false,code){
+ function choose(station,target,time,code){
   if(!gates.has(station))return
   const exits=guide.exits[station],line=code[0]
   const local=guide.platforms[code]?.gates||[]
-  const speed=slow?50:70
-  // 出発時は地上で最寄りの入口を優先。同じ入口なら短い通路を選ぶ。
-  const better=(old,ground,cost)=>!old||(inbound&&ground!==old.ground?ground<old.ground:cost<old.cost)
+  const better=(old,ground,cost)=>!old||cost<old.cost
   let normal,traditional
   for(const [number,p] of Object.entries(exits)){
    if(!isOpen(p,time)||!Number.isFinite(p.lat)||!Number.isFinite(p.lon))continue
@@ -96,50 +103,40 @@ export function underground({nodes,edges,areas},guide){
     result={...result,closed}
    }
   }
-  const minutes=result.m==null?null:Math.ceil(result.m/speed)
-  return {...result,minutes,extra:Math.max(0,minutes-3),fallback:traditional?.number,
-   steps:instructions(result,target,inbound)}
+  return {...result,steps:instructions(result,target)}
  }
- // 判定が変わる時刻だけで区切り、便の走査中は同じ案内を再利用する。
- const boundaries=new Set([0,240])
- function addHours(p,margin=0){
-  if(p.open)boundaries.add(minute(p.open)%1440)
-  if(p.close)boundaries.add((minute(p.close)+1440-margin)%1440)
+ function lookup(stop,target,time){
+  if(gates.has(stop.name))return choose(stop.name,target,time,stop.code)
  }
- for(const a of Object.values(areas))addHours(a,15)
- for(const name of gates.keys())for(const p of Object.values(guide.exits[name]))addHours(p)
- const times=[...boundaries].sort((a,b)=>a-b)
- const memo=new WeakMap()
- function lookup(stop,target,time,slow,inbound){
-  if(!gates.has(stop.name)||target.code||target.rail&&target.name===stop.name)return
-  const t=(time%1440+1440)%1440
-  const period=times.findLast(x=>x<=t)
-  const key=[stop.code,period,slow,inbound,target.enter?.map(e=>isOpen(e,t)).join()].join('/')
-  if(!memo.has(target))memo.set(target,new Map())
-  const cache=memo.get(target)
-  if(!cache.has(key))cache.set(key,choose(stop.name,target,t,slow,inbound,stop.code))
-  return cache.get(key)
+ function outdoor(stop,target,time){
+  const options=[]
+  if(!gates.has(stop.name))return options
+  for(const [id,path] of paths(stop.name,stop.code[0],time)){
+   const exit=nodes[id]
+   if(exit.type!=='exit'||!isOpen(exit,time))continue
+   const side=sides.get(exit)||''
+   const way={...path,exit,side}
+   options.push({origin:exit,way:{...way,steps:instructions(way,target)},label:exit.mall+' '+exit.ref+'出口'+side})
+  }
+  return options
  }
- return {lookup,has:name=>gates.has(name)}
+ return {lookup,outdoor,has:name=>gates.has(name)}
 }
 
-function instructions(r,target,inbound){
- if(r.center)return [inbound?'「'+r.gate+'」の案内板のほうへ進み、改札に入る':r.gate+'を出て「'+target.name+'」の案内板のほうへ']
+function instructions(r,target){
+ if(r.center)return [r.gate+'を出て「'+target.name+'」の案内板のほうへ']
  const steps=[],e=r.exit
- const name=e?e.mall+'の'+e.ref+'出口'+(e.toward?'（'+e.toward+'方面）':''):'駅の'+r.number+'番出口'
- if(inbound)steps.push(r.direct?target.name+'から地下通路へ':name+'から地下へ入る')
- else if(r.gate)steps.push(r.gate+'を出る')
- const path=inbound?[...r.path].reverse():r.path
+ const name=e?e.mall+'の'+e.ref+'出口'+(r.side||'')+(e.toward?'（'+e.toward+'方面）':''):'駅の'+r.number+'番出口'
+ if(r.gate)steps.push(r.gate+'を出る')
+ const path=r.path
  for(const [i,p] of path.entries()){
-  if(inbound&&p.label)steps.push(p.label+'を通る')
   if(p.area!==path[i-1]?.area){
    const next=path.slice(i+1).find(x=>x.area!==p.area)
    if(next)steps.push(p.area+'を通って「'+next.area+'」の案内板のほうへ')
    else if(!i)steps.push('「'+p.area+'」の案内板のほうへ')
   }
-  if(!inbound&&p.label)steps.push(p.label+'を通る')
+  if(p.label)steps.push(p.label+'を通る')
  }
- if(inbound)steps.push(r.gate?r.gate+'から入る':'地下鉄の改札へ進む')
- else steps.push(r.direct?target.name+'へは外に出ずに地下から入れます':name+'から外へ出る')
+ steps.push(r.direct?target.name+'へは外に出ずに地下から入れます':name+'から外へ出る')
  return steps
 }

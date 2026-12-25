@@ -1,6 +1,7 @@
 {
   "name": "なごや乗りかえ",
   "short_name": "なごや乗換",
+  "description": "乗りかえや出口に近い乗車位置と、地下街の歩き方を案内します。",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",

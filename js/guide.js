@@ -55,18 +55,12 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName}={}){
 // 出口の網羅性は駅全体で判定する。乗り口は降りるホームの情報だけを使う。
 export function stationGates(platforms,stops){
  const gatesByName={}
- for(const {code,name,up} of stops)if(code&&up)
+ for(const {code,name,up} of stops)if(code&&up!==false)
   (gatesByName[name]??=[]).push(...(platforms[code]?.gates||[]))
  return gatesByName
 }
 
-export function railOptions(links,legs){
- const ride=legs.findLast(x=>x.kind!=='walk'),target=legs.at(-1)?.to
- if(ride?.kind!=='subway'||!target.rail||ride.to.name!==target.name)return []
- const code=ride.to.code==='E01'?'M01':ride.to.code
- return links.filter(l=>l.platform===code).flatMap(l=>l.operators)
-}
-function railBoard(platform,link,up,elevator){
+export function railBoard(platform,link,up,elevator){
  const ev=up?link.evUp:link.evDown
  const [door,second]=elevator&&ev.length?ev:up?link.up:link.down
  const {doorsPerTrain,doorsPerCar}=platform
@@ -74,25 +68,40 @@ function railBoard(platform,link,up,elevator){
  return {door,second,doorsPerTrain,doorsPerCar,car:Math.ceil(door/doorsPerCar),reason,
   exit:link.exit,liftNote:elevator?(ev.length?'エレベーターの近く':'エレベーターは駅の案内で確認'):''}
 }
-export function guidance({platforms,exits,links=[]},legs,i,elevator,operator){
- const {to,arrive}=legs[i],platform=platforms[to.code==='E01'?'M01':to.code]
- const way=!elevator&&legs[i+1]?.outbound
- if(way)return {board:way.gate?boarding(platform,direction(to),{gateName:way.gate,exit:way.number}):undefined}
- const next=legs.slice(i+1).find(x=>x.kind!=='walk')
- const transfer=next?.kind==='subway'&&next.from.name===to.name?next:null
- const target=next?.from||legs.at(-1).to
- const station=!next&&target.rail&&target.name===to.name
- const op=target.rail?(station&&operator):target.jr?'JR':target.meitetsu?'名鉄':target.kintetsu?'近鉄':null
- const code=to.code==='E01'?'M01':to.code
- const link=!next&&op&&links.find(l=>l.platform===code&&l.operators.includes(op))
+
+export function subwayGuide(guide,graph,ride,next,target,time,elevator){
+ const {to,dir}=ride
+ const platform=guide.platforms[to.code]
+ const link=next&&distance(to,next.from)<800&&guide.links?.find(l=>l.platform===to.code&&l.operators.includes(next.op))
  if(link&&platform)return {board:railBoard(platform,link,to.up,elevator)}
- let exit
- if(!transfer&&!station&&target!==to){
-  const gates=platform?.gates||[]
-  const local=Object.fromEntries(Object.entries(exits[to.name]||{}).filter(([n])=>gates.some(g=>g.exits.includes(n))))
-  exit=nearestExit(local,gates,target,arrive)
-  exit.destination=next?.kind==='bus'?target.name+'のバス停':'目的地'
+ const transfer=next?.symbol&&next.from.name===to.name?next:null
+ if(!target||next)return {board:boarding(platform,dir,{transfer,elevator})}
+ const gates=platform?.gates||[]
+ const local=Object.fromEntries(Object.entries(guide.exits[to.name]||{}).filter(([n])=>
+  !gates.length||gates.some(g=>g.exits.includes(n))))
+ const near=nearestExit(local,gates,target,time)
+ const way=graph.lookup(to,target,time)
+ if(way?.direct||way?.center)return {way,board:boarding(platform,dir,{gateName:way.gate,elevator})}
+ const exits=graph.outdoor(to,target,time)
+ for(const [number,origin] of Object.entries(local)){
+  if(!isOpen(origin,time)||!Number.isFinite(distance(origin,target)))continue
+  const matches=gates.filter(g=>g.exits.includes(number))
+  const gate=matches.find(g=>elevator&&hasLift(g))||matches.find(g=>g[dir].length)||matches[0]
+  const steps=gate?[gate.name+'を出る','駅の'+number+'番出口から外へ出る']:[]
+  exits.push({number,origin,label:number+'番出口',way:{gate:gate?.name,steps}})
  }
- const board=boarding(platform,direction(to),{transfer,exit:exit?.best?.number,elevator})
- return {exit,board}
+ function hasLift(gate){
+  return gate?.[dir].some(n=>platform[dir].some(x=>x.door===n&&x.by.includes('ev')))
+ }
+ for(const x of exits){
+  x.lift=!!(x.origin.elevator||hasLift(gates.find(g=>g.name===x.way.gate)))
+  x.m=distance(x.origin,target)
+ }
+ exits.sort((a,b)=>(elevator&&Number(b.lift)-Number(a.lift))||a.m-b.m)
+ const candidates=exits.filter(x=>!elevator||!exits[0].lift||x.lift).slice(0,5)
+ function select(x){
+  const board=boarding(platform,dir,{gateName:x?.way.gate,exit:x?.number,elevator})
+  return {...x,board,closed:way?.closed||near.closed}
+ }
+ return {...select(candidates[0]),exits,candidates,select}
 }

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; worker-src 'self'; connect-src 'self' https://places.googleapis.com https://routes.googleapis.com; frame-src https://www.google.com">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#102539">
 <title>このアプリについて・出典｜なごや乗りかえ</title>
 <link rel="stylesheet" href="./css/style.css">
@@ -12,145 +13,24 @@
 <main class="about">
 <a href="./index.html">← もどる</a>
 <h1>このアプリについて・出典</h1>
+<section id="google"><h2>Google検索の設定</h2>
+<p>お店やビルの候補を探せます。候補検索のため、目的地欄の入力をGoogleに送ります。</p>
+<p>徒歩時間の比較のために目的地と出口候補の位置を Google に送り、地図を開くときは目的地と選んだ出口（出口が不明なら駅）の位置を送ります。</p>
+<details id="personal"><summary>この端末のキーを設定する</summary>
+<p>個人の Google Maps Platform キーはこの端末にだけ保存し、Google 以外には送りません。個人のキーを優先します。</p>
+<label>API キー<input type="password" id="key" autocomplete="off" spellcheck="false"></label>
+<div class="row"><button id="storeKey">保存</button><button id="deleteKey">消す</button><button id="testKey">試す</button></div>
+<p id="keyResult" role="status"></p></details></section>
+<script type="module" src="./js/settings.js"></script>
 <section><h2>ご利用にあたって</h2>
-<p>公式ではありません。時刻は目安です。バスは道路の混雑で遅れることがあります。</p>
+<p>乗りかえや出口に近い乗車位置と地下街の道順を案内する非公式アプリです。貼り付けた文章は端末内で読み取り、送信も保存もしません。前回の駅と目的地はこの端末に残ります。</p>
 <a href="https://www.kotsu.city.nagoya.jp/rp/emergency/" rel="noreferrer">交通局の運行情報を確認 ↗</a>
-<p>JR・名鉄・近鉄の乗る位置は、各社の駅案内図を見て作成しためやすです。各社の公式情報ではなく、電車の長さによって位置がずれることがあります。</p>
+<p>JR・名鉄・近鉄の乗る位置は、駅案内図などを使っためやすです。一部の駅は © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> の地図にあるホームと階段の位置から計算しています。各社の公式情報ではなく、電車の長さによって位置がずれることがあります。</p>
 <p>地下街の通路、改札、建物、出口の位置と通行時間はめやすです。サカエチカの出口は建物から推定しており、約15mの誤差があります。臨時閉鎖や営業時間の変更もあるため、現地の案内を確認してください。</p></section>
-<section><h2>時刻表の改正日と有効期限</h2>
-<p>データ作成日 2026-12-25</p><p>市バス 2026-03-28 改正（2027-04-30 まで）</p>
-<h3>地下鉄の改正日</h3><ul><li>東山線 2025-03-29</li><li>名城線 2025-09-29</li><li>名港線 2025-09-29</li><li>鶴舞線 2024-03-16</li><li>桜通線 2023-09-16</li><li>上飯田線 2024-03-16</li></ul>
-<p>年末年始の時刻は名古屋市交通局の許可を得て掲載（2026年12月31日〜2027年1月3日）。</p></section>
 <section><h2>出典とライセンス</h2>
-<p>名古屋市交通局の市バスGTFS-JPデータ・地下鉄駅別ポケット時刻表・乗車位置・構内図（JR・名鉄・近鉄への乗りかえ案内を含む）を加工（<a href="https://creativecommons.org/licenses/by/4.0/deed.ja">CC BY 4.0</a>）</p>
+<p>JR東海・名鉄・近鉄の駅の構内図を見て読み取ったおおよその位置（図は載せていません。各社とは関係のない非公式アプリです）</p>
+<p>名古屋市交通局の地下鉄の乗車位置・構内図（JR・名鉄・近鉄への乗りかえ案内を含む）を加工（<a href="https://creativecommons.org/licenses/by/4.0/deed.ja">CC BY 4.0</a>）</p>
 <p>駅情報提供　<a href="https://express.heartrails.com/" rel="noreferrer">HeartRails Express</a></p>
 <p>駅と出口の位置 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>（<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>）</p>
 <p>読みの一部は <a href="https://www.wikidata.org/">Wikidata</a>（<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>）</p></section>
-<section id="feeds"><h2>時刻表の出典（116件）</h2>
-<p>以下のデータを加工して作成。日付は有効期限です。</p>
-<h3>岐阜県</h3><ul>
-<li>明知鉄道 ・ 明知鉄道（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>山県市 ・ 山県市自主運行バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>岐阜市 ・ 岐阜市コミュニティバス（2027-12-22 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>下呂市 ・ 下呂市　げろバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>恵那市 ・ 恵那市自主運行バス（コミュニティバス）（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>郡上市 ・ 郡上市自主運行バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>八幡観光バス ・ 八幡バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>羽島市 ・ 羽島市コミュニティバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>七宗町 ・ 七宗町営バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>揖斐川町 ・ 揖斐川町ふれあいバス（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>海津市 ・ 海津市コミュニティバス（2027-11-17 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>飛騨市 ・ 飛騨市営バス「ひだまる」（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>可児市 ・ さつきバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>笠松町 ・ 笠松町公共施設巡回町民バス（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>北恵那交通 ・ 北恵那交通（2027-10-08 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>美濃加茂市 ・ 美濃加茂市コミュニティバス「あい愛バス」（2027-12-20 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>瑞浪市 ・ 瑞浪市コミュニティバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>御嵩町 ・ 御嵩町コミュニティバス「ふれあいバス」（2027-10-01 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>本巣市 ・ 本巣市営バス（2027-06-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>中津川市 ・ 中津川市コミュニティバス（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>濃飛乗合自動車（濃飛バス） ・ 飛騨高山周遊バス（2027-04-20 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>濃飛乗合自動車（濃飛バス） ・ 濃飛バス（観光路線）（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>濃飛乗合自動車（濃飛バス） ・ 濃飛バス（一般路線）（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>関市 ・ 板取ふれあいバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>大垣市 ・ 名阪近鉄バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>白鳥交通 ・ 白鳥交通（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>多治見市 ・ ききょうバス（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>高山市 ・ たかね号（2027-10-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>東濃鉄道 ・ 東濃鉄道（東鉄バス）可児営業所管内（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>高山市 ・ のらマイカー（2027-10-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>東濃鉄道 ・ 東濃鉄道（東鉄バス）多治見営業所管内（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>東濃鉄道 ・ 東濃鉄道（東鉄バス）恵那営業所管内（2027-09-04 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>土岐市 ・ 土岐市民バス（2027-12-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>八百津町 ・ 八百津町コミュニティバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>八百津町 ・ YAOバス（2027-12-16 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-</ul>
-<h3>静岡県</h3><ul>
-<li>藤枝市 ・ 藤枝市自主運行バス（駅南循環+アクセスバス）（2027-03-27 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>浜松バス株式会社 ・ 磐田市生活バス路線（2026-12-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>掛川市 ・ 掛川大須賀線（2027-03-31 まで） <a href="https://www.city.kakegawa.shizuoka.jp/gyosei/docs/383694.html" rel="noreferrer">CC-BY</a></li>
-<li>掛川市 ・ 桜木、居尻、倉真、東山、粟本線、市街地循環線南回り、市街地循環線北回り（2027-10-18 まで） <a href="https://www.city.kakegawa.shizuoka.jp/gyosei/docs/383694.html" rel="noreferrer">CC-BY</a></li>
-<li>島田市 ・ 島田市コミュニティバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>静岡市 ・ 清水区由比地区：ゆいばす（2027-06-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>静岡市 ・ 清水区由比・蒲原地区：由比・蒲原病院線（2027-06-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>静岡市 ・ 清水区両河内地区：両河内線但沼系統、大平系統、板井沢系統（ココバス）（2027-06-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>静岡市 ・ 葵区井川地区：井川地区自主運行バス（2027-06-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-</ul>
-<h3>愛知県</h3><ul>
-<li>みよし市 ・ みよし市さんさんバス（2027-03-31 まで） <a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja" rel="noreferrer">CC0 1.0</a></li>
-<li>安城市 ・ あんくるバス（2027-05-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>あま市 ・ あま市巡回バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>あおい交通 ・ あおい交通（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>知立市 ・ 知立市「ミニバス」（コミュニティバス）（2027-12-31 まで） <a href="https://creativecommons.org/licenses/by/2.1/jp/" rel="noreferrer">CC BY 2.1 JP</a></li>
-<li>知多乗合（知多バス） ・ 知多バス（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>蒲郡市 ・ 蒲郡市コミュニティバス（2027-11-23 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>知多市 ・ 知多市コミュニティバス「あいあいバス」（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>碧南市 ・ くるくるバス（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>刈谷市 ・ 刈谷市コミュニティバス「かりまる」（2027-06-15 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>東浦町 ・ 東浦町運行バス　う・ら・ら（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>春日井市 ・ かすがいシティバス（2027-09-30 まで） <a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja" rel="noreferrer">CC0 1.0</a></li>
-<li>北名古屋市 ・ 北名古屋市　市内循環バス「きたバス」（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>北設楽郡公共交通活性化協議会 ・ おでかけ北設（設楽町・東栄町・豊根村）（2027-10-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>南知多町 ・ 南知多町海っ子バス（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>名鉄海上観光船株式会社 ・ 高速船（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>長久手市 ・ 長久手市N-バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>西尾市 ・ 佐久島渡船（2027-09-30 まで） <a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja" rel="noreferrer">CC0 1.0</a></li>
-<li>西尾市 ・ 六万石くるりんバス（2027-03-31 まで） <a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja" rel="noreferrer">CC0 1.0</a></li>
-<li>西尾市 ・ 名鉄東部交通バス（2028-01-31 まで） <a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja" rel="noreferrer">CC0 1.0</a></li>
-<li>日進市 ・ くるりんばす（日進市巡回バス）（2028-01-10 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>大口町 ・ 大口町コミュニティバス（2027-05-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>尾張旭市 ・ 尾張旭市あさぴー号（2027-11-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>瀬戸市 ・ 瀬戸市コミュニティバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>新城市 ・ 新城市Ｓバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>武豊町 ・ 武豊町コミュニティバス「ゆめころん」（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>東海市 ・ 東海市らんらんバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>常滑市 ・ コミュニティバスグルーン（2027-12-31 まで） <a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja" rel="noreferrer">CC0 1.0</a></li>
-<li>豊明市 ・ 豊明市ひまわりバス（2027-03-31 まで） <a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ja" rel="noreferrer">CC0 1.0</a></li>
-<li>豊山町 ・ とよやまタウンバス（2028-01-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>豊田市 ・ とよたおいでんバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>豊田市 ・ 豊田市　地域バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-</ul>
-<h3>三重県</h3><ul>
-<li>バスネット津 ・ ぐるっと・つーバス（2028-01-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>伊賀市 ・ 伊賀市行政バス・コミュニティバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>伊勢市 ・ 伊勢市コミュニティバス「おかげバス」（2027-01-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>いなべ市 ・ いなべ市福祉バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>伊勢市 ・ 伊勢市沼木地区自主運行バス「沼木バス」（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>伊勢鉄道 ・ 伊勢鉄道（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>亀山市 ・ 亀山市コミュニティバス（2027-01-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>川越町 ・ 川越町ふれあいバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>紀宝町 ・ 紀宝町民バス（2027-01-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>木曽岬町 ・ 木曽岬町自主運行バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>菰野町 ・ 菰野町「かもしか号」（2027-01-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>熊野市 ・ 熊野市バス、御浜町自主運行バス（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>熊野市 ・ 熊野市市街地周遊バス（2027-01-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>桑名市 ・ 桑名市コミュニティバス「Ｋ－バス」（2027-06-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>松阪市 ・ 松阪市コミュニティ交通（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>三重交通 ・ 四日市営業所（2027-03-27 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>三重交通 ・ 伊勢営業所（2027-03-27 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>三重交通 ・ 松阪営業所（2027-03-27 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>三重交通 ・ 伊賀営業所（2027-03-27 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>三重交通 ・ 南紀営業所（2027-03-27 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>三重交通 ・ 中勢営業所（2027-03-27 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>明和町 ・ 明和町町民バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>三重交通 ・ 志摩営業所（2027-04-04 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>南伊勢町 ・ 南伊勢町営バス（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>名張市 ・ 名張市コミュニティバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>大台町 ・ 大台町営バス（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>尾鷲市 ・ 尾鷲市ふれあいバス（2027-01-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>生活バス四日市 ・ 生活バスよっかいち（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>志摩市 ・ 安乗線代替バス（2027-03-28 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>志摩市 ・ あご湾定期船（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>鈴鹿市 ・ 鈴鹿市コミュニティバスC-BUS（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>三重交通 ・ 桑名営業所（2027-03-27 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>多気町 ・ 多気町営バス（2027-01-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>鳥羽市 ・ 鳥羽市　かもめバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>鳥羽市 ・ 鳥羽市営定期船（2028-01-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>東員町 ・ 東員町「オレンジバス」（2027-09-30 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>津エアポートライン ・ 津ベルライン・津エアポートライン（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>津市 ・ 津市コミュニティバス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>度会町 ・ 度会町営バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-<li>四日市市 ・ 四日市市自主運行バス（2027-03-31 まで） <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noreferrer">CC BY 4.0</a></li>
-</ul></section>
-<a href="./index.html">← もどる</a>
-</main></body></html>
+<a href="./index.html">← もどる</a></main></body></html>

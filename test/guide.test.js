@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import guide from '../data/station-guide.json' with {type:'json'}
 import original from '../data-src/station-guide.json' with {type:'json'}
 import stations from '../data/stations.json' with {type:'json'}
-import {boarding,guidance,stationGates,isOpen,nearestExit} from '../js/guide.js'
+import {boarding,stationGates,isOpen,nearestExit} from '../js/guide.js'
 import {places,suggest} from '../js/places.js'
 
 const p=guide.platforms
@@ -35,18 +35,7 @@ test('出口の開閉時刻、日付またぎ、一部の座標、閉鎖時の�
  const gates=stationGates(p,stations.stops)
  assert(nearestExit(guide.exits.丸の内,gates.丸の内,guide.exits.丸の内[1],600).partial)
 })
-test('バス停へ出る改札と駅自体の区別、金山、改札なし、情報なし',()=>{
- const ride={kind:'subway',to:{name:'栄',code:'H10',up:true},arrive:600}
- const walk={kind:'walk',to:{name:'栄',rail:true}}
- assert(!guidance(guide,[ride,walk],0).exit)
- const bus={kind:'bus',from:{name:'バス停',...guide.exits.栄[2]}}
- const {board,exit}=guidance(guide,[ride,walk,bus],0,true)
- assert.equal(exit.best.number,'2');assert.equal(board.door,1)
- assert(!board.reason.includes('エレベーター'))
- const kanayama={...ride,to:{name:'金山',code:'E01',up:true}}
- const n=p.M01.gates[0].exits.find(x=>guide.exits.金山[x])
- assert(n)
- assert.equal(guidance(guide,[kanayama,{...walk,to:guide.exits.金山[n]}],0).board.door,p.M01.gates[0].up[0])
+test('改札なし、情報なし',()=>{
  assert.equal(boarding(p.H11,'up').door,12)
  assert.equal(boarding({...p.H11,up:[{door:1,by:['st']},{door:5,by:['es']}]},'up').door,5)
  assert(!boarding(undefined,'down'))

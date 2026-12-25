@@ -1,0 +1,188 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync,readdirSync,mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {googleClient,keyName,session,eligible,outside,embedUrl} from '../js/google.js'
+import {buildSite} from '../tools/site.mjs'
+import {places} from '../js/places.js'
+import stations from '../data/stations.json' with {type:'json'}
+
+const read=file=>readFileSync(file,'utf8')
+const secret='dummy-only-123'
+const prediction={placePrediction:{placeId:'abc',structuredFormat:{mainText:{text:'平和ビル'},secondaryText:{text:'愛知県名古屋市'}}}}
+const answer=data=>({ok:true,json:async()=>data})
+const tick=()=>new Promise(resolve=>setImmediate(resolve))
+function mock(t,key=secret){
+ const store=new Map(),calls=[]
+ const state={online:true,status:200,store,calls}
+ for(const [name,value] of Object.entries({
+  navigator:{get onLine(){return state.online},userAgent:'Windows'},
+  localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
+  fetch:async(url,options)=>{
+   if(url==='./data/google.json'){
+    assert.equal(options.cache,'no-store')
+    return answer({key})
+   }
+   calls.push({url,options})
+   if(state.status!==200)return {status:state.status}
+   if(state.matrix)return answer(state.matrix)
+   return answer(options.method==='GET'?{id:'abc',location:{latitude:35.17,longitude:136.9}}:
+    {suggestions:Array(6).fill(prediction)})
+  }
+ })){
+  const old=Object.getOwnPropertyDescriptor(globalThis,name)
+  Object.defineProperty(globalThis,name,{configurable:true,value})
+  t.after(()=>old?Object.defineProperty(globalThis,name,old):delete globalThis[name])
+ }
+ return state
+}
+const points=[{lat:35,lon:136},{lat:35.1,lon:136}]
+test('徒歩行列の列・行、部分失敗、通信不可、日次上限と保存内容',async t=>{
+ const state=mock(t),client=googleClient()
+ const compare=()=>client.compare(points,points[0])
+ const row=originIndex=>({originIndex,destinationIndex:0,status:{},condition:'ROUTE_EXISTS',
+  duration:originIndex?'45.5s':'90s',distanceMeters:123})
+ state.matrix=[row(1),row(0)]
+ assert.equal(await compare(),1)
+ const {url,options}=state.calls[0]
+ assert.equal(url,'https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix')
+ assert.equal(options.method,'POST')
+ assert.equal(options.headers['X-Goog-Api-Key'],secret)
+ assert.equal(options.headers['X-Goog-FieldMask'],'originIndex,destinationIndex,status,condition,distanceMeters,duration')
+ assert.equal(JSON.parse(options.body).travelMode,'WALK')
+ for(const bad of [{status:{code:7}},{condition:'ROUTE_NOT_FOUND'},{originIndex:1},{destinationIndex:2},{duration:''}]){
+  state.matrix=[row(1),{...row(0),...bad}]
+  assert.equal(await compare(),undefined)
+ }
+ state.matrix=[row(1)]
+ assert.equal(await compare(),undefined)
+ state.online=false
+ assert.equal(await compare(),undefined)
+ assert.equal(state.calls.length,7)
+ state.online=true
+ state.status=429
+ assert.equal(await compare(),undefined)
+ state.status=200
+ state.matrix=[row(1),row(0)]
+ for(let i=8;i<30;i++)assert.equal(await compare(),1)
+ assert.equal(await googleClient().compare(points,points[0]),undefined)
+ assert.equal(state.calls.length,30)
+ assert.deepEqual(Object.keys(JSON.parse(state.store.get('nagoya-routes-count'))),['date','count'])
+})
+test('キーなしの比較と埋め込み、徒歩地図の座標と場所ID',async t=>{
+ const state=mock(t,''),client=googleClient()
+ assert.equal(await client.compare(points,points[0]),undefined)
+ assert.equal(state.calls.length,0)
+ assert(!client.embed(...points))
+ const url=new URL(embedUrl('key',points[0],{placeId:'a&b'}))
+ assert.equal(url.origin+url.pathname,'https://www.google.com/maps/embed/v1/directions')
+ assert.deepEqual(Object.fromEntries(url.searchParams),{key:'key',origin:'35,136',destination:'place_id:a&b',mode:'walking',language:'ja',region:'JP'})
+ assert.equal(new URL(embedUrl('key',...points)).searchParams.get('destination'),'35.1,136')
+})
+test('変換中・住所・駅名は送らず、350msで候補を取得し同じセッションで確定',async t=>{
+ const {calls,store}=mock(t),client=googleClient(),s=session(client)
+ await client.ready
+ store.set(keyName,'personal')
+ t.mock.timers.enable({apis:['setTimeout']})
+ const groups=places(stations)
+ for(const q of ['栄','刈谷駅','名古屋','中区錦三丁目','名古屋市西区','東1-2'])assert(!eligible(q,groups))
+ let result
+ const run=(q,ime=false)=>s.search(q,groups,{lat:35,lon:137},ime,r=>result=r)
+ run('名古屋平和',true);t.mock.timers.tick(400);await tick()
+ run('刈谷駅');t.mock.timers.tick(400);await tick()
+ run('平和');t.mock.timers.tick(349);await tick()
+ assert.equal(calls.length,0)
+ t.mock.timers.tick(1);await tick()
+ assert.equal(result.items.length,5)
+ const {options}=calls[0],body=JSON.parse(options.body)
+ assert.equal(options.headers['X-Goog-Api-Key'],'personal')
+ assert.deepEqual(body.locationBias.circle,{center:{latitude:35,longitude:137},radius:50000})
+ assert.equal(options.headers['X-Goog-FieldMask'],'suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat')
+ for(const q of ['平和ビル','平和']){run(q);t.mock.timers.tick(350);await tick()}
+ assert.equal(calls.length,2)
+ assert(options.signal.aborted)
+ assert.equal(JSON.parse(calls[1].options.body).sessionToken,body.sessionToken)
+ const {place}=await client.details(result.items[0])
+ assert.equal(place.name,'平和ビル')
+ assert.equal(calls[2].options.headers['X-Goog-FieldMask'],'id,location')
+ assert.equal(new URL(calls[2].url).searchParams.get('sessionToken'),body.sessionToken)
+ assert(!JSON.stringify([place,calls.map(c=>c.url)]).includes('personal'))
+ for(let i=0;i<9;i++){run('平和'+i);t.mock.timers.tick(350);await tick()}
+ assert.equal(calls.length,9)
+ assert.match(result.error,/上限/)
+ assert(outside({lat:35,lon:136,address:'滋賀県大津市'}))
+})
+for(const status of [400,403,429])test(status+' とオフラインでは繰り返し送信しない',async t=>{
+ const state=mock(t),client=googleClient()
+ state.online=false
+ assert.match((await client.predict('平和')).error,/オフライン/)
+ state.online=true;state.status=status
+ const first=await client.predict('平和')
+ assert(!JSON.stringify(first).includes(secret))
+ const next=await (status===429?googleClient():client).predict('名古屋平和')
+ assert.equal(first.error,next.error)
+ assert.equal(state.calls.length,1)
+})
+test('1日100回の候補上限をページをまたいで適用',async t=>{
+ const {calls}=mock(t),client=googleClient()
+ for(let i=0;i<100;i++)await client.predict('テスト')
+ assert.match((await googleClient().predict('テスト')).error,/今日/)
+ assert.equal(calls.length,100)
+})
+test('CSP・公開対象・空の原本・公開用の複製だけにキーを挿入',t=>{
+ for(const p of ['index.html','about.html']){
+  assert.match(read(p),/connect-src 'self' https:\/\/places\.googleapis\.com https:\/\/routes\.googleapis\.com; frame-src https:\/\/www\.google\.com"/)
+  assert.match(read(p),/strict-origin-when-cross-origin/)
+  assert.doesNotMatch(read(p),/<script[^>]+src="https:/)
+ }
+ assert.match(read('about.html'),/type="password"/)
+ assert.doesNotMatch(read('sw.js').split('const assets=')[1].split('self.addEventListener')[0],/google\.json/)
+ const root=mkdtempSync(join(tmpdir(),'norikae-'))
+ t.after(()=>rmSync(root,{recursive:true,force:true}))
+ for(const key of ['',secret]){
+  const dir=join(root,key?'shared':'empty')
+  buildSite(dir,key)
+  assert.deepEqual(readdirSync(dir).sort(),['.nojekyll','about.html','css','data','icons','index.html','js','manifest.webmanifest','sw.js'])
+  assert.deepEqual(JSON.parse(read(join(dir,'data/google.json'))),{key})
+ }
+ assert.equal(read('data/google.json').trim(),'{"key":""}')
+})
+test('遅れて返った候補は一覧に戻さず、確定後はセッションを更新',async t=>{
+ const pending=[],shown=[]
+ const client={ready:Promise.resolve(),enabled:()=>true,unavailable:()=>null,
+  predict:(input,token)=>new Promise(resolve=>pending.push({input,token,resolve}))}
+ const lookup=session(client)
+ t.mock.timers.enable({apis:['setTimeout']})
+ async function run(q){
+  lookup.search(q,[],undefined,false,r=>shown.push(r.items[0]))
+  t.mock.timers.tick(350);await tick()
+ }
+ await run('平和');await run('平和ビル')
+ pending[1].resolve({items:['現在']});pending[0].resolve({items:['過去']})
+ await tick()
+ assert.deepEqual(shown,['現在'])
+ lookup.reset();await run('平和')
+ assert.notEqual(pending[0].token,pending[2].token)
+})
+test('共通キーのある設定画面は折りたたみ、試行は1回、個人キーを表示しない',async t=>{
+ const state=mock(t),nodes={},get=id=>nodes[id]??={value:''}
+ const old=Object.getOwnPropertyDescriptor(globalThis,'document')
+ Object.defineProperty(globalThis,'document',{value:{getElementById:get},configurable:true})
+ t.after(()=>old?Object.defineProperty(globalThis,'document',old):delete globalThis.document)
+ await import('../js/settings.js?test')
+ assert.equal(get('personal').open,false)
+ get('key').value='private-test'
+ get('storeKey').onclick()
+ assert.equal(get('key').value,'')
+ assert.equal(state.store.get(keyName),'private-test')
+ state.status=403
+ await get('testKey').onclick()
+ assert.equal(state.calls.length,1)
+ const {url,options}=state.calls[0]
+ assert.equal(JSON.parse(options.body).input,'名古屋駅')
+ assert.equal(options.headers['X-Goog-Api-Key'],'private-test')
+ assert.doesNotMatch(JSON.stringify([nodes,url,options.body]),/private-test|dummy-only/)
+ get('deleteKey').onclick()
+ assert(!state.store.has(keyName))
+})

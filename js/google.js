@@ -1,0 +1,167 @@
+import {norm,prefectures} from './places.js'
+
+export const keyName='nagoya-places-key'
+const counter='nagoya-places-count',base='https://places.googleapis.com/v1/places'
+const daily='今日のGoogle検索は上限に達しました'
+const invalid='Google検索のキーや設定を確認してください。'
+const failure='Google検索を利用できません。'
+const fallback={lat:35.1709,lon:136.8815}
+const day=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10)
+export function eligible(input,groups){
+ const q=norm(input),station=q.replace(/(?:駅|えき)$/,'')
+ if([...q].length<2||/丁目|番地|\d+[-−ー]\d+|^.{1,8}(?:市|区|郡|町|村)/u.test(q))return false
+ return !groups.some(g=>g.stationKeys?.some(k=>k===q||k===station))
+}
+export function outside({lat,lon,address=''}){
+ const pref=address.replace(/^日本[、,\s]*/,'').match(/北海道|東京都|大阪府|京都府|[一-龥]{2,3}県/)?.[0]
+ if(pref)return !Object.values(prefectures).includes(pref)
+ // 県名のない候補と履歴の再取得では、座標だけで明らかな範囲外を除く。
+ return lat<33.7||lat>36.5||lon<135.8||lon>139.3
+}
+export function googleClient(){
+ let shared='',blocked=false,usage
+ const ready=(async()=>{
+  try{
+   const r=await fetch('./data/google.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4000)})
+   if(r.ok){
+    const {key}=await r.json()
+    if(typeof key==='string')shared=key.trim()
+   }
+  }catch{}
+ })()
+ function key(){
+  try{return localStorage.getItem(keyName)?.trim()||shared}catch{return shared}
+ }
+ function quota(){
+  try{usage=JSON.parse(localStorage.getItem(counter))||usage}catch{}
+  if(usage?.date!==day())usage={date:day(),count:0}
+  return usage
+ }
+ function save(){try{localStorage.setItem(counter,JSON.stringify(usage))}catch{}}
+ function unavailable(prediction){
+  const today=quota()
+  if(today.stop||prediction&&today.count>=100)return daily
+  if(blocked)return invalid
+  if(navigator.onLine===false)return 'オフラインのためGoogle検索は使えません。'
+ }
+ async function request(path,mask,signal,body,secret){
+  await ready
+  secret=secret||key()
+  if(signal?.aborted||!secret)return {}
+  const error=unavailable(!!body)
+  if(error)return {error}
+  if(body){usage.count++;save()}
+  try{
+   const headers={'X-Goog-Api-Key':secret,'X-Goog-FieldMask':mask}
+   if(body)headers['Content-Type']='application/json'
+   const r=await fetch(base+path,{method:body?'POST':'GET',headers,body:JSON.stringify(body),
+    cache:'no-store',redirect:'error',referrerPolicy:'strict-origin-when-cross-origin',
+    signal:AbortSignal.any([AbortSignal.timeout(8000),...(signal?[signal]:[])])})
+   if([400,403].includes(r.status)){blocked=true;return {error:invalid}}
+   if(r.status===429){quota().stop=true;save();return {error:daily}}
+   if(r.ok)return {data:await r.json()}
+  }catch{}
+  return {error:failure}
+ }
+ async function predict(input,sessionToken,center=fallback,signal,secret){
+  const {data,error}=await request(':autocomplete','suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat',signal,
+   {input,languageCode:'ja',regionCode:'JP',includedRegionCodes:['jp'],sessionToken,
+    locationBias:{circle:{center:{latitude:center.lat,longitude:center.lon},radius:50000}}},secret)
+  const items=[]
+  if(Array.isArray(data?.suggestions))for(const suggestion of data.suggestions){
+   const p=suggestion?.placePrediction
+   const name=p?.structuredFormat?.mainText?.text
+   if(typeof p?.placeId==='string'&&typeof name==='string'&&name)items.push({placeId:p.placeId,name,address:p.structuredFormat.secondaryText?.text||'',input,sessionToken})
+   if(items.length===5)break
+  }
+  return {items,error}
+ }
+ async function details(g,signal){
+  const params=new URLSearchParams({languageCode:'ja',regionCode:'JP',sessionToken:g.sessionToken||crypto.randomUUID()})
+  const {data,error}=await request('/'+encodeURIComponent(g.placeId)+'?'+params,'id,location',signal)
+  const {latitude:lat,longitude:lon}=data?.location||{}
+  if(!Number.isFinite(lat)||!Number.isFinite(lon))return {error:error||failure}
+  return {place:{placeId:g.placeId,input:g.input,name:g.name||g.input,lat,lon,landmark:true}}
+ }
+ async function compare(origins,target){
+  await ready
+  const secret=key()
+  if(!secret||navigator.onLine===false||!origins.length||origins.length>5)return
+  try{
+   const reserve=()=>{
+    const id='nagoya-routes-count',date=day()
+    const saved=JSON.parse(localStorage.getItem(id)||'null')
+    const count=saved?.date===date?saved.count:0
+    if(!Number.isInteger(count)||count<0||count>=30)return false
+    localStorage.setItem(id,JSON.stringify({date,count:count+1}))
+    return true
+   }
+   if(!(await (navigator.locks?navigator.locks.request('nagoya-routes',reserve):reserve())))return
+   const point=({lat,lon})=>({waypoint:{location:{latLng:{latitude:lat,longitude:lon}}}})
+   const r=await fetch('https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix',{
+    method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000),
+    referrerPolicy:'strict-origin-when-cross-origin',
+    headers:{'Content-Type':'application/json','X-Goog-Api-Key':secret,
+     'X-Goog-FieldMask':'originIndex,destinationIndex,status,condition,distanceMeters,duration'},
+    body:JSON.stringify({origins:origins.map(point),destinations:[point(target)],travelMode:'WALK'})
+   })
+   if(!r.ok)return
+   return fastest(await r.json(),origins.length)
+  }catch{}
+ }
+ return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,compare,
+  embed:(origin,target)=>embedUrl(key(),origin,target)}
+}
+
+function fastest(rows,count){
+ if(!Array.isArray(rows)||rows.length!==count)return
+ const times=new Map()
+ for(const row of rows){
+  const i=row?.originIndex
+  if(!Number.isInteger(i)||i<0||i>=count||times.has(i)||row.destinationIndex!==0||
+   row.condition!=='ROUTE_EXISTS'||!row.status||(row.status.code??0)!==0||
+   !Number.isFinite(row.distanceMeters)||row.distanceMeters<0||
+   !/^\d+(?:\.\d+)?s$/.test(row.duration))return
+  times.set(i,Number(row.duration.slice(0,-1)))
+ }
+ let best=0
+ for(let i=1;i<count;i++)if(times.get(i)<times.get(best))best=i
+ return best
+}
+
+export function embedUrl(key,origin,target){
+ const coords=p=>Number.isFinite(p?.lat)&&Number.isFinite(p.lon)?p.lat+','+p.lon:null
+ const destination=target.placeId?'place_id:'+target.placeId:coords(target)
+ if(!key||!coords(origin)||!destination)return
+ return 'https://www.google.com/maps/embed/v1/directions?'+new URLSearchParams({
+  key,origin:coords(origin),destination,mode:'walking',language:'ja',region:'JP'})
+}
+
+export function session(client){
+ let timer,controller,token,count=0
+ const cache=new Map()
+ function cancel(){clearTimeout(timer);controller?.abort()}
+ function reset(){cancel();token=null;count=0;cache.clear()}
+ function search(input,groups,center,composing,show){
+  cancel()
+  if(!input){reset();return}
+  if(composing)return
+  const c=controller=new AbortController()
+  const deliver=result=>{if(!c.signal.aborted)show(result)}
+  if(!eligible(input,groups))return client.ready.then(()=>deliver({items:[]}))
+  timer=setTimeout(async()=>{
+   await client.ready
+   if(c.signal.aborted)return
+   if(!client.enabled())return deliver({items:[]})
+   const error=client.unavailable(true)
+   if(error)return deliver({items:[],error})
+   if(cache.has(input))return deliver(cache.get(input))
+   if(count>=8)return deliver({items:[],error:'この入力でのGoogle検索は上限に達しました。'})
+   count++
+   const result=await client.predict(input,token??=crypto.randomUUID(),center,c.signal)
+   if(!c.signal.aborted&&!result.error)cache.set(input,result)
+   deliver(result)
+  },350)
+ }
+ return {search,cancel,reset}
+}
