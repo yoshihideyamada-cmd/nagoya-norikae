@@ -5,7 +5,8 @@ import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes} from './itinerary.js'
 import {subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,transferReason,exitGate,gateApproach} from './guide.js'
 import {railGuide,trainBand} from './positions.js'
-import {underground} from './underground.js'
+import {underground,indoorView} from './underground.js'
+import {walkingSections,walkingPhoto} from './walking.js'
 import {diagram,gateDiagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
 import {googleClient,session,outside,bindSearch} from './google.js'
@@ -932,6 +933,30 @@ function showDiagram(box,way){
  open.append(map,el('small','案内図を拡大'))
  box.append(open)
 }
+function showIndoor(box,station,symbol,line,seen){
+ const view=indoorView(station,symbol)
+ if(!view||seen.has(view.pano))return
+ seen.add(view.pano)
+ const photo=el('figure',null,'indoorView')
+ const place=station+'駅 '+line
+ photo.append(el('figcaption',place+'の'+view.area+'写真（参考）'))
+ const src=client.indoorPanorama(view)
+ if(src){
+  const frame=el('iframe')
+  frame.title=place+'の構内ストリートビュー'
+  frame.setAttribute('loading','lazy')
+  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin')
+  frame.setAttribute('tabindex','-1')
+  frame.src=src
+  photo.append(frame)
+ }
+ const link=el('a','Google マップで構内を見る','walkPoint')
+ link.href='https://www.google.com/maps/@?'+new URLSearchParams({api:1,map_action:'pano',pano:view.pano,heading:view.heading})
+ link.target='_blank'
+ link.rel='noopener noreferrer'
+ photo.append(link)
+ box.append(photo)
+}
 const compass=['北','北東','東','南東','南','南西','西','北西']
 function turnIcon(maneuver,relative){
  const svg=icon('walk'),p=svg.firstChild
@@ -978,12 +1003,10 @@ function walkPointLink(step,first){
  link.rel='noopener noreferrer'
  return link
 }
-function walkPhoto(step,link){
- if(!step.start||!step.end||distance(step.start,step.end)<2)return
- const {start,end}=step
- const dx=(end.lon-start.lon)*Math.cos(start.lat*Math.PI/180),dy=end.lat-start.lat
- const heading=(Math.round(Math.atan2(dx,dy)*180/Math.PI)+360)%360
- const url=client.streetView(start,heading)
+function walkPhoto(step,previous,link){
+ const view=walkingPhoto(step,previous)
+ if(!view)return
+ const url=client.streetView(view.location,view.heading,view.radius)
  if(!url)return
  function frameForPhoto(){
   const frame=el('iframe')
@@ -994,7 +1017,7 @@ function walkPhoto(step,link){
  }
  const open=button('写真を拡大',()=>{
   const dialog=$('largeMap'),frame=frameForPhoto()
-  dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),el('p','案内地点付近の写真です。撮影場所は地図で確認できます。'),frame,walkPointLink(step,false))
+  dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),el('p',view.caption),frame,walkPointLink(step,false))
   dialog.addEventListener('close',()=>frame.remove(),{once:true})
   dialog.showModal()
  },'walkPoint')
@@ -1002,7 +1025,7 @@ function walkPhoto(step,link){
  const frame=frameForPhoto(),caption=el('figcaption')
  frame.setAttribute('loading','lazy')
  frame.setAttribute('tabindex','-1')
- caption.append(el('span','案内地点付近'),link,open)
+ caption.append(el('span',view.caption),link,open)
  preview.append(frame,caption)
  return preview
 }
@@ -1052,23 +1075,25 @@ function arrival(box,info,from){
    return
   }
   holder.replaceChildren()
-  const rows=route.steps.map((step,i)=>{
+  const sections=walkingSections(route.steps,info.origin)
+  const rows=sections.map((step,i)=>{
    const {text,maneuver}=step
    const row=el('div',null,'step turn'),visual=el('span',null,'turnVisual')
    const description=el('div',null,'turnDetail')
    const direction=i===0&&departureAction(info.origin,step)
-   const action=i?(maneuver==='DEPART'?'この地点から次の道へ':walkAction(maneuver)):
-    direction?direction.action:startName+'から歩き始める'
-   visual.append(el('span',String(i+1)),turnIcon(i?maneuver:'DEPART',direction?.relative))
-   if(direction)description.append(el('small',startName+'を背にして'))
-   description.append(el('strong',action||text))
-   if(step.m)description.append(el('span',meters(step.m)+(i===route.steps.length-1?'で到着':'進む'),'turnFrom'))
-   if(action&&action!==text&&/(?:線|通り|道路|橋|交差点|入口|広場|側道)/.test(text)){
+   const action=step.action||(i?(maneuver==='DEPART'?'この地点から次の道へ':walkAction(maneuver)):
+    direction?direction.action:startName+'から歩き始める')
+   visual.append(el('span',String(i+1)),turnIcon(step.icon||(i?maneuver:'DEPART'),step.icon?undefined:direction?.relative))
+   if(step.before)description.append(el('small',step.before))
+   else if(direction&&!step.action)description.append(el('small',startName+'を背にして'))
+   description.append(el('strong',action||text||'道なりに進む'))
+   if(step.m)description.append(el('span',meters(step.m)+(i===sections.length-1?'で到着':'進む'),'turnFrom'))
+   if(action&&action!==text&&/(?:線|通り|道路|国道|県道|橋|交差点|入口|広場|側道)/.test(text)){
     const road=text.replace(/^(?:[左右]折して|(?:斜め)?[左右]方向に曲がり|[左右]に曲がって)\s*/,'')
     description.append(el('small',road))
    }
    const link=walkPointLink(step,i===0)
-   const photo=walkPhoto(step,link)
+   const photo=walkPhoto(step,sections[i-1],link)
    if(link&&!photo){
     const actions=el('div',null,'walkLook')
     actions.append(link)
@@ -1262,6 +1287,7 @@ function render(focus=false){
  const by=registeredStop(last.station)?.by||'walking'
  const onwardText=by==='transit'?'ここからバス。のりばは駅の案内板で確認':'ここから'+modes[by]
  let final,exitRow,skipWalk,walkingPreview
+ const indoorSeen=new Set()
  for(const [i,r] of rides.entries()){
   if(i===skipWalk)continue
   const box=el('section',null,'ride')
@@ -1372,6 +1398,7 @@ function render(focus=false){
   }else if(b?.walk)timeline(box,'walk',b.walk)
   if(route){
    directions(box,route,r,guideNext,nextLeg,terminal,lift)
+   if(guideNext?.symbol)showIndoor(box,guideNext.from.name,guideNext.symbol,guideNext.line,indoorSeen)
    if(end&&by!=='walking')timeline(box,'pin',onwardText)
    continue
   }
@@ -1401,6 +1428,7 @@ function render(focus=false){
   if(info.pending)box.append(el('small','歩く時間を比べています…'))
   if(b?.exit)exitSign(timeline(box,'exit'),{number:b.exit},'乗りかえ')
   if(onward)timeline(box,'walk',onward+'の案内板に沿って進み、'+nextBoarding(guideNext,nextLeg))
+  if(r.symbol)showIndoor(box,r.to.name,r.symbol,r.line,indoorSeen)
   if(end&&by!=='walking')timeline(box,'pin',onwardText)
   else if(end&&destination)walkingPreview=arrival(box,info,r.to.name+'駅')
   if(closed)box.append(el('p',number+'番出口は閉まっている時間です。','warning'))

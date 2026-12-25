@@ -1,0 +1,47 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {walkingSections,walkingPhoto} from '../js/walking.js'
+import {indoorView} from '../js/underground.js'
+
+const point=(lat,lon=136.9)=>({lat,lon})
+const step=(start,end,maneuver,m,text='')=>({start,end,maneuver,m,text})
+
+test('同じ向きの区間をまとめ、横断や番号付き道路への移行を残す',()=>{
+ const a=point(35.1),b=point(35.101),c=point(35.102),d=point(35.103),e=point(35.104)
+ const route=[step(a,b,'DEPART',100),step(b,c,'NAME_CHANGE',100,'通りを進む'),
+  step(c,d,'STRAIGHT',100,'交差点を渡る'),step(d,e,'NAME_CHANGE',100,'県道115号を進む')]
+ const sections=walkingSections(route)
+ assert.deepEqual(sections.map(x=>x.m),[200,100,100])
+ assert.deepEqual(sections[0].photoEnd,b)
+ assert.deepEqual(sections[0].tailStart,b)
+})
+
+test('左右の曲がり角の写真は進入側を向く',()=>{
+ const a=point(35.1),b=point(35.101),c=point(35.101,136.901)
+ const before=step(a,b,'DEPART',100),turn=step(b,c,'TURN_RIGHT',90)
+ const photo=walkingPhoto(turn,before)
+ assert.equal(photo.heading,0)
+ assert(photo.location.lat<b.lat)
+ assert.equal(photo.location.lon,b.lon)
+ assert.equal(photo.caption,'曲がる手前の向き')
+ assert.equal(walkingPhoto(turn),undefined)
+})
+
+test('金山南口は確認済みの道順のみをまとめ、右折後の進行方向を示す',()=>{
+ const a=point(35.1),b=point(35.0998),c=point(35.0996),d=point(35.0994),e=point(35.0994,136.898)
+ const route=[step(a,b,'DEPART',20,'南へ'),step(b,c,'TURN_SLIGHT_RIGHT',25,'金山町第7号線へ'),
+  step(c,d,'TURN_RIGHT',20,'金山町第7号線に入る'),step(d,e,'TURN_RIGHT',170,'新尾頭金山線に入る')]
+ assert.equal(walkingSections(route).length,4)
+ const [first,next]=walkingSections(route,{walkHint:'kanayamaSouth'})
+ assert.equal(first.action,'南口を出て南へ')
+ assert.equal(first.m,65)
+ assert.equal(next.action,'国道19号方面へ直進')
+ assert.equal(next.before,'新尾頭金山線で右折したら')
+ assert.deepEqual(walkingPhoto(next,first),{heading:270,location:d,caption:'右折後の進行方向'})
+})
+
+test('地下の写真は公開されている駅と路線に対応する',()=>{
+ assert.equal(indoorView('金山','M').pano,indoorView('金山','E').pano)
+ assert.notEqual(indoorView('栄','H').pano,indoorView('栄','M').pano)
+ assert.equal(indoorView('栄','T'),undefined)
+})

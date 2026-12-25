@@ -180,6 +180,9 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .walkPhotoPreview iframe{display:block;width:100%;height:200px;background:var(--field);pointer-events:none}
 .walkPhotoPreview figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .walkPhotoPreview :is(a,button){display:inline-flex;align-items:center;min-height:44px;margin:0;padding-inline:6px;background:transparent;font-size:.875rem}
+.indoorView{margin:10px 0;color:var(--muted);font-size:.875rem}
+.indoorView iframe{display:block;width:100%;height:200px;margin-top:4px;background:var(--field);pointer-events:none}
+.indoorView a{display:inline-flex;align-items:center;min-height:44px}
 .walkOverview>summary{min-height:44px;padding:9px 0}
 .credit{padding-left:32px}
 .mapPreview{width:100%;display:block;padding:0 0 6px;background:var(--field);overflow:hidden}

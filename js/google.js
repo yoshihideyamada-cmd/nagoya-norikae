@@ -172,10 +172,15 @@ export function googleClient(){
  }
  return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,busStops,busDetails,compare,directions,
   embed:(origin,target)=>embedUrl(key(),origin,target),
-  streetView(origin,heading){
+  streetView(origin,heading,radius=25){
    const secret=key()
    if(secret&&validPoint(origin)&&Number.isFinite(heading))return 'https://www.google.com/maps/embed/v1/streetview?'+
-    new URLSearchParams({key:secret,location:origin.lat+','+origin.lon,heading,radius:25,language:'ja'})
+    new URLSearchParams({key:secret,location:origin.lat+','+origin.lon,heading,radius,source:'outdoor',language:'ja'})
+  },
+  indoorPanorama({pano,heading}){
+   const secret=key()
+   if(secret)return 'https://www.google.com/maps/embed/v1/streetview?'+
+    new URLSearchParams({key:secret,pano,heading,language:'ja'})
   }}
 }
 
@@ -189,10 +194,10 @@ function walkingRoute(data){
  if(!Array.isArray(warnings)||warnings.length>20||!warnings.every(clean))return
  const steps=[]
  for(const step of r.legs[0].steps){
-  const nav=step?.navigationInstruction,text=clean(nav?.instructions)
-  if(!text||!validMeters(step.distanceMeters))continue
-  const maneuver=typeof nav.maneuver==='string'&&/^[A-Z_]{1,48}$/.test(nav.maneuver)?nav.maneuver:''
-  const start=routePoint(step.startLocation),end=routePoint(step.endLocation)
+  const nav=step?.navigationInstruction,text=clean(nav?.instructions)||''
+  const start=routePoint(step?.startLocation),end=routePoint(step?.endLocation)
+  if(!validMeters(step?.distanceMeters)||!text&&(!start||!end))continue
+  const maneuver=typeof nav?.maneuver==='string'&&/^[A-Z_]{1,48}$/.test(nav.maneuver)?nav.maneuver:''
   steps.push({text,maneuver,m:step.distanceMeters,...(start&&{start}),...(end&&{end})})
  }
  if(steps.length)return {steps,warnings,m:r.distanceMeters,minutes:Math.ceil(parseFloat(r.duration)/60)}

@@ -1,6 +1,29 @@
 import {distance} from './places.js'
 import {isOpen} from './guide.js'
 
+// 名古屋市交通局の駅構内ストリートビュー。地下座標だけで撮影地点を検索しない。
+const panoramas={
+ '大須観音/T':['goKo86NoJraTOTjLj4mOhg',29.56],
+ '大曽根/M':['8wA758jqoiKPEeIQgWj1Eg',316.28],
+ '金山/M':['zXpQE-3Z5OJuIHGk4GsCGg',221.47,'ホーム'],
+ '上社/H':['UrbHBXRPHXaAlytkFfuNGQ',53.71],
+ '栄/H':['AJfz3flzn6QX-URsUQGKYA',82],
+ '栄/M':['HvvvxrDy0imyrmeK9ISFNQ',344.24,'ホーム'],
+ '新栄町/H':['bJNrJvs81JV5DgZT1hs3Yg',273.47],
+ '千種/H':['MYSFboLhmXcC91lvXy60Eg',124.3],
+ '鶴舞/T':['U1IjNOAacoH3XOaz3G1bRg',68.39],
+ '名古屋/H':['Q0YQGpo4HZ6fT83UpZkflw',147.33],
+ '名古屋/S':['Jsra8M2DPR7NZQfIKv1eZA',247.66],
+ '伏見/H':['j8G75haF8tAx_6hOsF7pBg',327.05],
+ '伏見/T':['0XZINEsC72PcjZd9KBfUog',205.82],
+ '藤が丘/H':['xNgbzs5iqvFzq-rvH-XCJQ',203.28],
+ '矢場町/M':['jlRNQ0DqhlX9QpOUz8-taw',10.83]
+}
+export function indoorView(station,line){
+ const view=panoramas[station+'/'+(line==='E'?'M':line)]
+ if(view)return {pano:view[0],heading:view[1],area:view[2]||'構内'}
+}
+
 const minute=s=>s.split(':').reduce((h,m)=>60*h+Number(m))
 export function passable({open,close},time){
  const start=open?minute(open):0

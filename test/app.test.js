@@ -215,7 +215,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.doesNotMatch($('result').text,/ホームを、/)
  $('source').value='栄→東山線→名古屋→桜通線→太閤通'
  $('read').click()
- assert.match($('result').text,/桜通線への階段の近く.*名古屋で乗り換え東山線→桜通線①階段で中改札口の階へ.*③続けて階段で、桜通線のホームへ④桜通線 太閤通方面に乗る改札は出ません駅の案内板も見てください桜通線/)
+ assert.match($('result').text,/桜通線への階段の近く.*名古屋で乗り換え東山線→桜通線①階段で中改札口の階へ.*③続けて階段で、桜通線のホームへ④桜通線 太閤通方面に乗る改札は出ません駅の案内板も見てください名古屋駅 桜通線の構内写真（参考）/)
  assert.doesNotMatch($('result').firstChild.text,/降りたら|ホームの端まで歩く/)
  $('source').value='栄→東山線→名古屋→名鉄名古屋本線→名鉄岐阜'
  $('read').click()
@@ -364,8 +364,11 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(turns[1].text,/右に曲がる約120m.*地図で確認/)
  assert(turns.every(e=>!e.hidden))
  const photoFrames=turns.map(e=>e.children.find(child=>child.className==='walkPhotoPreview').firstChild)
- assert.deepEqual(photoFrames.map(p=>new URL(p.src).searchParams.get('location')),
-  Array.from({length:6},(_,i)=>(35.17021+i*.001)+',136.90799'))
+ assert.equal(new URL(photoFrames[0].src).searchParams.get('location'),'35.17021,136.90799')
+ const approach=new URL(photoFrames[1].src).searchParams
+ assert(+approach.get('location').split(',')[0]<35.17121)
+ assert.equal(approach.get('heading'),'0')
+ assert(+approach.get('radius')<=12)
  assert(photoFrames.every(p=>p.loading==='lazy'))
  assert.doesNotMatch(result.text,/次の手順|全手順を見る/)
  const corner=new URL(all(turns[1]).find(e=>e.className==='walkPoint').href)
