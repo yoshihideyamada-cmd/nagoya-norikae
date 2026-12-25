@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; worker-src 'self'">
+<meta name="theme-color" content="#102539">
+<title>なごや乗りかえ｜愛知・岐阜・三重・静岡</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/sign-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="なごや乗換">
+<script type="module" src="./js/install.js"></script>
+<link rel="icon" href="./icons/sign.svg">
+<link rel="stylesheet" href="./css/style.css">
+<script type="module" src="./js/app.js"></script>
+</head>
+<body>
+<header><div><img src="./icons/sign.svg" width="44" height="44" alt=""><strong>なごや乗りかえ</strong><span>愛知・岐阜・三重・静岡</span></div></header>
+<div id="offline" hidden>オフラインです。保存済みの時刻表を使えます。最新情報は接続後に確認してください。</div>
+<main>
+<section aria-label="経路を探す">
+<form id="search">
+<h1><label for="to">どこへ行く？</label></h1>
+<div class="field"><input id="to" placeholder="駅・バス停・施設名" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="tolist"><ul id="tolist" role="listbox" hidden></ul></div>
+<div class="row"><label for="from">出発地</label><button type="button" id="gps">現在地を使う</button><button type="button" id="swap" aria-label="出発地と目的地を入れ替える"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 21V3L2 8M7 3l5 5M17 3v18l5-5M17 21l-5-5"/></svg>入替</button></div>
+<div class="field"><input id="from" value="現在地" placeholder="駅・バス停・施設名" aria-label="出発地" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="fromlist"><ul id="fromlist" role="listbox" hidden></ul></div>
+<fieldset><legend>いつ出る？</legend>
+<div class="tabs">
+<label><input type="radio" name="when" value="now" checked>いま出る</label>
+<label><input type="radio" name="when" value="time">時刻をえらぶ</label>
+<label><input type="radio" name="when" value="last">終電でかえる</label>
+</div></fieldset>
+<div id="picker" hidden><input id="date" type="date" aria-label="日付"><input id="time" type="time" aria-label="時刻"><select id="type" aria-label="時刻の指定"><option>出発</option><option>到着</option><option>始発</option><option>終電</option></select></div>
+<details id="conditions">
+<summary>こまかい条件<span id="modeSummary"></span></summary>
+<label>交通手段 <select id="mode">
+<option value="">すべて</option><option value="bus">バス（市バス・地域バス）</option>
+<option value="subway">地下鉄</option><option value="train">伊勢鉄道・明知鉄道</option><option value="ship">船</option>
+</select></label>
+</details>
+<label class="check"><input type="checkbox" id="slow">ゆっくり歩く</label>
+<label class="check"><input type="checkbox" id="lift">階段がにがて（エレベーター優先）</label>
+<button class="primary" id="go" disabled>ルートを調べる <span aria-hidden="true">→</span></button>
+<p id="status" role="status" aria-live="polite">時刻表を読み込んでいます。少しお待ちください。</p>
+</form>
+<section id="installGuide" aria-labelledby="installTitle" tabindex="-1" hidden>
+<h2 id="installTitle">ホーム画面に追加すると、すぐ開けます</h2>
+<button id="installBtn" hidden>ホーム画面に追加する</button>
+<button id="installMore" aria-controls="installSteps" aria-expanded="false">追加のしかたを見る</button>
+<button id="installLater">あとで</button>
+<div id="installSteps" hidden>
+<div id="iosSteps">
+<h3>iPhone・iPad（Safari）</h3>
+<p>① 画面下の <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 9H4v13h16V9h-4M12 15V2M7 7l5-5 5 5"/></svg> 共有ボタン（□に↑）を押す</p>
+<p>新しいSafariでは、画面下の「…」の中にあることもあります。</p>
+<p>② 下にスクロールして「ホーム画面に追加」を押す</p><p>③ 右上の「追加」を押す</p>
+<div id="shareHint" hidden aria-hidden="true">画面下の共有ボタンか「…」へ ↓</div>
+</div>
+<div id="androidSteps"><h3>Android</h3>
+<p>① 右上の「︙」を押す</p><p>② 「ホーム画面に追加」または「アプリをインストール」を押す</p><p>③ 「追加」を押す</p></div>
+<div id="browserSteps" hidden><h3>ブラウザで開き直してください</h3>
+<p id="openSafari">右下や右上の「…」や共有から「Safariで開く」を選ぶ</p>
+<p id="openChrome">右上の「︙」から「ブラウザで開く」か「Chromeで開く」を選ぶ</p>
+<button id="copyInstallLink">リンクをコピー</button><p id="installCopyMsg" role="status"></p>
+<input id="installUrl" readonly aria-label="コピーするリンク" hidden></div>
+</div>
+<button id="installDone">表示しない</button>
+</section>
+<section class="saved"><h2>よく行く場所</h2><div id="favorites"></div>
+<button id="home">＋ 家を登録</button><button id="save">＋ 目的地を保存</button>
+<p id="hint" role="status"></p></section>
+<section class="saved" id="history" hidden><h2>最近の検索</h2><div id="recent"></div><button id="clear">履歴を消す</button></section>
+</section>
+<section id="result" tabindex="-1" aria-label="検索結果">
+<div id="intro"><svg viewBox="0 0 320 116" aria-hidden="true" fill="none" stroke-width="10">
+<path stroke="#0098D8" d="M34 109V74Q34 58 50 58H287"/>
+<path stroke="#8F4E9F" d="M110 4V80Q110 96 126 96H218Q234 96 234 80V4"/>
+<path stroke="#F2B700" d="M4 24H179Q195 24 195 40V108"/>
+<g fill="var(--bg)" stroke="currentColor" stroke-width="3"><circle cx="110" cy="24" r="8"/><circle cx="110" cy="58" r="8"/><circle cx="195" cy="58" r="8"/><circle cx="234" cy="58" r="8"/><circle cx="195" cy="96" r="8"/><circle cx="287" cy="58" r="8"/></g></svg>
+<h2>目的地を選んでください</h2><p>時刻を調べられるのは、名古屋の地下鉄・市バスと、4県の地域バス・伊勢鉄道・明知鉄道・船（計116データ）です。</p><p>JR・名鉄・近鉄・名鉄バスなどは、検索後にGoogleマップで確認できます。</p></div>
+</section>
+</main>
+<footer><span>非公式アプリ・時刻は目安</span><a href="./about.html">このアプリについて・出典</a><button id="showInstall" hidden>ホーム画面に追加</button></footer>
+</body></html>

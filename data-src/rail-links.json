@@ -1,0 +1,227 @@
+{
+ "note": "地下鉄を降りてJR・名鉄・近鉄へ乗りかえるときの改札とドア。構内図・乗車位置図(名古屋市交通局 CC BY 4.0)から読み取り。up/downは着く列車の方向",
+ "links": [
+  {
+   "platform": "M01",
+   "operators": [
+    "JR",
+    "名鉄"
+   ],
+   "gate": "南改札口",
+   "exit": null,
+   "up": [
+    15,
+    14
+   ],
+   "down": [
+    4,
+    5
+   ],
+   "evUp": [
+    11
+   ],
+   "evDown": [
+    8
+   ]
+  },
+  {
+   "platform": "H08",
+   "operators": [
+    "JR"
+   ],
+   "gate": "北改札口",
+   "exit": null,
+   "up": [
+    5,
+    7
+   ],
+   "down": [
+    18
+   ],
+   "evUp": [
+    2
+   ],
+   "evDown": [
+    18
+   ]
+  },
+  {
+   "platform": "H08",
+   "operators": [
+    "名鉄",
+    "近鉄"
+   ],
+   "gate": "南改札口",
+   "exit": null,
+   "up": [
+    18
+   ],
+   "down": [
+    1
+   ],
+   "evUp": [],
+   "evDown": []
+  },
+  {
+   "platform": "S02",
+   "operators": [
+    "JR"
+   ],
+   "gate": "西中改札口",
+   "exit": null,
+   "up": [
+    10
+   ],
+   "down": [
+    19,
+    10
+   ],
+   "evUp": [
+    9
+   ],
+   "evDown": [
+    20
+   ]
+  },
+  {
+   "platform": "S02",
+   "operators": [
+    "名鉄",
+    "近鉄"
+   ],
+   "gate": "東改札口",
+   "exit": null,
+   "up": [
+    20,
+    19
+   ],
+   "down": [
+    1
+   ],
+   "evUp": [
+    20
+   ],
+   "evDown": [
+    1
+   ]
+  },
+  {
+   "platform": "H12",
+   "operators": [
+    "JR"
+   ],
+   "gate": "東改札口",
+   "exit": null,
+   "up": [
+    12
+   ],
+   "down": [
+    6
+   ],
+   "evUp": [
+    15
+   ],
+   "evDown": [
+    3
+   ]
+  },
+  {
+   "platform": "T10",
+   "operators": [
+    "JR"
+   ],
+   "gate": "改札口",
+   "exit": "3",
+   "up": [
+    17
+   ],
+   "down": [
+    16
+   ],
+   "evUp": [
+    8
+   ],
+   "evDown": [
+    6
+   ]
+  },
+  {
+   "platform": "M12",
+   "operators": [
+    "JR",
+    "名鉄"
+   ],
+   "gate": "東改札口",
+   "exit": null,
+   "up": [
+    1
+   ],
+   "down": [
+    18
+   ],
+   "evUp": [
+    8
+   ],
+   "evDown": [
+    11
+   ]
+  },
+  {
+   "platform": "H02",
+   "operators": [
+    "JR",
+    "近鉄"
+   ],
+   "gate": "改札口",
+   "exit": null,
+   "up": [
+    12
+   ],
+   "down": [
+    6
+   ],
+   "evUp": [
+    13
+   ],
+   "evDown": [
+    5
+   ]
+  },
+  {
+   "platform": "H10",
+   "operators": [
+    "名鉄"
+   ],
+   "gate": "東改札口",
+   "exit": null,
+   "up": [
+    18
+   ],
+   "down": [
+    1
+   ],
+   "evUp": [
+    18
+   ],
+   "evDown": [
+    1
+   ]
+  },
+  {
+   "platform": "M05",
+   "operators": [
+    "名鉄"
+   ],
+   "gate": "北改札口",
+   "exit": null,
+   "up": [
+    1
+   ],
+   "down": [
+    18
+   ],
+   "evUp": [],
+   "evDown": []
+  }
+ ]
+}

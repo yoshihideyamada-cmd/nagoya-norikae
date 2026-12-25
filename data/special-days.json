@@ -1,0 +1,10 @@
+{
+  "season": 2026,
+  "confirmed": true,
+  "higashiyama": ["1231","0101","0102","0103"],
+  "overnight": "1231",
+  "busDays": ["0101","0102","0103"],
+  "busLines": ["幹神宮1","幹神宮2","栄21","金山19"],
+  "subwayUrl": "https://www.kotsu.city.nagoya.jp/rp/subway/TRP0005406.htm",
+  "holidayUrl": "https://www.kotsu.city.nagoya.jp/rp/bussubtic/trp0002665.htm"
+}
