@@ -17,7 +17,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const events={},location=new URL('https://example.org/nagoya/'),base=location.href
  const state={nagoyaMigrated:true}
  let shortcut='',offline=false
- class Element{
+ const queries=[]
+ const fire=(input,type,props={})=>input.dispatchEvent(Object.assign(new Event(type),props))
+ class Element extends EventTarget{
   children=[]
   value=''
   textContent=''
@@ -63,6 +65,11 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
    if(url.endsWith(':computeRoutes'))return new Promise(resolve=>directions.push({
     body:JSON.parse(options.body),reply:data=>resolve({ok:true,json:async()=>data})
    }))
+   if(url.endsWith(':autocomplete')){
+    const {input}=JSON.parse(options.body)
+    queries.push(input)
+    if(input==='秘密の町三丁目1-2')return {ok:true,json:async()=>({suggestions:[]})}
+   }
    if(url.endsWith(':autocomplete'))return {ok:true,json:async()=>({suggestions:[{placePrediction:{
     placeId:'mock',structuredFormat:{mainText:{text:'秘密の住所'}}
    }}]})}
@@ -102,19 +109,19 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match($('result').text,/行きたい場所を入れると/)
  for(const q of ['5','5番出口','５番出口']){
   $('goal').value=q
-  $('goal').oninput({})
+  fire($('goal'),'input')
   assert.equal($('suggestions').firstChild.text,'栄駅 5番出口')
   await $('suggestions').firstChild.click()
   assert.match($('result').text,/1番ドア.*栄で降りる.*東改札口を出る.*5番出口から外へ/)
  }
  $('goal').value='99番出口'
- $('goal').oninput({})
+ fire($('goal'),'input')
  assert.doesNotMatch($('suggestions').text,/99番出口/)
  $('goal').value='9'
- $('goal').oninput({})
+ fire($('goal'),'input')
  assert.equal($('suggestions').firstChild.text,'栄駅 9番出口')
  $('goal').value='0'
- $('goal').oninput({})
+ fire($('goal'),'input')
  await new Promise(resolve=>setImmediate(resolve))
  assert.equal($('notice').text,'お店やビルの検索はまだ使えません。近くの駅名や出口番号でも調べられます。')
  await $('favorites').firstChild.firstChild.click()
@@ -281,7 +288,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  railTimes=undefined
 
  $('goal').value='5'
- $('goal').oninput({})
+ fire($('goal'),'input')
  assert.doesNotMatch($('suggestions').text,/番出口/)
  $('clear').click()
  $('source').value='神宮前→名鉄名古屋本線→金山→JR東海道本線→尾頭橋'
@@ -424,7 +431,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('goal').value,'')
  assert.match($('notice').text,/行きたい場所/)
  $('goal').value='藤が丘'
- $('goal').oninput({})
+ fire($('goal'),'input')
  $('summary').scrolled=null
  await $('suggestions').firstChild.click()
  assert.equal($('to').value,'藤が丘')
@@ -438,6 +445,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  // 自宅は旧データから引き継ぎ、直近の栄を飛ばして名古屋から出発。
  $('clear').click()
  store.set('nagoya-recent',JSON.stringify(last.stations.map(s=>s.id).reverse()))
+ // 再読み込み前のイベントリスナーは引き継がない。
+ ids.goal=new Element()
+ ids.placeInput=new Element()
  await import('../js/app.js?personal')
  assert.equal($('homeStation').text,'栄駅')
  assert.equal($('workMore').hidden,true)
@@ -450,6 +460,23 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('segment').hidden,false)
  assert.deepEqual(JSON.parse(store.get('nagoya-last')).destination,{slot:'home'})
  assert.doesNotMatch(decodeURIComponent($('navitimeWeb').href),/自宅|三越/)
+ $('clear').click()
+ t.mock.timers.enable({apis:['setTimeout']})
+ async function advance(){
+  t.mock.timers.tick(350)
+  await new Promise(resolve=>setImmediate(resolve))
+ }
+ async function ime(input,value){
+  queries.length=0
+  input.value=value
+  fire(input,'input',{isComposing:true})
+  await advance()
+  assert.deepEqual(queries,[])
+  fire(input,'compositionend')
+  await advance()
+  assert.deepEqual(queries,[value])
+ }
+ await ime($('goal'),'秘密の目的地')
  $('clear').click()
  const choices=$('placeChoices'),savePlace=()=>choices.children.at(-1).click()
  $('work').click()
@@ -474,10 +501,38 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  savePlace()
  $('workMore').click()
  choices.firstChild.click()
- $('placeInput').value='秘密の町三丁目1-2'
- $('placeInput').oninput({})
- await new Promise(resolve=>setTimeout(resolve,400))
+ const input=$('placeInput'),findPlace=$('placeFind')
+ assert.equal(findPlace.textContent,'この住所・場所を探す')
+ await ime(input,'秘密の施設')
+ assert.equal(findPlace.textContent,'候補を選んでください')
+ for(const type of ['blur','keydown']){
+  input.value='施設'+type
+  fire(input,'input',{isComposing:true})
+  fire(input,'keydown',{key:'Enter',isComposing:true})
+  await advance()
+  assert(!queries.includes(input.value))
+  fire(input,type,{key:'Enter'})
+  await advance()
+  assert.equal(queries.at(-1),input.value)
+  const candidate=choices.firstChild
+  fire(input,'blur')
+  assert.equal(choices.firstChild,candidate)
+ }
+ input.value='別の施設'
+ fire(input,'input',{isComposing:true})
+ fire(input,'compositionend')
+ fire(input,'input',{isComposing:false})
+ await advance()
+ assert.equal(queries.filter(q=>q===input.value).length,1)
+ input.value='秘密の町三丁目1-2'
+ findPlace.click()
+ assert.equal(findPlace.textContent,'探しています…')
+ await advance()
+ await advance()
+ assert.deepEqual(queries.slice(-2),[input.value,'秘密の町'])
+ assert.equal($('placeStatus').textContent,'番地が見つからないので、近い場所を選んでください')
  assert.match(choices.text,/秘密の住所/)
+ t.mock.timers.reset()
  await savePlace()
  savePlace()
  const work=JSON.parse(store.get('nagoya-fav')).find(f=>f.work)

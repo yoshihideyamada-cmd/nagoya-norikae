@@ -177,18 +177,39 @@ export function embedUrl(key,origin,target){
   key,origin:coords(origin),destination,mode:'walking',language:'ja',region:'JP'})
 }
 
+export function bindSearch(input,search){
+ let searched
+ function run(composing){
+  searched=composing?undefined:input.value.trim()
+  search(composing)
+ }
+ function submit(){
+  if(input.value.trim()&&input.value.trim()!==searched)run(false)
+ }
+ input.addEventListener('input',e=>{
+  if(e.isComposing||!input.value.trim()||input.value.trim()!==searched)run(!!e.isComposing)
+ })
+ input.addEventListener('compositionend',submit)
+ input.addEventListener('blur',submit)
+ input.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.isComposing)submit()
+ })
+ return {submit,reset(){searched=input.value.trim()}}
+}
+
 export function session(client,{addresses=false}={}){
  let timer,controller,token,count=0
  const cache=new Map()
  function cancel(){clearTimeout(timer);controller?.abort()}
  function reset(){cancel();token=null;count=0;cache.clear()}
- function search(input,groups,center,composing,show){
+ function search(input,groups,center,composing,show,{town=false}={}){
   cancel()
   if(!input){reset();return}
   if(composing)return
   const c=controller=new AbortController()
   const deliver=result=>{if(!c.signal.aborted)show(result)}
-  if(!eligible(input,groups,addresses))return client.ready.then(()=>deliver({items:[]}))
+  // 番地から絞り直した町名には「錦」や「本町」もある。
+  if(!(addresses&&town)&&!eligible(input,groups,addresses))return client.ready.then(()=>deliver({items:[]}))
   timer=setTimeout(async()=>{
    await client.ready
    if(c.signal.aborted)return

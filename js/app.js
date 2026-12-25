@@ -8,7 +8,7 @@ import {railGuide} from './positions.js'
 import {underground} from './underground.js'
 import {diagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
-import {googleClient,session,outside} from './google.js'
+import {googleClient,session,outside,bindSearch} from './google.js'
 import {takeShare,shortcutURL} from './shortcut.js'
 
 // データ読み込み中も URL からすぐに消し、目的地の復元開始後に処理する。
@@ -140,6 +140,7 @@ async function travel(key,name,g,to,restoring=false){
  resetGoal()
  activeSlot=key
  $('goal').value=name
+ goalField.reset()
  if(!restoring){
   showing=opened=partial=pasted=waitingForGoal=registering=false
   $('status').textContent=''
@@ -188,7 +189,8 @@ $('destination').onclick=()=>{
 }
 $('erase').onclick=()=>{
  $('goal').value=''
- searchGoal({})
+ goalField.reset()
+ searchGoal(false)
  $('goal').focus()
 }
 $('summary').onclick=()=>{
@@ -295,6 +297,7 @@ function checkGoal(station){
 async function chooseGoal(g,restoring=false){
  resetGoal()
  $('goal').value=g.facility||g.name
+ goalField.reset()
  if(g.placeId){
   $('result').replaceChildren()
   layout()
@@ -324,7 +327,7 @@ async function chooseGoal(g,restoring=false){
  draw(!restoring&&(showResult||pasted))
  if(registering){registering=false;$('register').click()}
 }
-function searchGoal(e){
+function searchGoal(composing){
  showing=opened=partial=false
  if(destination||activeSlot)pasted=false
  activeSlot=undefined
@@ -350,14 +353,13 @@ function searchGoal(e){
  }
  const local=suggest(groups,q,6)
  list.replaceChildren(...local.map(g=>button(g.facility||g.name+(g.area||''),()=>chooseGoal(g))))
- lookup.search(q,groups,undefined,e.isComposing,({items,error})=>{
+ lookup.search(q,groups,undefined,composing,({items,error})=>{
   if(error)$('notice').textContent=error
   else if(!items.length&&!local.length)$('notice').textContent=client.enabled()?'候補がありません。':'お店やビルの検索はまだ使えません。近くの駅名や出口番号でも調べられます。'
   if(items.length)list.append(el('small','Google Maps'),...items.map(g=>button(g.name+' '+g.address,()=>chooseGoal(g))))
  })
 }
-$('goal').oninput=searchGoal
-$('goal').oncompositionend=searchGoal
+const goalField=bindSearch($('goal'),searchGoal)
 
 function options(i){
  const a=nodes[i],b=nodes[i+1]
