@@ -985,40 +985,26 @@ function walkPhoto(step){
  const heading=(Math.round(Math.atan2(dx,dy)*180/Math.PI)+360)%360
  const url=client.streetView(start,heading)
  if(!url)return
- return button('近くの写真',()=>{
-  const dialog=$('largeMap')
+ function frameForPhoto(){
   const frame=el('iframe')
   frame.title='徒歩ルート付近のストリートビュー'
   frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin')
   frame.src=url
+  return frame
+ }
+ const open=button('写真を拡大',()=>{
+  const dialog=$('largeMap'),frame=frameForPhoto()
   dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),el('p','案内地点付近の写真です。撮影場所は地図で確認できます。'),frame,walkPointLink(step,false))
   dialog.addEventListener('close',()=>frame.remove(),{once:true})
   dialog.showModal()
  },'walkPoint')
-}
-function walkPages(holder,steps){
- const header=el('div',null,'walkProgress'),counter=el('strong')
- const toggle=button('全手順を見る',()=>{expanded=!expanded;display()})
- const pages=el('div',null,'walkCards')
- pages.setAttribute('aria-live','polite')
- pages.append(...steps)
- const controls=el('div',null,'walkControls')
- const previous=button('前へ',()=>{index--;display()})
- const next=button('次の手順',()=>{index++;display()})
- let index=0,expanded=false
- function display(){
-  counter.textContent=expanded?'全'+steps.length+'手順':(index+1)+' / '+steps.length
-  toggle.textContent=expanded?'1手順ずつ見る':'全手順を見る'
-  toggle.setAttribute('aria-pressed',String(expanded))
-  steps.forEach((row,i)=>{row.hidden=!expanded&&index!==i})
-  previous.disabled=index===0
-  next.disabled=index===steps.length-1
-  controls.hidden=expanded||steps.length===1
- }
- header.append(counter,toggle)
- controls.append(previous,next)
- display()
- holder.append(header,pages,controls)
+ const preview=el('figure',null,'walkPhotoPreview')
+ const frame=frameForPhoto(),caption=el('figcaption')
+ frame.setAttribute('loading','lazy')
+ frame.setAttribute('tabindex','-1')
+ caption.append(el('span','案内地点付近'),open)
+ preview.append(frame,caption)
+ return preview
 }
 const meters=m=>'約'+(m?Math.max(10,Math.round(m/10)*10):0)+'m'
 const alightTime=stop=>stop.arrival||(stop.kind==='発'?undefined:stop.time)
@@ -1075,21 +1061,25 @@ function arrival(box,info,from){
     direction?'出口を背にして'+direction.action+'進む':startName+'から歩き始める'
    visual.append(el('span',String(i+1)),turnIcon(i?maneuver:'DEPART',direction?.relative))
    description.append(el('strong',action||text))
-   if(step.m)description.append(el('small',meters(step.m)+(i===route.steps.length-1?'で到着':'進んで次の手順へ'),'turnFrom'))
+   if(step.m)description.append(el('span',meters(step.m)+(i===route.steps.length-1?'で到着':'進む'),'turnFrom'))
    if(action&&action!==text&&/(?:線|通り|道路|橋|交差点|入口|広場|側道)/.test(text)){
     const road=text.replace(/^(?:[左右]折して|(?:斜め)?[左右]方向に曲がり|[左右]に曲がって)\s*/,'')
     description.append(el('small',road))
    }
    const actions=el('div',null,'walkLook')
    const link=walkPointLink(step,i===0)
-   if(link)actions.append(link)
-   const photo=walkPhoto(step)
-   if(photo)actions.append(photo)
-   if(link||photo)description.append(actions)
+   if(link){
+    actions.append(link)
+    description.append(actions)
+   }
    row.append(visual,description)
+   const photo=walkPhoto(step)
+   if(photo)row.append(photo)
    return row
   })
-  walkPages(holder,rows)
+  const cards=el('div',null,'walkCards')
+  cards.append(...rows)
+  holder.append(cards)
   const pin=timeline(holder,'pin',name)
   pin.append(el('small','歩いて約'+route.minutes+'分・'+meters(route.m)))
   holder.append(el('small','Google Maps','credit'))
