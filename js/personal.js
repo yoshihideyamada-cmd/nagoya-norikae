@@ -6,7 +6,12 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
  const labels={home:'自宅',work:'職場'}
  const sheet=$('personalPlace'),input=$('placeInput'),status=$('placeStatus'),list=$('placeChoices')
  const lookup=session(client,{addresses:true})
- const findButton=$('placeFind'),idle='この住所・場所を探す',pick='候補を選んでください'
+ const findButton=$('placeFind'),idle='この住所・場所を探す'
+ function prompt(hasChoices){
+  $('placePrompt').hidden=!hasChoices
+  findButton.className=hasChoices?'':'primary'
+  list.className=hasChoices?'list cards':'list'
+ }
  let slot,request
  const entry=key=>favorites.find(f=>f[key])
  const stations=g=>Number.isFinite(g?.lat)?nearby(net,{lat:g.lat,lon:g.lon},4,Infinity):[]
@@ -28,6 +33,7 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
   $('placeTitle').textContent=title
   $('placeLocation').hidden=$('placeSearch').hidden=!search
   findButton.textContent=idle
+  prompt(false)
   input.value=status.textContent=''
   field.reset()
   list.replaceChildren()
@@ -114,22 +120,19 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
    input.focus()
    return
   }
-  if(findButton.textContent===idle){
-   field.reset()
-   search(input.value.trim(),false)
-  }else{
-   field.submit()
-   list.querySelector('button')?.focus()
-  }
+  field.reset()
+  search(input.value.trim(),false)
  }
  function search(q,composing,retry=false){
   request?.abort()
   status.textContent=retry?'番地が見つからないので、近い場所を選んでください':''
   const local=suggest(groups,q,6)
   list.replaceChildren(...local.map(g=>button(g.facility||g.name+(g.area||''),()=>choose(g))))
-  findButton.textContent=local.length?pick:q&&!composing?'探しています…':idle
+  prompt(!!local.length)
+  if(q&&!local.length&&!retry)status.textContent='探しています…'
   lookup.search(q,groups,undefined,composing,({items,error})=>{
-   findButton.textContent=items.length||local.length?pick:idle
+   prompt(!!(items.length||local.length))
+   if(!retry)status.textContent=''
    if(error)status.textContent=error
    else if(!items.length&&!local.length){
     if(!retry&&client.enabled()){
@@ -150,6 +153,7 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
   cancel()
   field.reset()
   findButton.textContent=idle
+  prompt(false)
   const c=request=new AbortController()
   status.textContent='現在地を確認中…'
   const fail=()=>{if(!c.signal.aborted)status.textContent='現在地を取得できませんでした。'}

@@ -174,9 +174,28 @@ summary,.check{padding:12px 8px}
 
 #locate,#paste{gap:8px}
 #locate svg,#paste svg{width:18px;height:18px}
-#read{margin-top:8px;background:var(--field);width:100%}
+#read{margin-top:8px;width:100%}
 #favorites:empty,#recent:empty{display:none}
 #removePlaces .row button{width:auto;flex:none}
 #removePlaces .row span{flex:1}
 #removePlaces .row{border-top:1px solid var(--line)}
 #options>details,#options>.check{border-bottom:1px solid var(--line)}
+
+#steps{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:.8125rem;font-weight:600;color:var(--muted);margin-bottom:16px;text-align:center}
+#steps span{padding:5px 3px}
+#steps [aria-current=step]{background:var(--accent);color:#111418;border-radius:8px}
+#findGoal{margin-top:10px;width:100%}
+#destination small{font-size:1rem;font-weight:500;margin-top:4px}
+#arrival .row{align-items:center}
+.checkMark,#arrival .checkMark:not([hidden])+input{font-size:1.2rem;font-weight:700}
+#searchStatus,#placePrompt{margin:14px 0 6px;font-weight:600}
+#suggestions:not(:empty),#placeChoices.cards{margin-top:6px}
+#placeChoices.cards button{margin:8px 0;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px;justify-content:space-between;gap:10px}
+#placeChoices.cards button:after,#suggestions button:after{content:'›';margin-left:auto;padding-left:8px;font-size:1.4rem;line-height:1}
+#status:not(:empty){white-space:pre-line;color:var(--ink);font-size:1rem;font-weight:600;padding:12px;background:var(--card);border-left:5px solid var(--accent);border-radius:10px}
+#hint{line-height:1.65}
+#afterTrip{margin-bottom:20px}
+
+#arrival .checkMark:not([hidden])+input{flex:1}
+#actions:not(.dock) #paste.primary{padding:8px}
+#actions:not(.dock) #paste.primary,#actions:not(.dock) #startStation{font-size:1rem}

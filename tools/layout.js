@@ -25,6 +25,7 @@ work.click()
 report()
 $('placeInput').value='三越'
 $('placeInput').dispatchEvent(new Event('input'))
+report()
 $('placeChoices').querySelector('button').click()
 report()
 $('placeChoices').querySelector('.primary').click()
@@ -52,6 +53,18 @@ $('read').click()
 $('goal').value='三越'
 $('goal').dispatchEvent(new Event('input'))
 $('suggestions').firstChild.click()
+report()
+$('clear').click()
+$('goal').value='東海市役所'
+$('goal').dispatchEvent(new Event('input'))
+$('findGoal').click()
+report()
+$('source').value='金山 12:45 →名鉄常滑線→ 太田川 12:58'
+$('read').click()
+if($('result').hidden||!$('afterTrip').contains($('goal'))||$('afterTrip').getBoundingClientRect().top<$('result').getBoundingClientRect().bottom||!$('result').textContent.includes('太田川で降りる'))throw Error('未選択での案内')
+report()
+$('suggestions').firstChild.click()
+if(!$('result').textContent.includes('改札口を出る'))throw Error('改札なし')
 report()
 frame.remove()
 }

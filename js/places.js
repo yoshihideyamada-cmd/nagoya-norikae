@@ -67,7 +67,9 @@ export function places({stops,railStations=[],links=[],underground}){
    if(center)malls.push([info.name||area,center])
   }
   const centers=malls.map(([name,center])=>({name,center,kana:name==='森の地下街'?'もりのちかがい':name,...underground.nodes[center]}))
-  for(const p of [...underground.landmarks,...centers]){
+  // 東海市「庁舎の概要・アクセス」「地域強靱化計画」第2章（世界測地系）
+  const hall={name:'東海市役所',kana:'とうかいしやくしょ',address:'愛知県東海市中央町一丁目1番地',lat:35+1/60+23/3600,lon:136+54/60+9/3600}
+  for(const p of [...underground.landmarks,...centers,hall]){
    const keys=[p.name,p.kana]
    if(p.name==='セントラルパーク')keys.push('セントラルパーク地下街')
    groups.push({...p,landmark:true,operators:['施設'],trains:[],keys:keys.map(norm)})

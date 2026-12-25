@@ -12,6 +12,12 @@ test('ショートカットのリンクは iCloud の指定パスに限定',()=>
  }
 })
 
+test('貼り付けの通知と案内の下にある行き先欄',()=>{
+ const html=fs.readFileSync('index.html','utf8')
+ assert.match(html,/id="goal"[^>]*enterkeyhint="search"/)
+ assert.match(html,/id="status" role="status"[\s\S]*id="result"[\s\S]*id="afterTrip"/)
+})
+
 test('貼り付け許可・手動欄・修正・保存対象・再表示・従来の家・地下街',async t=>{
  const ids={},store=new Map(),requests=[]
  const events={},location=new URL('https://example.org/nagoya/'),base=location.href
@@ -57,7 +63,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
    if(locations===1)fail()
    else ok({coords:{latitude:35.17012345,longitude:136.88012345}})
   }},clipboard:{async readText(){reads++;throw Error()}}},
-  document:{createElementNS:()=>new Element(),createElement:()=>new Element(),getElementById:$},
+  document:{visibilityState:'visible',addEventListener(name,fn){events[name]=fn},createElementNS:()=>new Element(),createElement:()=>new Element(),getElementById:$},
   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
   Option:class extends Element{constructor(text,value){super();this.textContent=text;this.value=value}},
   fetch:async (url,options)=>{
@@ -102,11 +108,12 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal(reads,0)
  await $('paste').click()
  assert.equal(reads,1)
+ assert.match($('status').text,/許可.*長押し/)
  assert.equal($('manualPaste').hidden,false)
  $('source').value='名古屋 11:00 2番線 →東山線→ 栄 11:05 https://example.com/private'
  $('read').click()
  assert.equal($('source').value,'')
- assert.match($('result').text,/行きたい場所を入れると/)
+ assert.match($('result').text,/行き先を選ぶと決まります/)
  for(const q of ['5','5番出口','５番出口']){
   $('goal').value=q
   fire($('goal'),'input')
@@ -123,7 +130,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  $('goal').value='0'
  fire($('goal'),'input')
  await new Promise(resolve=>setImmediate(resolve))
- assert.equal($('notice').text,'お店やビルの検索はまだ使えません。近くの駅名や出口番号でも調べられます。')
+ assert.equal($('searchStatus').text,'見つかりません。別の言葉で探してください')
  await $('favorites').firstChild.firstChild.click()
  assert.match($('result').text,/外に出ず/)
  assert.match($('result').text,/番ドア/)
@@ -236,20 +243,19 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('goal').value,point.name)
  enter(1,'藤が丘')
  assert.equal($('goal').value,'')
- assert.match(result.text,/行きたい場所を入れると/)
+ assert.match(result.text,/行き先を選ぶと決まります/)
  enter(1,'栄')
  await goal.click()
  $('source').value='名古屋→東山線→架空駅'
  $('read').click()
- assert.equal($('goal').value,'')
- await goal.click()
+ assert.match($('status').text,/架空駅.*対応/)
+ assert.equal($('goal').value,point.name)
  $('source').value=fs.readFileSync('test/fixtures/navitime.txt','utf8')
  $('read').click()
- assert.equal($('goal').value,'')
- assert.equal(JSON.parse(store.get('nagoya-last')).destination,undefined)
- assert.equal(result.firstChild.children[0].text,'行きたい場所を入れると、乗る位置が1つに決まります')
- find('行きたい場所を入力').click()
- assert.equal($('goal').scrolled.block,'center')
+ assert.equal($('goal').value,point.name)
+ assert.match($('status').text,/降りる駅を太田川に変えました/)
+ assert.equal(JSON.parse(store.get('nagoya-last')).destination.name,point.name)
+ assert.match(result.text,/太田川で降りる/)
  assert.match($('order').text,/河和行/)
  assert.doesNotMatch($('line0').text,/方面/)
  await goal.click()
@@ -295,7 +301,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  $('read').click()
  assert.match(result.firstChild.text,/前より.*金山で降りる.*西改札を出る/)
  assert.doesNotMatch(result.text,/へ出るなら|中央改札/)
- assert.match(result.children[1].text,/行きたい場所を入力/)
+ assert.match(result.children[1].text,/行き先を選ぶと決まります/)
  $('clear').click()
  assert.equal(locations,0)
  await $('favorites').firstChild.firstChild.click()
@@ -323,7 +329,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   $('navitime').click()
   assert.equal($('paste').className,'primary')
   assert.equal($('navitime').className,'')
-  assert.equal(store.get('nagoya-last'),saved)
+  assert.equal(JSON.parse(store.get('nagoya-last')).opened,true)
  }
  for(const name of ['伏見','名古屋','今池','金山'])start(name)
  assert.equal($('recent').children.length,3)
@@ -384,7 +390,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  enter(0,'名古屋')
  enter(1,'栄')
  $('go').click()
- assert.match(result.text,/行きたい場所を入力/)
+ assert.match(result.text,/行き先を選ぶと決まります/)
  // 再起動直後、Google の場所を再取得している間の貼り付け。
  const last=JSON.parse(store.get('nagoya-last'))
  last.destination={placeId:'mock',input:'テスト店舗'}
@@ -428,8 +434,10 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  location.hash='t='+encodeURIComponent('名古屋→東山線→藤が丘')
  await events.hashchange()
  assert.equal(location.href,base)
- assert.equal($('goal').value,'')
- assert.match($('notice').text,/行きたい場所/)
+ assert.equal($('goal').value,'テスト店舗')
+ assert.match($('status').text,/降りる駅を藤が丘に変えました/)
+ $('summary').click()
+ $('destination').click()
  $('goal').value='藤が丘'
  fire($('goal'),'input')
  $('summary').scrolled=null
@@ -504,7 +512,10 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const input=$('placeInput'),findPlace=$('placeFind')
  assert.equal(findPlace.textContent,'この住所・場所を探す')
  await ime(input,'秘密の施設')
- assert.equal(findPlace.textContent,'候補を選んでください')
+ assert.equal(findPlace.textContent,'この住所・場所を探す')
+ assert.equal($('placePrompt').hidden,false)
+ assert.equal(choices.className,'list cards')
+ assert.equal(findPlace.className,'')
  for(const type of ['blur','keydown']){
   input.value='施設'+type
   fire(input,'input',{isComposing:true})
@@ -526,7 +537,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal(queries.filter(q=>q===input.value).length,1)
  input.value='秘密の町三丁目1-2'
  findPlace.click()
- assert.equal(findPlace.textContent,'探しています…')
+ assert.equal(findPlace.textContent,'この住所・場所を探す')
+ assert.equal($('placeStatus').textContent,'探しています…')
  await advance()
  await advance()
  assert.deepEqual(queries.slice(-2),[input.value,'秘密の町'])
@@ -582,4 +594,68 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('from').value,'名古屋')
  assert.equal($('navitime').className,'primary')
  assert.doesNotMatch(decodeURIComponent($('navitimeWeb').href),/自宅|旧登録|mock/)
+ $('clear').click()
+ ids.goal=new Element()
+ railExits.stations=JSON.parse(fs.readFileSync('data/rail-exits.json')).stations
+ await import('../js/app.js?beginner')
+ const ride=fs.readFileSync('test/fixtures/navitime.txt','utf8')
+ const typeGoal=value=>{
+  $('goal').value=value
+  fire($('goal'),'input')
+ }
+ typeGoal('東海市役所')
+ $('goal').onkeydown({key:'Enter',preventDefault(){}})
+ assert.equal($('searchStatus').text,'行き先を選んでください')
+ assert.equal($('destination').hidden,true)
+ assert.equal($('step1')['aria-current'],'step')
+ navigator.clipboard.readText=async()=>ride
+ await $('paste').click()
+ assert.equal(result.hidden,false)
+ assert.match(result.text,/3・4番のりば.*行き先を選ぶと決まります.*太田川で降りる/)
+ assert.equal($('status').text,'✓ 読み取れました\n金山 12:45 → 太田川 12:58')
+ assert.equal($('goalTitle').text,'降りた後の行き先')
+ assert.equal($('suggestions').firstChild.text,'東海市役所')
+ await $('suggestions').firstChild.click()
+ assert.match(result.text,/太田川で降りる.*改札口を出る.*東海市役所.*歩く道/)
+ assert.equal($('step3')['aria-current'],'step')
+ await import('../js/app.js?guideReload')
+ assert.equal(result.hidden,false)
+ assert.match(result.text,/太田川で降りる.*改札口を出る.*東海市役所/)
+ $('clear').click()
+ ids.goal=new Element()
+ await import('../js/app.js?startAgain')
+ typeGoal('東海市役所')
+ $('findGoal').click()
+ await $('suggestions').firstChild.click()
+ assert.equal($('search').hidden,true)
+ assert.match($('destination').text,/✓ 東海市役所.*東海市中央町/)
+ assert.equal($('to').value,'太田川')
+ assert.match($('arrival').text,/✓/)
+ await import('../js/app.js?noDeparture')
+ assert.equal($('goal').value,'東海市役所')
+ assert.equal($('to').value,'太田川')
+ assert.equal($('step2')['aria-current'],'step')
+ $('from').value='金山'
+ $('from').oninput()
+ $('departure').firstChild.children[1].firstChild.click()
+ navigator.clipboard.readText=async()=>{reads++;return ''}
+ const before=reads
+ events.visibilitychange()
+ assert.equal(reads,before)
+ assert.equal($('paste').className,'primary')
+ await import('../js/app.js?navitimeReload')
+ assert.equal($('paste').className,'primary')
+ assert.equal($('from').value,'金山')
+ await $('paste').click()
+ assert.match($('status').text,/コピーされていません/)
+ $('source').value='こんにちは'
+ await $('read').click()
+ assert.match($('status').text,/乗換の文章ではありません/)
+ const expired=JSON.parse(store.get('nagoya-last'))
+ assert(Math.abs(expired.expires-Date.now()-43200000)<5000)
+ store.set('nagoya-last',JSON.stringify({...expired,expires:Date.now()-1}))
+ ids.goal=new Element()
+ await import('../js/app.js?expired')
+ assert.equal($('segment').hidden,true)
+ assert.equal(JSON.parse(store.get('nagoya-last')),null)
 })
