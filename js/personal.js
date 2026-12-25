@@ -1,4 +1,4 @@
-import {session,outside} from './google.js'
+import {session,outside,bindSearch} from './google.js'
 import {suggest} from './places.js'
 import {nearby} from './search.js'
 
@@ -6,6 +6,7 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
  const labels={home:'自宅',work:'職場'}
  const sheet=$('personalPlace'),input=$('placeInput'),status=$('placeStatus'),list=$('placeChoices')
  const lookup=session(client,{addresses:true})
+ const findButton=$('placeFind'),idle='この住所・場所を探す',pick='候補を選んでください'
  let slot,request
  const entry=key=>favorites.find(f=>f[key])
  const stations=g=>Number.isFinite(g?.lat)?nearby(net,{lat:g.lat,lon:g.lon},4,Infinity):[]
@@ -25,8 +26,10 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
  function page(title,search=false){
   cancel()
   $('placeTitle').textContent=title
-  $('placeSearch').hidden=!search
+  $('placeLocation').hidden=$('placeSearch').hidden=!search
+  findButton.textContent=idle
   input.value=status.textContent=''
+  field.reset()
   list.replaceChildren()
   if(!sheet.open)sheet.showModal()
   sheet.scrollTop=0
@@ -104,23 +107,49 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
    if(update(slot,{[slot]:true,place,station:stationId(selected.station)}))close()
   },'primary'))
  }
- input.oninput=input.oncompositionend=e=>{
+ const field=bindSearch(input,composing=>search(input.value.trim(),composing))
+ findButton.onclick=()=>{
+  if(!input.value.trim()){
+   status.textContent='住所・場所を入力してください。'
+   input.focus()
+   return
+  }
+  if(findButton.textContent===idle){
+   field.reset()
+   search(input.value.trim(),false)
+  }else{
+   field.submit()
+   list.querySelector('button')?.focus()
+  }
+ }
+ function search(q,composing,retry=false){
   request?.abort()
-  status.textContent=''
-  const q=input.value.trim(),local=suggest(groups,q,6)
+  status.textContent=retry?'番地が見つからないので、近い場所を選んでください':''
+  const local=suggest(groups,q,6)
   list.replaceChildren(...local.map(g=>button(g.facility||g.name+(g.area||''),()=>choose(g))))
-  lookup.search(q,groups,undefined,e.isComposing,({items,error})=>{
+  findButton.textContent=local.length?pick:q&&!composing?'探しています…':idle
+  lookup.search(q,groups,undefined,composing,({items,error})=>{
+   findButton.textContent=items.length||local.length?pick:idle
    if(error)status.textContent=error
-   else if(!items.length&&!local.length)status.textContent='候補がありません。近くの駅名でも探せます。'
+   else if(!items.length&&!local.length){
+    if(!retry&&client.enabled()){
+     const address=q.normalize('NFKC')
+     const town=address.replace(/(?:[一二三四五六七八九十]+丁目|\d)[\d\s丁目番号地のー−-]*$/u,'').trim()
+     if(town&&town!==address)return search(town,false,true)
+    }
+    status.textContent='候補がありません。近くの駅名でも探せます。'
+   }
    if(items.length){
     const credit=document.createElement('small')
     credit.textContent='Google Maps'
     list.append(credit,...items.map(g=>button(g.name+' '+g.address,()=>choose(g))))
    }
-  })
+  },{town:retry})
  }
  $('placeGPS').onclick=()=>{
   cancel()
+  field.reset()
+  findButton.textContent=idle
   const c=request=new AbortController()
   status.textContent='現在地を確認中…'
   const fail=()=>{if(!c.signal.aborted)status.textContent='現在地を取得できませんでした。'}

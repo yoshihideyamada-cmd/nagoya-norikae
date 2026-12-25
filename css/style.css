@@ -46,7 +46,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .shortcuts button:first-child{width:100%;height:100%;min-height:80px;background:var(--card);box-shadow:var(--shadow);display:grid;grid-template-columns:auto 1fr;gap:4px 8px;padding:14px 12px;text-align:left;font-size:1.125rem}
 .shortcuts small{grid-column:1/-1;font-weight:500}
 .shortcuts .more{position:absolute;top:0;right:0;width:44px;height:44px;color:var(--muted)}
-#placeGPS{margin:8px 0}
+#placeFind,#placeGPS{margin:8px 0}
 #placeChoices{margin-top:12px}
 #placeChoices [aria-pressed=true]{background:var(--accent);color:#111418;border-radius:12px}
 #placeChoices button.primary{margin-top:16px;border-radius:14px}

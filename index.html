@@ -80,11 +80,14 @@
 <h2 id="placeTitle"></h2>
 <div id="placeSearch">
 <input id="placeInput" placeholder="施設名・駅名・住所" aria-label="施設名・駅名・住所" autocomplete="off">
-<button id="placeGPS">現在地を登録</button>
-<small>登録した場所は、この端末だけに保存します。住所の検索にはGoogleを使います</small>
+<button id="placeFind" class="primary">この住所・場所を探す</button>
 </div>
 <p id="placeStatus" role="status"></p>
 <div id="placeChoices" class="list"></div>
+<div id="placeLocation">
+<button id="placeGPS">現在地を登録</button>
+<small>登録した場所は、この端末だけに保存します。住所の検索にはGoogleを使います</small>
+</div>
 </dialog>
 <dialog id="manage" aria-label="よく行く場所"><button class="close" aria-label="閉じる">×</button>
 <h2>よく行く場所</h2><p id="saving"></p>
