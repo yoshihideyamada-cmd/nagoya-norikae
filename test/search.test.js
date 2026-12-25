@@ -3,23 +3,15 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {places} from '../js/places.js'
 import {network} from '../js/lines.js'
-import {navitimeURL,nearby} from '../js/search.js'
+import {nearby} from '../js/search.js'
 
 const data=JSON.parse(fs.readFileSync('data/stations.json'))
 const net=network(data,places(data))
 const station=name=>net.stations.find(g=>g.name===name)
 
-test('ナビタイムは全角括弧を含む両駅だけをエンコードする',()=>{
- const url=navitimeURL('金山','名古屋',data.navitimeNames)
- assert.equal(url,'https://www.navitime.co.jp/transfer/searchlist?orvStationName='+
-  encodeURIComponent('金山（愛知県）')+'&dnvStationName='+encodeURIComponent('名古屋'))
- assert.equal(new URL(navitimeURL('栄','金山',data.navitimeNames)).searchParams.get('dnvStationName'),'金山（愛知県）')
-})
-
-test('乗換NAVITIMEは駅名なしの直接リンク、Web版も同じ操作欄に表示',()=>{
+test('乗換NAVITIMEは駅名なしの直接リンク',()=>{
  const html=fs.readFileSync('index.html','utf8')
  assert.match(html,/<a id="navitime"[^>]*href="https:\/\/transferapp\.go\.link\/" rel="noopener noreferrer">乗換NAVITIMEを開く<\/a>/)
- assert.match(html,/id="actions"[\s\S]*id="navitime"[\s\S]*id="navitimeWeb" hidden target="_blank"[^>]*>駅を入れたまま開く[\s\S]*id="paste"/)
  assert.match(html,/<a id="openDeparture"[^>]*href="https:\/\/transferapp\.go\.link\/"/)
 })
 

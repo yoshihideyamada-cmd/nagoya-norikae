@@ -98,7 +98,7 @@ $('from').dispatchEvent(new Event('input'))
 $('departure').querySelector('button').click()
 report()
 if(width===375){
- if($('navitimeWeb').offsetHeight<44||$('hint').offsetTop<$('navitime').offsetTop)throw Error('Web版ボタンまたは説明の位置')
+ if($('hint').offsetTop<$('navitime').offsetTop)throw Error('到着欄の説明の位置')
  $('navitime').addEventListener('click',e=>e.preventDefault(),{once:true})
  Object.defineProperty(frame.contentWindow.navigator,'clipboard',{value:{writeText:async()=>{}}})
  $('navitime').click()

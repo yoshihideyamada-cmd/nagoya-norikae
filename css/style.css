@@ -29,7 +29,7 @@ button,input,select,textarea,a,summary,.check{font:inherit;min-height:44px;min-w
 button,a,summary,.check{cursor:pointer;touch-action:manipulation;font-weight:600}
 button,a{display:inline-flex;align-items:center;justify-content:center;padding:8px;border:0;border-radius:14px;background:none;text-decoration:none;overflow-wrap:anywhere}
 button:active,a:active{opacity:.72}
-button:disabled,[aria-disabled=true]{color:var(--muted);cursor:default}
+button:disabled{color:var(--muted);cursor:default}
 input:not([type=checkbox]),select,textarea{background:var(--field);border:0;border-radius:14px;width:100%;padding:12px;font-size:1rem;min-width:0}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 :focus-visible,input:focus,textarea:focus,.searchBox:focus-within{outline:2px solid var(--ink);outline-offset:2px}
@@ -213,7 +213,7 @@ summary,.check{padding:12px 8px}
 #status:not(:empty){white-space:pre-line;color:var(--ink);font-size:1rem;font-weight:600;padding:12px;background:var(--card);border-left:5px solid var(--accent);border-radius:10px}
 #actions.dock>*{flex:none;text-align:center}
 #actions.dock small{order:0;margin:3px 0;font-size:.8125rem}
-#actions.dock #navitimeWeb,#actions.dock #openDeparture,#routeList button{width:100%;background:var(--field);color:var(--ink);margin-top:6px}
+#actions.dock #openDeparture,#routeList button{width:100%;background:var(--field);color:var(--ink);margin-top:6px}
 #actions.dock #departureHint{font-size:.8125rem;padding:4px;text-decoration:underline;text-underline-offset:3px}
 #actions.dock #navitime.primary{text-wrap:balance}
 #routeTitle{font-size:1.25rem;margin:12px 0}

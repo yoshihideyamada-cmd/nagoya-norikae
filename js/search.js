@@ -4,11 +4,6 @@ export function navitimeName(name,names={}){
  return Object.hasOwn(names,name)?names[name]:name
 }
 
-export function navitimeURL(from,to,names={}){
- const encode=name=>encodeURIComponent(navitimeName(name,names))
- return 'https://www.navitime.co.jp/transfer/searchlist?orvStationName='+encode(from)+'&dnvStationName='+encode(to)
-}
-
 export function nearby(net,point,limit=4,radius=3000){
  if(!point)return []
  if(point.stationKeys&&!point.facility){

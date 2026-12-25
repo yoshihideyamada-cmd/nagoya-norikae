@@ -390,7 +390,6 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  function start(name,same=false){
   $('from').value=name
   $('from').oninput()
-  assert.equal($('navitimeWeb').href,undefined)
   assert.equal($('copyDeparture').disabled,true)
   $('departure').firstChild.children[1].firstChild.click()
   store.delete('nagoya-last')
@@ -422,7 +421,6 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal(launches.at(-1),'金山（愛知県）')
  start('金山',true)
  assert.equal($('recent').children.length,3)
- assert.deepEqual([...new URL($('navitimeWeb').href).searchParams],[['orvStationName','金山（愛知県）'],['dnvStationName','栄']])
  assert.equal($('arrivalName').text,'栄')
  assert.equal($('departureName').text,'金山')
  const writes=[]
@@ -563,7 +561,6 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('resume').hidden,false)
  assert.equal($('segment').hidden,false)
  assert.deepEqual(JSON.parse(store.get('nagoya-last')).destination,{slot:'home'})
- assert.doesNotMatch(decodeURIComponent($('navitimeWeb').href),/自宅|三越/)
  $('clear').click()
  t.mock.timers.enable({apis:['setTimeout']})
  async function advance(){
@@ -599,7 +596,6 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await $('work').click()
  assert.equal($('to').value,second)
  assert.equal($('personalPlace').open,false)
- assert(!decodeURIComponent($('navitimeWeb').href).match(/職場|35.17012345|136.88012345/))
  $('clear').click()
  $('workMore').click()
  choices.children[1].click()
@@ -694,7 +690,6 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('to').value,'栄')
  assert.equal($('from').value,'名古屋')
  assert.equal($('navitime').className,'primary')
- assert.doesNotMatch(decodeURIComponent($('navitimeWeb').href),/自宅|旧登録|mock/)
  $('clear').click()
  ids.goal=new Element()
  railExits.stations=JSON.parse(fs.readFileSync('data/rail-exits.json')).stations

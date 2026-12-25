@@ -1,5 +1,5 @@
 import {personalPlaces,modes} from './personal.js'
-import {nearby,navitimeName,navitimeURL} from './search.js'
+import {nearby,navitimeName} from './search.js'
 import {places,suggest,distance} from './places.js'
 import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes} from './itinerary.js'
@@ -215,7 +215,7 @@ let pendingDeparture=false
 const appName=station=>navitimeName(station.name,data.navitimeNames)
 function launchButtons(complete){
  const from=nodes[0].station,to=nodes.at(-1).station
- for(const id of ['navitime','navitimeWeb','webHint'])$(id).hidden=!complete
+ $('navitime').hidden=!complete
  $('hint').hidden=!complete||opened
  $('departureHint').hidden=!complete||opened||get('nagoya-app-start')===appName(from)
  $('openDeparture').hidden=!complete||!opened||!pendingDeparture
@@ -625,10 +625,6 @@ function drawButtons(){
  const from=nodes[0].station,to=nodes.at(-1).station
  showArrival(to)
  showDeparture(from)
- const link=$('navitimeWeb')
- link.setAttribute('aria-disabled',String(!from||!to))
- if(from&&to)link.href=navitimeURL(from.name,to.name,data.navitimeNames)
- else link.removeAttribute('href')
  function option(g,end=false){
   const b=button(g.name+(g.area||''),()=>setEndpoint(end?nodes.length-1:0,g))
   if(activeSlot&&!end&&to&&net.sameHub(to).includes(g))b.disabled=true
@@ -691,16 +687,14 @@ function copyForApp(station,notify=false){
  }catch{failed()}
 }
 $('departureHint').onclick=()=>copyForApp(nodes[0].station,true)
-for(const id of ['navitime','openDeparture','navitimeWeb']){
+for(const id of ['navitime','openDeparture']){
  $(id).onpointerdown=()=>saveSearch(true)
  $(id).onclick=()=>{
   const from=nodes[0].station
-  if(id!=='navitimeWeb'){
-   copyForApp(id==='navitime'?nodes.at(-1).station:from)
-   if(id==='navitime'&&!pendingDeparture)pendingDeparture=get('nagoya-app-start')!==appName(from)
-   if(id==='openDeparture')pendingDeparture=false
-   put('nagoya-app-start',appName(from))
-  }else pendingDeparture=false
+  copyForApp(id==='navitime'?nodes.at(-1).station:from)
+  if(id==='navitime'&&!pendingDeparture)pendingDeparture=get('nagoya-app-start')!==appName(from)
+  if(id==='openDeparture')pendingDeparture=false
+  put('nagoya-app-start',appName(from))
   opened=true
   saveSearch()
   menu.close()
