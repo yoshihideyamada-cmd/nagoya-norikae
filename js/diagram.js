@@ -29,7 +29,7 @@ export function diagram({nodes,edges},way){
   const [x,y]=points[i-1],[u,v]=points[i]
   if(Math.hypot(u-x,v-y)<20)continue
   map.append(svg('path',{d:'M-4 -4L1 0L-4 4',class:'arrow',
-   transform:'translate('+(x+u)/2+' '+(y+v)/2+') rotate('+Math.atan2(v-y,v-x)*180/Math.PI+')'}))
+   transform:'translate('+(x+u)/2+' '+(y+v)/2+') rotate('+Math.atan2(v-y,u-x)*180/Math.PI+')'}))
  }
  map.append(svg('path',{d:'M15 5L8 20L15 16L22 20Z',fill:'currentColor'}),svg('text',{x:15,y:35},'北'))
  const occupied=[[0,0,28,39]]
