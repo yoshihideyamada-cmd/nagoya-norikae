@@ -2,6 +2,8 @@ import {session,outside,bindSearch} from './google.js'
 import {suggest} from './places.js'
 import {nearby} from './search.js'
 
+export const modes={walking:'徒歩',bicycling:'自転車',driving:'車・送迎',transit:'バス'}
+
 export function personalPlaces({$,button,client,net,groups,favorites,restore,remember,stationId,commit,travel}){
  const labels={home:'自宅',work:'職場'}
  const sheet=$('personalPlace'),input=$('placeInput'),status=$('placeStatus'),list=$('placeChoices')
@@ -14,14 +16,38 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
  }
  let slot,request
  const entry=key=>favorites.find(f=>f[key])
- const stations=g=>Number.isFinite(g?.lat)?nearby(net,{lat:g.lat,lon:g.lon},4,Infinity):[]
- const find=id=>net.stations.find(s=>stationId(s)===id)
+ const stations=g=>Number.isFinite(g?.lat)?nearby(net,{lat:g.lat,lon:g.lon},6,Infinity):[]
+ const byId=new Map(net.stations.map(s=>[stationId(s),s]))
+ const save=$('placeSave')
+ const viewport=window.visualViewport
+ function fit(){
+  if(!viewport||!sheet.open)return
+  sheet.style.maxHeight=Math.min(window.innerHeight*.88,viewport.height)+'px'
+  sheet.style.bottom=Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop)+'px'
+ }
+ viewport?.addEventListener('resize',fit)
+ viewport?.addEventListener('scroll',fit)
+ function registered(key){
+  const f=entry(key)
+  if(!f)return []
+  const rows=f.stations||[{id:f.station,by:'walking'}]
+  const valid=rows.map(x=>({...x,station:byId.get(x.id)})).filter(x=>x.station)
+  if(valid.length)return valid
+  const station=stations(f.place)[0]?.station
+  return station?[{id:stationId(station),station,by:'walking'}]:[]
+ }
+ function lastUsed(key,station){
+  const f=entry(key),id=stationId(station)
+  if(f?.last===id||!f?.stations?.some(x=>x.id===id))return
+  commit(favorites.map(x=>x===f?{...x,last:id}:x),key,true)
+ }
  function cancel(){
   lookup.reset()
   request?.abort()
  }
  function close(){
   cancel()
+  save.onclick=null
   input.value=status.textContent=''
   list.replaceChildren()
   sheet.close()
@@ -30,6 +56,8 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
  sheet.oncancel=close
  function page(title,search=false){
   cancel()
+  save.hidden=true
+  save.onclick=null
   $('placeTitle').textContent=title
   $('placeLocation').hidden=$('placeSearch').hidden=!search
   findButton.textContent=idle
@@ -38,6 +66,7 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
   field.reset()
   list.replaceChildren()
   if(!sheet.open)sheet.showModal()
+  fit()
   sheet.scrollTop=0
   if(search)input.focus()
  }
@@ -51,17 +80,33 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
  function refresh(){
   for(const [key,name] of Object.entries(labels)){
    const f=entry(key)
-   const station=f&&(find(f.station)||stations(f.place)[0]?.station)
-   $(key+'Station').textContent=f?(station?station.name+'駅':'降りる駅を選ぶ'):'登録する'
+   const stops=registered(key)
+   const names=stops.map(x=>x.station.name).join('・')
+   $(key+'Station').textContent=f?(names?names+(stops.length===1?'駅':''):'降りる駅を選ぶ'):'登録する'
    $(key+'More').hidden=!f
    $(key).onclick=()=>{
     slot=key
     if(!f)return page(name+'を登録',true)
-    if(!station){
+    if(!stops.length){
      page(name+'の降りる駅')
      return choose(restore(f.place),true,true)
     }
-    return travel(key,name,restore(f.place),station)
+    const go=station=>travel(key,name,restore(f.place),station)
+    if(stops.length===1)return go(stops[0].station)
+    page('どの駅で降りる？')
+    for(const {id,station,by} of stops){
+     const b=button(station.name+'　'+modes[by],()=>{
+      close()
+      lastUsed(key,station)
+      return go(station)
+     },'stopChoice')
+     if(entry(key).last===id){
+      const tag=document.createElement('small')
+      tag.textContent='前回'
+      b.append(tag)
+     }
+     list.append(b)
+    }
    }
    $(key+'More').onclick=()=>{
     slot=key
@@ -93,25 +138,96 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
   // 旧「家」のGoogle登録には駅も座標もない。初回の取得後に駅だけ補う。
   if(legacy){
    const station=rows[0].station
-   if(update(slot,{...entry(slot),station:stationId(station)})){
+   if(update(slot,{...entry(slot),stations:[{id:stationId(station),by:'walking'}]})){
     close()
     return travel(slot,labels[slot],g,station)
    }
    return
   }
   page(labels[slot]+'の降りる駅')
-  status.textContent=g.placeId?'Google Maps':g.facility||g.name
-  let selected=editing&&rows.find(row=>stationId(row.station)===entry(slot).station)||rows[0]
-  const options=rows.map(row=>button(row.station.name+'駅　約'+Math.round(row.meters)+'m',()=>{
-   selected=row
+  status.textContent=(g.placeId?'Google Maps　':'')+'1〜4駅を選んでください'
+  const selected=new Map(editing?registered(slot).map(x=>[x.id,x.by]):[])
+  const options=document.createElement('div'),results=document.createElement('div')
+  const search=document.createElement('input')
+  search.placeholder='駅名'
+  search.autocomplete='off'
+  search.setAttribute('aria-label','駅名')
+  search.hidden=true
+  const more=button('ほかの駅を探す',()=>{
+   search.hidden=false
+   more.hidden=true
+   search.focus()
+   search.scrollIntoView({block:'nearest'})
+  })
+  const near=new Set(rows.map(x=>stationId(x.station)))
+  function add(parent,station,meters){
+   const id=stationId(station),on=selected.has(id)
+   const title=station.name+'駅'+(station.area||'')+(meters==null?'':'　約'+Math.round(meters)+'m')
+   const b=button((on?'✓ ':'')+title,()=>{
+    if(on)selected.delete(id)
+    else if(selected.size<4)selected.set(id,'walking')
+    if(parent===results){
+     search.value=''
+     search.hidden=true
+     more.hidden=false
+    }
+    draw(on?null:id)
+   })
+   b.disabled=!on&&selected.size>=4
+   b.setAttribute('aria-pressed',String(on))
+   parent.append(b)
+   if(!on)return
+   const group=document.createElement('div')
+   group.className='by'
+   group.setAttribute('role','group')
+   group.setAttribute('aria-label',station.name+'駅から')
+   const choices=new Map()
+   for(const [by,label] of Object.entries(modes)){
+    const choice=button(label,()=>{
+     selected.set(id,by)
+     mark()
+    })
+    choices.set(by,choice)
+    group.append(choice)
+   }
+   function mark(){
+    for(const [by,b] of choices)b.setAttribute('aria-pressed',String(by===selected.get(id)))
+   }
    mark()
-  }))
-  function mark(){options.forEach((b,i)=>b.setAttribute('aria-pressed',String(rows[i]===selected)))}
-  mark()
-  list.append(...options,button('保存',()=>{
+   parent.append(group)
+   return group
+  }
+  function draw(reveal){
+   options.replaceChildren()
+   let group
+   function row(station,meters){
+    const methods=add(options,station,meters)
+    if(stationId(station)===reveal)group=methods
+   }
+   for(const {station,meters} of rows)row(station,meters)
+   for(const id of selected.keys())if(!near.has(id))row(byId.get(id))
+   save.disabled=!selected.size
+   search.oninput()
+   group?.scrollIntoView({block:'nearest'})
+  }
+  search.oninput=()=>{
+   results.replaceChildren()
+   const matches=suggest(net.stations,search.value,6)
+   for(const station of matches){
+    if(!selected.has(stationId(station)))add(results,station)
+   }
+   if(search.value.trim()&&!results.firstChild)results.textContent=matches.length?'選択済みです':'駅が見つかりません'
+  }
+  list.append(options,more,search,results)
+  save.hidden=false
+  save.onclick=()=>{
+   if(!selected.size)return
    const place=g.placeId?{placeId:g.placeId,input:labels[slot]}:remember(g)
-   if(update(slot,{[slot]:true,place,station:stationId(selected.station)}))close()
-  },'primary'))
+   const stations=Array.from(selected,([id,by])=>({id,by}))
+   const last=editing&&entry(slot).last
+   if(update(slot,{[slot]:true,place,stations,last:selected.has(last)?last:undefined}))close()
+  }
+  draw()
  }
  const field=bindSearch(input,composing=>search(input.value.trim(),composing))
  findButton.onclick=()=>{
@@ -164,5 +280,5 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
   }catch{fail()}
  }
  refresh()
- return {entry,labels}
+ return {entry,labels,registered,lastUsed}
 }

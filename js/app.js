@@ -1,4 +1,4 @@
-import {personalPlaces} from './personal.js'
+import {personalPlaces,modes} from './personal.js'
 import {nearby,navitimeURL} from './search.js'
 import {places,suggest,distance} from './places.js'
 import {network,choices} from './lines.js'
@@ -125,12 +125,13 @@ function restore(g){
 const favorites=get('nagoya-fav',[])
 let activeSlot
 const personal=personalPlaces({$,button,client,net,groups,favorites,restore,remember,stationId,travel,
- commit(next,key){
+ commit(next,key,keepRoute=false){
   if(!put('nagoya-fav',next)){
    $('placeStatus').textContent='この端末では保存できません。'
    return false
   }
   favorites.splice(0,favorites.length,...next)
+  if(keepRoute)return true
   if(activeSlot===key)$('clear').click()
   else if(get('nagoya-last')?.destination?.slot===key)put('nagoya-last',null)
   return true
@@ -327,8 +328,11 @@ function resetGoal(){
  $('notice').textContent=''
  destination=undefined
 }
+function registeredStop(station){
+ if(activeSlot&&station)return personal.registered(activeSlot).find(x=>x.id===stationId(station))
+}
 function checkGoal(station){
- if(activeSlot&&station&&stationId(station)===personal.entry(activeSlot)?.station)return
+ if(registeredStop(station))return personal.lastUsed(activeSlot,station)
  if(station&&destination&&distance(station,destination)<=3000)return
  resetGoal()
  $('goal').value=''
@@ -535,6 +539,16 @@ function lineField(i,n){
  return box
 }
 function setEndpoint(i,station){
+ if(i&&registeredStop(station)){
+  checkGoal(station)
+  if(station===nodes.at(-1).station)return
+  invalidate(i)
+  const {time,arrival,kind}=nodes[i]
+  nodes[i]={station,time,arrival,kind}
+  showing=false
+  walk=undefined
+  return draw()
+ }
  opened=showing=false
  pasted=false
  nodes=i?[{station:nodes[0].station},{station}]:[{station},{station:nodes.at(-1).station}]
@@ -612,8 +626,10 @@ function drawButtons(){
   return b
  }
  const rows=nearby(net,destination)
- $('arrivals').replaceChildren(...rows.map(row=>card(row,true)))
- if(destination&&!rows.length)$('arrivals').append(el('p','近くに対応している駅がありません'))
+ const saved=activeSlot?personal.registered(activeSlot):[]
+ $('arrivals').replaceChildren(...saved.map(x=>option(x.station,true)),
+  ...rows.filter(row=>!registeredStop(row.station)).map(row=>card(row,true)))
+ if(destination&&!rows.length&&!saved.length)$('arrivals').append(el('p','近くに対応している駅がありません'))
  $('nearby').replaceChildren(...localStations.map(row=>card(row,false)))
  $('recent').replaceChildren(...recent.map(id=>net.stations.find(g=>stationId(g)===id)).filter(Boolean).map(g=>option(g)))
 }
@@ -797,14 +813,14 @@ function train(board){
  diagram.append(el('small','後ろ'))
  return diagram
 }
-function walkingGuide(info,ride){
+function exitGuide(info,ride,by){
  const candidates=(info.candidates||[]).filter(x=>distance(x.origin,destination)<=2000)
  const id=JSON.stringify([ride.op,ride.to.name,ride.to.code,destination.placeId,destination.lat,destination.lon,
   candidates.map(x=>[x.label,x.origin.lat,x.origin.lon])])
  if(walk?.id!==id)walk={id}
  const state=walk
  if(!info.candidates?.length)return info
- if(candidates.length&&!state.started&&client.enabled()&&(showing||pasted)){
+ if(by==='walking'&&candidates.length&&!state.started&&client.enabled()&&(showing||pasted)){
   state.started=true
   state.pending=true
   client.compare(candidates.map(x=>x.origin),destination).then(comparison=>{
@@ -818,11 +834,11 @@ function walkingGuide(info,ride){
  const seconds=state.comparison?.seconds[candidates.indexOf(chosen)]
  return {...info,...info.select(chosen),seconds,pending:state.pending&&!manual}
 }
-function walkingMap(box,bar,origin,title){
- const url=client.embed(origin,destination)
+function routeMap(box,bar,origin,title,by){
+ const url=by==='walking'&&client.embed(origin,destination)
  if(!url){
-  const link=activeSlot?button('歩く道'):el('a','歩く道')
-  const params=new URLSearchParams({api:1,travelmode:'walking',origin:Number.isFinite(origin.lat)?origin.lat+','+origin.lon:title,
+  const link=activeSlot?button(by==='walking'?'歩く道':'地図を開く',null,by==='walking'?'':'primary'):el('a','歩く道')
+  const params=new URLSearchParams({api:1,travelmode:by,origin:Number.isFinite(origin.lat)?origin.lat+','+origin.lon:title,
    destination:destination.facility||(Number.isFinite(destination.lat)?destination.lat+','+destination.lon:destination.name)})
   const directions='https://www.google.com/maps/dir/?'+params
   if(activeSlot)link.onclick=()=>window.open(directions,'_blank','noopener,noreferrer')
@@ -911,6 +927,8 @@ function render(focus=false){
  }
  if(activeSlot&&!destination&&detail){layout();return}
  const lift=$('lift').checked,last=nodes.at(-1),time=arrivalMinutes(last.arrival||last.time)
+ const by=registeredStop(last.station)?.by||'walking'
+ const onwardText=by==='transit'?'ここからバス。のりばは駅の案内板で確認':'ここから'+modes[by]
  let final,exitRow,skipWalk
  for(const [i,r] of rides.entries()){
   if(i===skipWalk)continue
@@ -921,16 +939,17 @@ function render(focus=false){
   const stop=nodes[i+1]
   const walking=stop.raw?.includes('徒歩')&&!stop.terminal
   const guideNext=rides[i+1]||(walking?rides[i+2]:undefined)
-  const terminal=end&&destination?.ways?destination:stop.terminal||(walking&&nodes[i+2]?.terminal)
+  const bus=end&&by==='transit'&&terminals.find(t=>terminalWay(t,r))
+  const terminal=bus||(end&&by==='walking'&&destination?.ways?destination:stop.terminal||(walking&&nodes[i+2]?.terminal))
   const route=terminal?terminalWay(terminal,r):guideNext&&transfers.find(t=>matchesTransfer(t,r,guideNext))
   if(route&&walking)skipWalk=i+1
-  const target=end?destination:terminal||null
-  const exact=end&&r.symbol&&destination?.exitStation===r.to.name&&destination?.exitNumber
+  const target=end?(by!=='walking'&&destination?{lat:destination.lat,lon:destination.lon}:destination):terminal||null
+  const exact=end&&by==='walking'&&r.symbol&&destination?.exitStation===r.to.name&&destination?.exitNumber
   let info=r.symbol?subwayGuide(guide,graph,r,guideNext,exact?null:target,time,lift,route):
    railGuide(data.positions,railExits,r,lift,guideNext,target,graph,time,route?.board||route?.gate)
   if(end&&route)final={way:{direct:true}}
   else if(end&&destination&&!exact){
-   final=walkingGuide(info,r)
+   final=exitGuide(info,r,by)
    info=final
   }
   const number=exact||(!(end&&destination)&&stop.exit)
@@ -976,6 +995,7 @@ function render(focus=false){
   if(b?.walk)timeline(box,'walk',b.walk)
   if(route){
    directions(box,route,r,guideNext,terminal,lift)
+   if(end&&by!=='walking')timeline(box,'pin',onwardText)
    continue
   }
   if(onward)box.append(el('h3',r.to.name+'で乗り換え','transfer'))
@@ -995,7 +1015,8 @@ function render(focus=false){
   if(info.pending)box.append(el('small','歩く時間を比べています…'))
   if(b?.exit)exitSign(timeline(box,'exit'),{number:b.exit},'乗りかえ')
   if(onward)timeline(box,'walk',onward+'の案内板のほうへ')
-  if(end&&destination)arrival(box,info)
+  if(end&&by!=='walking')timeline(box,'pin',onwardText)
+  else if(end&&destination)arrival(box,info)
   if(closed)box.append(el('p',number+'番出口は閉まっている時間です。','warning'))
  }
  if(destination){
@@ -1018,14 +1039,14 @@ function render(focus=false){
   }
   const target=destination.facility?{name:destination.facility}:destination
   const change=button('地図アプリを変更',()=>maps.change(),'changeMap')
-  change.hidden=!maps.hasChoice()
+  change.hidden=by!=='walking'||!maps.hasChoice()
   const direct=way?.direct||way?.center
   const bar=el('div',null,'dock maps')
-  bar.append(button(direct?'地図を開く':'出口を出た → 地図',()=>maps.open(target),'primary'))
-  if(!direct&&rides.at(-1)){
+  if(by==='walking')bar.append(button(direct?'地図を開く':'出口を出た → 地図',()=>maps.open(target),'primary'))
+  if((by!=='walking'||!direct)&&rides.at(-1)){
    const station=rides.at(-1).to
    walk??={}
-   walkingMap(box,bar,final?.origin||station,final?.label||station.name+'駅')
+   routeMap(box,bar,final?.origin||station,final?.label||station.name+'駅',by)
   }
   box.append(change,bar)
   result.append(box)
@@ -1066,6 +1087,7 @@ async function parse(text){
  nodes=parsed.nodes
  const first=nodes[0],last=nodes.at(-1)
  const station=last.station
+ if(registeredStop(station))personal.lastUsed(activeSlot,station)
  const changed=!!(destination||activeSlot)&&previous&&station&&stationId(previous)!==stationId(station)
  const endpoint=(n,time)=>[n.station?.name||n.name,time].filter(Boolean).join(' ')
  const summary=endpoint(first,first.time)+' → '+endpoint(last,last.arrival||last.time)

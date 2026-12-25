@@ -57,7 +57,25 @@ $('placeInput').dispatchEvent(new Event('input'))
 report()
 $('placeChoices').querySelector('button').click()
 report()
-$('placeChoices').querySelector('.primary').click()
+const stops=$('placeChoices').firstChild
+stops.firstChild.click()
+stops.children[2].click()
+stops.children[3].children[2].click()
+report()
+if(width===375&&scale===100){
+ frame.height=330
+ $('placeChoices').children[1].click()
+ await new Promise(r=>setTimeout(r,100))
+ const save=$('placeSave').getBoundingClientRect()
+ if(save.bottom>330||save.top<0||!save.height)throw Error('保存が画面外')
+ report()
+ frame.height=760
+}
+$('placeSave').click()
+work.click()
+if($('placeTitle').textContent!=='どの駅で降りる？')throw Error('駅の選択')
+report()
+$('personalPlace').querySelector('.close').click()
 report()
 $('workMore').click()
 report()
