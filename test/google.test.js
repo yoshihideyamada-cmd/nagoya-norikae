@@ -186,3 +186,9 @@ test('共通キーのある設定画面は折りたたみ、試行は1回、個�
  get('deleteKey').onclick()
  assert(!state.store.has(keyName))
 })
+
+test('行政区名を含む施設は検索し、行政区だけの入力や番地は除く',()=>{
+ const groups=places(stations)
+ for(const q of ['東海市役所','東海市芸術劇場','中村区役所','瑞穂区民センター','町田商店'])assert(eligible(q,groups),q)
+ for(const q of ['東海市','中村区','知多郡','東浦町','飛島村','本町２丁目','栄3番地','錦１－２'])assert(!eligible(q,groups),q)
+})

@@ -16,7 +16,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const ids={},store=new Map(),requests=[]
  const events={},location=new URL('https://example.org/nagoya/'),base=location.href
  const state={nagoyaMigrated:true}
- let shortcut=''
+ let shortcut='',offline=false
  class Element{
   children=[]
   value=''
@@ -28,6 +28,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   add(item){this.append(item)}
   replaceChildren(...items){this.children=items}
   setAttribute(k,v){this[k]=v}
+  querySelector(){return new Element()}
+  showModal(){this.open=true}
+  close(){this.open=false}
   focus(){}
   select(){this.selected=true}
   setSelectionRange(a,b){this.range=[a,b]}
@@ -42,7 +45,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const mall=JSON.parse(fs.readFileSync('data/underground.json'))
  const home=mall.landmarks.find(g=>g.name.includes('三越'))
  const point={name:'テスト地点',...mall.nodes['出口サカエチカS6b']}
- store.set('nagoya-fav',JSON.stringify([{home:true,place:home},{place:point}]))
+ store.set('nagoya-fav',JSON.stringify([{home:true,place:home},{place:home},{place:point}]))
  for(const [name,value] of Object.entries({
   location,window:{addEventListener(name,fn){events[name]=fn}},
   history:{state,replaceState(s,title,url){assert.equal(s,state);location.href=url}},
@@ -51,11 +54,15 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
    if(locations===1)fail()
    else ok({coords:{latitude:35.17012345,longitude:136.88012345}})
   }},clipboard:{async readText(){reads++;throw Error()}}},
-  document:{createElement:()=>new Element(),getElementById:$},
+  document:{createElementNS:()=>new Element(),createElement:()=>new Element(),getElementById:$},
   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
   Option:class extends Element{constructor(text,value){super();this.textContent=text;this.value=value}},
   fetch:async url=>{
    requests.push(url)
+   if(url.endsWith(':autocomplete'))return {ok:true,json:async()=>({suggestions:[{placePrediction:{
+    placeId:'mock',structuredFormat:{mainText:{text:'秘密の住所'}}
+   }}]})}
+   if(offline&&url.startsWith('https://places.'))throw Error()
    if(url==='./data/rail-exits.json')return {json:async()=>railExits}
    if(url==='./data/shortcut.json')return {json:async()=>({url:shortcut})}
    if(url.startsWith('https://places.googleapis.com/v1/places/mock?'))return {
@@ -76,6 +83,11 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  }
  await import('../js/app.js?first')
  assert.equal($('shortcut').children.length,0)
+ assert.equal($('search').hidden,false)
+ for(const id of ['segment','navitime','summary','result'])assert.equal($(id).hidden,true,id)
+ $('plus').click()
+ assert.equal($('manage').open,true)
+ $('manage').close()
  assert.equal(reads,0)
  await $('paste').click()
  assert.equal(reads,1)
@@ -136,8 +148,17 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const find=text=>all(result).find(e=>e.textContent===text)
  const frame=()=>all(result).find(e=>e.src)
  assert.doesNotMatch(result.text,/歩いて約/)
- assert(!find('歩く道を地図で見る'))
+ assert(!all(result).find(e=>e['aria-label']==='歩く道を地図で見る'))
  assert.match(result.firstChild.text,/18番ドア/)
+ assert.equal(result.hidden,false)
+ assert.equal($('editor').hidden,true)
+ assert.equal($('summary').hidden,false)
+ assert.equal(all(result).filter(e=>e.className==='coach selected').length,1)
+ $('summary').click()
+ assert.equal(result.hidden,true)
+ assert.equal($('segment').hidden,false)
+ $('resume').click()
+ assert.equal(result.hidden,false)
  store.set('nagoya-places-key','dummy')
  await goal.click()
  $('go').click()
@@ -146,7 +167,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(result.text,/歩いて約1分/)
  assert.match(result.text,/サカエチカのS5出口.*から外へ出る/)
  assert(!frame())
- find('歩く道を地図で見る').click()
+ all(result).find(e=>e['aria-label']==='歩く道を地図で見る').click()
  assert.equal(frame().referrerpolicy,'strict-origin-when-cross-origin')
  assert.match(frame().title,/S5出口/)
  const origin=()=>new URL(frame().src).searchParams.get('origin')
@@ -190,7 +211,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.doesNotMatch(result.text,/へ出るなら|南改札口|北改札口/)
  assert.doesNotMatch(result.text,/番ドア|番出口|まん中/)
  assert(!frame())
- find('歩く道を地図で見る').click()
+ all(result).find(e=>e['aria-label']==='歩く道を地図で見る').click()
  assert.equal(origin(),'35.02022,136.8925')
  railExits.stations.push({operator:'名鉄',name:'太田川',exits:[
   {name:'東口',gate:'南改札口',lat:point.lat,lon:point.lon},
@@ -200,7 +221,13 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await goal.click()
  assert.match(result.firstChild.text,/3・4番のりば.*前より.*太田川で降りる.*南改札口を出る.*東口から外へ/)
  assert.doesNotMatch(result.text,/へ出るなら|後ろより|北改札口/)
+ const band=all(result).find(e=>e.className==='body')
+ assert.equal(band.children.length,1)
+ assert.equal(band.text,'')
+ assert(!all(result).some(e=>e.className?.startsWith('coach')))
+ assert.match(band.firstChild.className,/front/)
  find('北口').click()
+ assert.match(all(result).find(e=>e.className==='body').firstChild.className,/back/)
  assert.match(result.firstChild.text,/後ろより.*太田川で降りる.*北改札口を出る.*北口から外へ/)
  assert.doesNotMatch(result.text,/へ出るなら|前より|南改札口/)
  find('西口').click()
@@ -229,6 +256,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('to').value,'栄')
  assert.equal($('arrivals').firstChild['aria-pressed'],'true')
  assert.equal($('arrivals').children.length,4)
+ assert.equal($('segment').hidden,false)
+ assert.equal($('search').hidden,true)
+ assert.equal($('navitime').hidden,true)
  function start(name){
   $('from').value=name
   $('from').oninput()
@@ -236,11 +266,17 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   assert.equal($('copyDeparture').disabled,true)
   $('departure').firstChild.children[1].firstChild.click()
   store.delete('nagoya-last')
+  assert.equal($('actions').className,'dock')
+  assert.equal($('result').hidden,true)
+  assert.equal($('navitime').className,'primary')
+  assert.equal($('paste').className,'')
   $('navitime').onpointerdown()
   const saved=store.get('nagoya-last')
   assert.equal(JSON.parse(saved).stations.length,2)
   store.delete('nagoya-last')
   $('navitime').click()
+  assert.equal($('paste').className,'primary')
+  assert.equal($('navitime').className,'')
   assert.equal(store.get('nagoya-last'),saved)
  }
  for(const name of ['伏見','名古屋','今池','金山'])start(name)
@@ -283,6 +319,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('to').value,'栄')
  assert.match($('goal').value,/三越/)
  assert.equal($('recent').firstChild.text,'金山')
+ assert.equal($('paste').className,'primary')
+ assert.equal($('result').hidden,true)
  assert.equal(locations,0)
  $('locate').click()
  assert.match($('locationStatus').text,/取得できません/)
@@ -291,11 +329,11 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('nearby').children.length,3)
  assert(!JSON.stringify([...store]).includes('35.17012345'))
  assert(!requests.join().includes('136.88012345'))
- result.scrolled=null
+ $('summary').scrolled=null
  $('source').onpaste({clipboardData:{getData:()=> '名古屋→東山線→伏見'},preventDefault(){}})
  assert.equal($('to').value,'伏見')
  assert.match($('goal').value,/三越/)
- assert.equal(result.scrolled.block,'start')
+ assert.equal($('summary').scrolled.block,'start')
  $('clear').click()
  enter(0,'名古屋')
  enter(1,'栄')
@@ -348,13 +386,96 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match($('notice').text,/行きたい場所/)
  $('goal').value='藤が丘'
  $('goal').oninput({})
- result.scrolled=null
+ $('summary').scrolled=null
  await $('suggestions').firstChild.click()
  assert.equal($('to').value,'藤が丘')
  assert.match(result.text,/東山線/)
- assert.equal(result.scrolled.block,'start')
+ assert.equal($('summary').scrolled.block,'start')
  location.hash='t='+encodeURIComponent('名古屋→架空線→金山')
  await events.hashchange()
  assert.match(result.text,/架空線/)
  assert.doesNotMatch(result.text,/ドア|まん中/)
+
+ // 自宅は旧データから引き継ぎ、直近の栄を飛ばして名古屋から出発。
+ $('clear').click()
+ store.set('nagoya-recent',JSON.stringify(last.stations.map(s=>s.id).reverse()))
+ await import('../js/app.js?personal')
+ assert.equal($('homeStation').text,'栄駅')
+ assert.equal($('workMore').hidden,true)
+ await $('home').click()
+ assert.equal($('goal').value,'自宅')
+ assert.equal($('from').value,'名古屋')
+ assert.equal($('to').value,'栄')
+ assert.equal($('navitime').className,'primary')
+ assert.equal($('resume').hidden,false)
+ assert.equal($('segment').hidden,false)
+ assert.deepEqual(JSON.parse(store.get('nagoya-last')).destination,{slot:'home'})
+ assert.doesNotMatch(decodeURIComponent($('navitimeWeb').href),/自宅|三越/)
+ $('clear').click()
+ const choices=$('placeChoices'),savePlace=()=>choices.children.at(-1).click()
+ $('work').click()
+ assert.equal(locations,2)
+ $('placeGPS').click()
+ assert.equal(locations,3)
+ assert.equal(choices.children.length,5)
+ assert.equal(choices.firstChild['aria-pressed'],'true')
+ const second=choices.children[1]
+ second.click()
+ assert.equal(second['aria-pressed'],'true')
+ savePlace()
+ assert.match(store.get('nagoya-fav'),/35.17012345/)
+ await $('work').click()
+ assert.equal($('to').value+'駅',second.text.split('　')[0])
+ assert(!decodeURIComponent($('navitimeWeb').href).match(/職場|35.17012345|136.88012345/))
+ $('clear').click()
+ $('workMore').click()
+ choices.children[1].click()
+ assert.equal(choices.children[1]['aria-pressed'],'true')
+ choices.firstChild.click()
+ savePlace()
+ $('workMore').click()
+ choices.firstChild.click()
+ $('placeInput').value='秘密の町三丁目1-2'
+ $('placeInput').oninput({})
+ await new Promise(resolve=>setTimeout(resolve,400))
+ assert.match(choices.text,/秘密の住所/)
+ await savePlace()
+ savePlace()
+ const work=JSON.parse(store.get('nagoya-fav')).find(f=>f.work)
+ assert.deepEqual(work.place,{placeId:'mock',input:'職場'})
+ assert.doesNotMatch(JSON.stringify([...store]),/秘密の|35.17012345/)
+ offline=true
+ await $('work').click()
+ assert.equal($('to').value,'栄')
+ assert.equal($('navitime').hidden,false)
+ assert.match($('notice').text,/登録した駅/)
+ assert.equal(location.href,base)
+ $('clear').click()
+ $('workMore').click()
+ choices.children[2].click()
+ assert.match($('placeTitle').text,/消しますか/)
+ choices.firstChild.click()
+ assert.equal($('workMore').hidden,false)
+ $('workMore').click()
+ choices.children[2].click()
+ choices.children[1].click()
+ assert.equal($('workMore').hidden,true)
+ assert(!JSON.parse(store.get('nagoya-fav')).some(f=>f.work))
+ assert.equal($('homeStation').text,'栄駅')
+ // Google の旧「家」は初回に最寄り駅を補い、以後はオフラインでも使える。
+ offline=false
+ store.set('nagoya-fav',JSON.stringify([{home:true,place:{placeId:'mock',input:'旧登録'}}]))
+ await import('../js/app.js?legacyGoogle')
+ await $('home').click()
+ assert.equal($('homeStation').text,'栄駅')
+ assert.equal($('to').value,'栄')
+ assert.equal($('goal').value,'自宅')
+ assert.deepEqual(JSON.parse(store.get('nagoya-fav'))[0].place,{placeId:'mock',input:'旧登録'})
+ $('clear').click()
+ offline=true
+ await $('home').click()
+ assert.equal($('to').value,'栄')
+ assert.equal($('from').value,'名古屋')
+ assert.equal($('navitime').className,'primary')
+ assert.doesNotMatch(decodeURIComponent($('navitimeWeb').href),/自宅|旧登録|mock/)
 })

@@ -1,3 +1,4 @@
+import {personalPlaces} from './personal.js'
 import {nearby,navitimeURL} from './search.js'
 import {places,suggest,distance} from './places.js'
 import {network,choices} from './lines.js'
@@ -30,12 +31,33 @@ function button(text,action,cls){
  b.onclick=action
  return b
 }
+const paths={
+ copy:'M9 9h11v12H9z M15 6V3H4v12h2',
+ check:'M4 12l5 5L20 6',
+ stop:'M12 7a5 5 0 1 1 0 10 5 5 0 1 1 0-10',
+ gate:'M3 20V5h5v15H3m13 0V5h5v15h-5M8 10h5',
+ exit:'M12 3H4v18h8M9 12h12m-5-5 5 5-5 5',
+ pin:'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ walk:'M14 4a1 1 0 1 1-2 0 1 1 0 1 1 2 0M5 13l2-4 5-2 4 5h4m-8-5-2 7 5 3 1 5M9 17l-4 5'
+}
+function icon(name){
+ const make=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag)
+ const svg=make('svg'),path=make('path')
+ svg.setAttribute('viewBox','0 0 24 24')
+ svg.setAttribute('aria-hidden','true')
+ path.setAttribute('d',paths[name])
+ svg.append(path)
+ return svg
+}
+function copyIcon(b,done=false){
+ b.replaceChildren(icon(done?'check':'copy'),el('span',done?'コピーしました':'コピー','sr'))
+}
 const os=device(navigator)
 function get(key,fallback){
  try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}
 }
 function put(key,value){
- try{localStorage.setItem(key,JSON.stringify(value))}catch{$('notice').textContent='この端末では保存できません。'}
+ try{localStorage.setItem(key,JSON.stringify(value));return true}catch{$('notice').textContent='この端末では保存できません。'}
 }
 const load=async name=>(await fetch('./data/'+name+'.json')).json()
 load('shortcut').then(config=>{
@@ -97,29 +119,164 @@ function restore(g){
  return groups.find(x=>x.landmark&&x.name===g.facility)||match&&{...match,facility:g.facility}||g
 }
 const favorites=get('nagoya-fav',[])
+let activeSlot
+const personal=personalPlaces({$,button,client,net,groups,favorites,restore,remember,stationId,travel,
+ commit(next,key){
+  if(!put('nagoya-fav',next)){
+   $('placeStatus').textContent='この端末では保存できません。'
+   return false
+  }
+  favorites.splice(0,favorites.length,...next)
+  if(activeSlot===key)$('clear').click()
+  else if(get('nagoya-last')?.destination?.slot===key)put('nagoya-last',null)
+  return true
+ }
+})
+function storedGoal(){
+ return activeSlot?{slot:activeSlot}:remember(destination||detail?.goal)
+}
+async function travel(key,name,g,to,restoring=false){
+ resetGoal()
+ activeSlot=key
+ $('goal').value=name
+ if(!restoring){
+  showing=opened=partial=pasted=waitingForGoal=registering=false
+  $('status').textContent=''
+  $('manualPaste').hidden=true
+  const from=recent.map(id=>net.stations.find(s=>stationId(s)===id))
+   .find(s=>s&&s.name!==to.name&&!net.sameHub(to).includes(s))
+  nodes=[{station:from},{station:to}]
+ }
+ if(g.placeId&&!Number.isFinite(g.lat)){
+  const request=detail=new AbortController()
+  $('notice').textContent='場所を確認中…'
+  request.ready=client.details(g,request.signal)
+  draw()
+  const {place}=await request.ready
+  if(request.signal.aborted)return
+  detail=undefined
+  if(!place||outside(place)){
+   $('notice').textContent='場所を取得できませんでした。登録した駅で検索できます。'
+   draw()
+   return
+  }
+  g=place
+  $('notice').textContent='Google Maps'
+ }
+ destination=g
+ draw()
+}
+let registering=false,showing=false,opened=false,partial=false
+const menu=$('options'),manage=$('manage')
+$('menu').onclick=()=>menu.showModal()
+menu.onclose=()=>layout()
+for(const sheet of [menu,manage]){
+ sheet.querySelector('.close').onclick=()=>sheet.close()
+}
+$('plus').onclick=$('register').onclick=()=>{
+ $('saving').textContent=destination&&!activeSlot?$('goal').value:'登録する目的地を検索してください。'
+ $('save').textContent=destination&&!activeSlot?'＋ 目的地を保存':'目的地を検索'
+ manage.showModal()
+}
+$('destination').onclick=()=>{
+ $('search').hidden=false
+ $('destination').hidden=true
+ $('places').hidden=false
+ $('goal').focus()
+ $('goal').select()
+}
+$('erase').onclick=()=>{
+ $('goal').value=''
+ searchGoal({})
+ $('goal').focus()
+}
+$('summary').onclick=()=>{
+ showing=false
+ pasted=true
+ layout()
+ if(!destination)$('goal').focus()
+ else $('destination').focus()
+}
+$('resume').onclick=()=>render(true)
+function layout(){
+ const hasGoal=!!(destination||activeSlot)
+ const segment=hasGoal||pasted||$('manual').open
+ const complete=!!(segment&&nodes[0].station&&nodes.at(-1).station)
+ const viewing=showing&&!!$('result').firstChild
+ $('result').hidden=!viewing&&!partial
+ $('resume').hidden=viewing||partial||!$('result').firstChild||!(pasted||activeSlot)
+ $('resume').textContent=activeSlot&&!pasted?'乗る位置を見る':'案内に戻る'
+ $('summary').hidden=!viewing
+ $('editor').hidden=viewing
+ $('routeText').textContent=[nodes[0].station?.name,nodes.at(-1).station?.name].filter(Boolean).join(' → ')+
+  (hasGoal?' ・ '+$('goal').value:'')
+ $('search').hidden=hasGoal
+ $('erase').hidden=!$('goal').value
+ $('places').hidden=hasGoal
+ $('destination').hidden=!hasGoal
+ $('destination').textContent=$('goal').value
+ $('destination').setAttribute('aria-label',$('goal').value+'　目的地を変更')
+ $('segment').hidden=!segment
+ $('register').hidden=!destination||!!activeSlot
+ $('actions').hidden=viewing
+ $('actions').className=complete&&!partial?'dock':''
+ $('navitime').hidden=$('hint').hidden=!complete||partial
+ $('navitime').className=complete&&!opened?'primary':''
+ $('paste').className=complete&&opened&&!partial?'primary':''
+}
+if('ResizeObserver' in window){
+ for(const row of document.querySelectorAll('.chips')){
+  const updateEdge=()=>row.classList.toggle('moreRight',row.scrollWidth-row.clientWidth-row.scrollLeft>1)
+  row.addEventListener('scroll',updateEdge,{passive:true})
+  new ResizeObserver(updateEdge).observe(row)
+  new MutationObserver(updateEdge).observe(row,{childList:true,subtree:true})
+ }
+ const observer=new ResizeObserver(()=>{
+  const bar=$('result').hidden?$('actions'):$('result').querySelector('.dock')
+  const height=bar?.classList.contains('dock')?bar.offsetHeight:0
+  document.documentElement.style.setProperty('--dock',height+'px')
+ })
+ observer.observe($('actions'))
+ observer.observe($('result'))
+}
 function saved(){
  const list=$('favorites')
  list.replaceChildren()
+ $('removePlaces').replaceChildren()
  for(const f of favorites){
+  if(f.home||f.work)continue
   const g=restore(f.place)
   if(!g)continue
   const row=el('div',null,'row')
-  row.append(button((f.home?'家・':'')+(g.facility||g.name),()=>chooseGoal(g)),
-   button('削除',()=>{favorites.splice(favorites.indexOf(f),1);put('nagoya-fav',favorites);saved()}))
+  const name=g.facility||g.name
+  row.append(button(name,()=>chooseGoal(g)))
   list.append(row)
+  const remove=button('削除',()=>{favorites.splice(favorites.indexOf(f),1);put('nagoya-fav',favorites);saved()})
+  remove.setAttribute('aria-label',name+'を削除')
+  const item=el('div',null,'row')
+  item.append(el('span',name),remove)
+  $('removePlaces').append(item)
  }
 }
-function save(home){
- if(!destination){$('notice').textContent='先に目的地を選んでください。';return}
+function save(){
+ manage.close()
+ if(activeSlot)$('clear').click()
+ if(!destination){
+  registering=true
+  $('notice').textContent='登録する目的地を選んでください。'
+  $('goal').focus()
+  return
+ }
  const place=remember(destination)
- for(let i=favorites.length-1;i>=0;i--)if(home&&favorites[i].home||JSON.stringify(place)===JSON.stringify(favorites[i].place))favorites.splice(i,1)
- favorites.unshift({home,place})
+ for(let i=favorites.length-1;i>=0;i--)if(!favorites[i].home&&!favorites[i].work&&JSON.stringify(place)===JSON.stringify(favorites[i].place))favorites.splice(i,1)
+ favorites.unshift({place})
  put('nagoya-fav',favorites)
  saved()
+ $('notice').textContent='登録しました'
 }
-$('home').onclick=()=>save(true)
-$('save').onclick=()=>save(false)
+$('save').onclick=save
 function resetGoal(){
+ activeSlot=undefined
  walk=undefined
  detail?.abort()
  detail=undefined
@@ -129,6 +286,7 @@ function resetGoal(){
  destination=undefined
 }
 function checkGoal(station){
+ if(activeSlot&&station&&stationId(station)===personal.entry(activeSlot)?.station)return
  if(station&&destination&&distance(station,destination)<=3000)return
  resetGoal()
  $('goal').value=''
@@ -138,6 +296,7 @@ async function chooseGoal(g,restoring=false){
  $('goal').value=g.facility||g.name
  if(g.placeId){
   $('result').replaceChildren()
+  layout()
   const request=detail=new AbortController()
   request.goal=g
   $('notice').textContent='場所を確認中…'
@@ -154,16 +313,20 @@ async function chooseGoal(g,restoring=false){
   $('notice').textContent='Google Maps'
  }
  destination=g
+ if(!restoring)opened=false
  if(!restoring&&!pasted&&!waitingForGoal&&!g.exitNumber){
   nodes=[{station:nodes[0].station},{station:nearby(net,g)[0]?.station}]
   $('status').textContent=''
  }
  const showResult=waitingForGoal&&!restoring
  waitingForGoal=false
- draw(showResult)
+ draw(!restoring&&(showResult||pasted))
+ if(registering){registering=false;$('register').click()}
 }
 function searchGoal(e){
- if(destination)pasted=false
+ showing=opened=partial=false
+ if(destination||activeSlot)pasted=false
+ activeSlot=undefined
  walk=undefined
  detail?.abort()
  detail=undefined
@@ -172,7 +335,8 @@ function searchGoal(e){
  $('result').replaceChildren()
  $('notice').textContent=''
  const q=$('goal').value.trim(),list=$('suggestions')
- if(!q)render()
+ layout()
+ if(!q&&!pasted&&!waitingForGoal)$('status').textContent=''
  const number=q.normalize('NFKC').toUpperCase().match(/^(\d+[A-Z]?)(?:番(?:出口)?|出口)?$/)?.[1]
  const station=nodes.at(-1).station
  const ride=number&&selected(nodes.length-2)
@@ -207,6 +371,7 @@ function selected(i){
  if(found.length===1)return found[0]
 }
 function invalidate(i){
+ opened=false
  for(const n of [nodes[i-1],nodes[i]])if(n){
   delete n.lineId
   delete n.hint
@@ -250,6 +415,8 @@ function field(i,n,quick=false){
   }
   show(suggest(net.stations,input.value).map(g=>net.stations.find(s=>stationId(s)===stationId(g))))
   $('result').replaceChildren()
+  partial=false
+  layout()
   for(const id of [i-1,i])$('line'+id)?.replaceChildren()
  }
  input.onfocus=()=>input.select()
@@ -299,6 +466,7 @@ function lineField(i,n){
  return box
 }
 function setEndpoint(i,station){
+ opened=showing=partial=false
  pasted=false
  waitingForGoal=false
  nodes=i?[{station:nodes[0].station},{station}]:[{station},{station:nodes.at(-1).station}]
@@ -314,12 +482,14 @@ let copyRequest=0,copyTimer
 function resetCopy(){
  copyRequest++
  clearTimeout(copyTimer)
- $('copyArrival').textContent=$('copyDeparture').textContent='コピー'
+ $('copied').textContent=''
+ for(const id of ['copyArrival','copyDeparture'])copyIcon($(id))
  $('manualCopy').hidden=true
  $('copyName').value=''
 }
 function stationCopy(id,buttonId,title){
  const name=$(id),copy=$(buttonId)
+ copyIcon(copy)
  let current
  copy.onclick=async()=>{
   if(!current)return
@@ -328,7 +498,8 @@ function stationCopy(id,buttonId,title){
   try{
    await navigator.clipboard.writeText(current)
    if(request!==copyRequest)return
-   copy.textContent='コピーしました'
+   copyIcon(copy,true)
+   $('copied').textContent='コピーしました'
    copyTimer=setTimeout(resetCopy,2500)
   }catch{
    if(request!==copyRequest)return
@@ -351,6 +522,7 @@ function stationCopy(id,buttonId,title){
 const showArrival=stationCopy('arrivalName','copyArrival','降りる駅')
 const showDeparture=stationCopy('departureName','copyDeparture','乗る駅')
 function drawButtons(){
+ layout()
  const from=nodes[0].station,to=nodes.at(-1).station
  showArrival(to)
  showDeparture(from)
@@ -360,12 +532,15 @@ function drawButtons(){
  else link.removeAttribute('href')
  function option(g,end=false){
   const b=button(g.name+(g.area||''),()=>setEndpoint(end?nodes.length-1:0,g))
+  if(activeSlot&&!end&&to&&net.sameHub(to).includes(g))b.disabled=true
   b.setAttribute('aria-pressed',String(g===(end?to:from)))
   return b
  }
  function card({station,meters,operators},end){
   const b=option(station,end)
-  b.append(el('small',operators.join('・')+' 約'+Math.round(meters)+'m'))
+  const distance='約'+Math.round(meters)+'m'
+  b.setAttribute('aria-label',[station.name,station.area,operators.join('・'),distance].filter(Boolean).join(' '))
+  b.append(el('small',distance))
   return b
  }
  const rows=nearby(net,destination)
@@ -384,12 +559,14 @@ function rememberStart(){
 function saveSearch(){
  const from=nodes[0].station,to=nodes.at(-1).station
  if(!from||!to)return
- put('nagoya-last',{stations:[from,to].map(g=>({id:stationId(g)})),destination:remember(destination||detail?.goal)})
+ put('nagoya-last',{stations:[from,to].map(g=>({id:stationId(g)})),destination:storedGoal()})
 }
 for(const id of ['navitime','navitimeWeb']){
  $(id).onpointerdown=saveSearch
  $(id).onclick=()=>{
   saveSearch()
+  opened=true
+  menu.close()
   if(nodes[0].station&&nodes.at(-1).station)rememberStart()
  }
 }
@@ -426,11 +603,23 @@ function draw(focus=false){
  drawOrder()
  render(focus)
 }
+function timeline(box,type,text){
+ const row=el('div',null,'step '+type)
+ row.append(icon(type),el('span',text))
+ box.append(row)
+ return row
+}
 function train(board){
  const diagram=el('div',null,'train')
  diagram.setAttribute('aria-hidden','true')
  diagram.append(el('small','前'))
- for(let n=1;n<=board.doorsPerTrain;n+=board.doorsPerCar){
+ if(!board.door){
+  const band=el('div',null,'body')
+  const range=board.text.includes('まん中')?'middle':board.text.includes('後ろ')?'back':'front'
+  band.append(el('i',null,range+(board.text.includes('いちばん')?' edge':'')))
+  diagram.append(band)
+ }
+ for(let n=1;n<=(board.doorsPerTrain||0);n+=board.doorsPerCar){
   const index=Math.ceil(n/board.doorsPerCar)
   const car=el('div',String(index),index===board.car?'coach selected':'coach')
   const doors=el('div')
@@ -438,7 +627,7 @@ function train(board){
   car.append(doors)
   diagram.append(car)
  }
- diagram.append(el('small','後'))
+ diagram.append(el('small','後ろ'))
  return diagram
 }
 function walkingGuide(info,ride){
@@ -448,7 +637,7 @@ function walkingGuide(info,ride){
  if(walk?.id!==id)walk={id}
  const state=walk
  if(!candidates.length)return info
- if(!state.started&&client.enabled()){
+ if(!state.started&&client.enabled()&&(showing||pasted)){
   state.started=true
   state.pending=true
   client.compare(candidates.map(x=>x.origin),destination).then(comparison=>{
@@ -462,9 +651,22 @@ function walkingGuide(info,ride){
  const seconds=state.comparison?.seconds[candidates.indexOf(chosen)]
  return {...info,...info.select(chosen),seconds,pending:state.pending&&!manual}
 }
-function walkingMap(box,origin,title){
+function walkingMap(box,bar,origin,title){
  const url=client.embed(origin,destination)
- if(!url)return
+ if(!url){
+  const link=activeSlot?button('歩く道'):el('a','歩く道')
+  const params=new URLSearchParams({api:1,travelmode:'walking',origin:Number.isFinite(origin.lat)?origin.lat+','+origin.lon:title,
+   destination:destination.facility||(Number.isFinite(destination.lat)?destination.lat+','+destination.lon:destination.name)})
+  const directions='https://www.google.com/maps/dir/?'+params
+  if(activeSlot)link.onclick=()=>window.open(directions,'_blank','noopener,noreferrer')
+  else{
+   link.href=directions
+   link.rel='noreferrer'
+   link.target='_blank'
+  }
+  bar.append(link)
+  return
+ }
  function show(){
   walk.map=true
   const frame=el('iframe')
@@ -475,27 +677,44 @@ function walkingMap(box,origin,title){
  }
  const holder=el('div',null,'walkingMap')
  if(walk.map)show()
- else holder.append(button('歩く道を地図で見る',show))
+ const open=button('歩く道',()=>{
+  if(!holder.firstChild)show()
+  holder.scrollIntoView({block:'center'})
+ })
+ open.setAttribute('aria-label','歩く道を地図で見る')
+ bar.append(open)
  box.append(holder)
 }
 function render(focus=false){
  const result=$('result')
  result.replaceChildren()
+ partial=false
+ layout()
  const rides=nodes.slice(0,-1).map((_,i)=>selected(i))
  if(rides.some((ride,i)=>!ride&&!nodes[i].raw)){
   if(focus){
    $('manual').open=true
+   if(!menu.open)menu.showModal()
    if(!$('status').textContent)$('status').textContent='駅と路線を候補から選んでください。'
-   $('status').scrollIntoView({block:'center'})
+   $('manualHelp').textContent=$('status').textContent
+   $('manualHelp').scrollIntoView({block:'center'})
   }
   return
  }
- if($('goal').value.trim()&&!destination){
+ if(focus){
+  menu.close()
+  showing=true
+  $('manualHelp').textContent=''
+  $('manualPaste').hidden=true
+ }
+ if(activeSlot&&!destination&&detail)return
+ if($('goal').value.trim()&&!destination&&!activeSlot){
+  if(focus)showing=false
   if(focus){$('notice').textContent='目的地を候補から選んでください。';$('goal').focus()}
   return
  }
  const lift=$('lift').checked,last=nodes.at(-1),time=arrivalMinutes(last.arrival||last.time)
- let final,needsGoal=false
+ let final,exitRow,needsGoal=false
  for(const [i,r] of rides.entries()){
   const box=el('section',null,'ride')
   result.append(box)
@@ -524,6 +743,8 @@ function render(focus=false){
    needsGoal=true
    box.append(el('p','行きたい場所を入れると、乗る位置が1つに決まります'),button('行きたい場所を入力',()=>{
     waitingForGoal=true
+    showing=false
+    layout()
     $('goal').focus()
     $('goal').scrollIntoView({block:'center'})
    }))
@@ -531,21 +752,30 @@ function render(focus=false){
   }
   const b=info.board
   const n=nodes[i]
-  const trainName=n.bound?[r.op,r.line,n.service,n.bound].filter(Boolean).join(' '):r.label
-  box.append(el('h2',r.from.name+'駅で'+trainName+'に乗る'))
-  if(n.platform)box.append(el('p',n.platform.replace(/\s*番.*$/,'番のりば')))
+  const meta=el('div',null,'meta')
+  const line=el('span',(r.symbol?'':r.op+' ')+r.line,'badge')
+  line.setAttribute('data-line',r.symbol||r.op)
+  meta.append(line,el('span',[n.service,n.bound||r.label.split('（').at(-1).replace('）','')].filter(Boolean).join(' ')))
+  if(n.platform)meta.append(el('strong',n.platform.replace(/\s*番.*$/,'番のりば')))
+  box.append(meta,el('small',r.from.name+'駅で乗る'))
+  if(lift)box.append(el('small','階段がにがて','tag'))
   if(r.op==='名鉄'&&['特急','快速特急'].includes(n.service))box.append(el('small','特別車は別料金です'))
-  if(b){
-   box.append(el('strong',b.text||'前から'+b.car+'両目・'+b.door+'番ドアあたり','big'))
+  if(b?.door||b?.text){
+   if(b.text?.startsWith('おおよそ・'))box.append(el('small','おおよそ','tag'))
+   box.append(el('h2',b.text?.replace(/^おおよそ・/,'')||'前から'+b.car+'両目','big'))
+   if(b.door)box.append(el('strong',b.door+'番ドアあたり'))
+   box.append(train(b))
    if(guideNext?.symbol&&r.symbol&&b.reason)box.append(el('small',b.reason))
-   if(b.door)box.append(train(b))
    if(b.liftNote)box.append(el('p',b.liftNote))
-  }else box.append(el('strong','まだ分かりません','big'))
-  box.append(el('strong','↓ '+r.to.name+'で降りる'))
-  for(const step of info.way?.steps||[])box.append(el('p',step))
-  if(info.seconds!=null)box.append(el('p','歩いて約'+Math.ceil(info.seconds/60)+'分'))
+  }else box.append(el('strong','まだ分かりません','unknown'))
+  timeline(box,'stop',r.to.name+'で降りる')
+  for(const step of info.way?.steps||[]){
+   const row=timeline(box,step.includes('から外へ')?'exit':step.endsWith('を出る')?'gate':'walk',step)
+   if(end)exitRow=row
+  }
   if(info.pending)box.append(el('small','歩く時間を比べています…'))
-  if(b?.exit)box.append(el('p',b.exit+'番出口から乗りかえ'))
+  if(b?.exit)timeline(box,'exit',b.exit+'番出口から乗りかえ')
+  if(end&&destination)timeline(box,'pin',(info.seconds!=null?'歩いて約'+Math.ceil(info.seconds/60)+'分　':'')+(destination.facility||destination.name))
   if(closed)box.append(el('p',number+'番出口は閉まっている時間です。','warning'))
  }
  if(destination){
@@ -555,30 +785,44 @@ function render(focus=false){
   if(final?.closed)box.append(el('p','近い出口や通路が閉まっている時間です。','warning'))
   if(final?.exits?.length>1){
    const more=el('details')
-   more.append(el('summary','ほかの出口'))
+   const toggle=el('summary','変更')
+   toggle.setAttribute('aria-label','ほかの出口に変更')
+   more.append(toggle,el('small','ほかの出口'))
    for(const x of final.exits)if(x.label!==title)more.append(button(x.label,()=>{
     walk.manual=x.label
     render()
    }))
-   box.append(more)
-  }
-  if(final&&!way?.direct&&!way?.center){
-   const station=rides.at(-1).to
-   walkingMap(box,final.origin||station,final.label||station.name+'駅')
+   const parent=exitRow||box
+   parent.append(more)
   }
   const target=destination.facility?{name:destination.facility}:destination
   const change=button('地図アプリを変更',()=>maps.change(),'changeMap')
   change.hidden=!maps.hasChoice()
-  box.append(button(way?.direct||way?.center?'地図を開く':'出口を出た → 地図',()=>maps.open(target),'primary'),change)
+  const direct=way?.direct||way?.center
+  const bar=el('div',null,'dock maps')
+  bar.append(button(direct?'地図を開く':'出口を出た → 地図',()=>maps.open(target),'primary'))
+  if(!direct&&rides.at(-1)){
+   const station=rides.at(-1).to
+   walk??={}
+   walkingMap(box,bar,final?.origin||station,final?.label||station.name+'駅')
+  }
+  box.append(change,bar)
   result.append(box)
  }
- if(nodes.every(n=>n.station&&!n.raw))put('nagoya-last',{stations:nodes.map((n,i)=>({id:stationId(n.station),via:rides[i]&&options(i).length>1?stationPair(rides[i]):undefined})),destination:remember(destination)})
+ partial=needsGoal&&(focus||pasted||showing)
+ if(focus||needsGoal)showing=!needsGoal
+ layout()
+ if(nodes.every(n=>n.station&&!n.raw))put('nagoya-last',{result:showing,opened,stations:nodes.map((n,i)=>({id:stationId(n.station),via:rides[i]&&options(i).length>1?stationPair(rides[i]):undefined})),destination:storedGoal()})
  if(focus&&waitingForGoal&&needsGoal){
   $('notice').textContent='「行きたい場所」を入力して、候補から選んでください。'
   $('goal').scrollIntoView({block:'center'})
   return
  }
- if(focus){rememberStart();result.focus();result.scrollIntoView({block:'start'})}
+ if(focus){
+  rememberStart()
+  if(needsGoal){waitingForGoal=true;$('notice').textContent='行きたい場所を入力してください。';$('goal').focus()}
+  else{result.focus();$('summary').scrollIntoView({block:'start'})}
+ }
 }
 async function parse(text,shared=false){
  if(detail){
@@ -596,6 +840,7 @@ async function parse(text,shared=false){
  $('status').textContent=parsed.errors.join('　')
  $('source').value=''
  $('manualPaste').hidden=true
+ menu.close()
  draw(true)
 }
 $('paste').onclick=async()=>{
@@ -603,6 +848,7 @@ $('paste').onclick=async()=>{
  try{value=await navigator.clipboard.readText()}catch{}
  if(value?.trim())return parse(value)
  $('manualPaste').hidden=false
+ $('manualPaste').scrollIntoView({block:'center'})
  $('source').focus()
 }
 $('source').onpaste=e=>{
@@ -612,11 +858,14 @@ $('source').onpaste=e=>{
 $('read').onclick=()=>parse($('source').value)
 $('add').onclick=()=>insert(nodes.length-1)
 $('clear').onclick=()=>{
+ menu.close()
+ showing=opened=registering=partial=false
  pasted=false
  waitingForGoal=false
  localStations=[]
  $('locationStatus').textContent=''
  $('manual').open=false
+ $('manualHelp').textContent=''
  resetGoal()
  $('goal').value=$('source').value=$('status').textContent=''
  $('manualPaste').hidden=true
@@ -639,8 +888,13 @@ if(Array.isArray(last?.stations)&&last.stations.length>=2){
   if(matches.length===1)nodes[i].lineId=matches[0].id
  })
  if(!recent.length&&nodes[0].station)recent=[stationId(nodes[0].station)]
- const g=restore(last.destination)
- if(g)chooseGoal(g,true)
+ const key=last.destination?.slot
+ const g=restore(key?personal.entry(key)?.place:last.destination)
+ opened=last.opened??(!!nodes[0].station&&!!nodes.at(-1).station)
+ showing=last.result??(nodes.length>2||last.stations.some(n=>n.via))
+ pasted=showing||!last.destination&&opened
+ if(g&&key)travel(key,personal.labels[key],g,null,true)
+ else if(g)chooseGoal(g,true)
 }
 draw()
 function receive(text){

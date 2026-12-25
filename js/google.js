@@ -7,9 +7,9 @@ const invalid='Google検索のキーや設定を確認してください。'
 const failure='Google検索を利用できません。'
 const fallback={lat:35.1709,lon:136.8815}
 const day=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10)
-export function eligible(input,groups){
+export function eligible(input,groups,addresses=false){
  const q=norm(input),station=q.replace(/(?:駅|えき)$/,'')
- if([...q].length<2||/丁目|番地|\d+[-−ー]\d+|^.{1,8}(?:市|区|郡|町|村)/u.test(q))return false
+ if([...q].length<2||/[市区郡町村]$/u.test(q)||!addresses&&/丁目|番地|\d+[-−ー]\d+/u.test(q))return false
  return !groups.some(g=>g.stationKeys?.some(k=>k===q||k===station))
 }
 export function outside({lat,lon,address=''}){
@@ -137,7 +137,7 @@ export function embedUrl(key,origin,target){
   key,origin:coords(origin),destination,mode:'walking',language:'ja',region:'JP'})
 }
 
-export function session(client){
+export function session(client,{addresses=false}={}){
  let timer,controller,token,count=0
  const cache=new Map()
  function cancel(){clearTimeout(timer);controller?.abort()}
@@ -148,7 +148,7 @@ export function session(client){
   if(composing)return
   const c=controller=new AbortController()
   const deliver=result=>{if(!c.signal.aborted)show(result)}
-  if(!eligible(input,groups))return client.ready.then(()=>deliver({items:[]}))
+  if(!eligible(input,groups,addresses))return client.ready.then(()=>deliver({items:[]}))
   timer=setTimeout(async()=>{
    await client.ready
    if(c.signal.aborted)return

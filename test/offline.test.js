@@ -92,3 +92,48 @@ test('初版の SW で新 HTML と旧 CSS・JS が混在しても、再読み込
  assert.equal(actions.filter(x=>x==='再読込').length,1)
  assert.equal(actions.filter(x=>x==='./app.js').length,4)
 })
+
+test('公開版 a40c941 からの更新は新しい一式の保存後に切り替わり、オフラインでも揃う',async()=>{
+ const scope='https://example.org/nagoya/',entries=new Map()
+ let release='公開版'
+ const caches={
+  keys:async()=>[...entries.keys()],delete:async key=>entries.delete(key),
+  async open(key){
+   if(!entries.has(key))entries.set(key,new Map())
+   const files=entries.get(key)
+   return {
+    async addAll(requests){
+     for(const req of requests){
+      assert.equal(req.cache,'reload')
+      const file=req.url.slice(scope.length)||'index.html'
+      files.set(req.url,release==='公開版'?release:fs.readFileSync(file,'utf8'))
+     }
+    },
+    match:async req=>files.get(new URL(req.url||req,scope).href)
+   }
+  }
+ }
+ function worker(file){
+  const events={}
+  const self={location:{href:scope+'sw.js'},registration:{scope},clients:{claim(){}},skipWaiting(){},
+   addEventListener:(name,fn)=>events[name]=fn}
+  vm.runInNewContext(fs.readFileSync(file,'utf8'),{self,caches,URL,Request})
+  return {
+   run:name=>new Promise(resolve=>events[name]({waitUntil:resolve})),
+   request:path=>new Promise(resolve=>events.fetch({request:{url:scope+path,method:'GET',
+    mode:path.endsWith('.html')?'navigate':'cors'},respondWith:resolve}))
+  }
+ }
+ const old=worker('test/fixtures/published-sw.txt')
+ await old.run('install')
+ await old.run('activate')
+ release='新版'
+ const next=worker('sw.js')
+ await next.run('install')
+ assert.equal(entries.size,2)
+ const paths=['index.html','about.html','css/style.css','js/boot.js','js/app.js','js/install.js','js/google.js']
+ for(const path of paths)assert.equal(await old.request(path),'公開版')
+ await next.run('activate')
+ assert.equal(entries.size,1)
+ for(const path of paths)assert.equal(await next.request(path),fs.readFileSync(path,'utf8'))
+})

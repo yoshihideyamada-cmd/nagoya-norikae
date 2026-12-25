@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; worker-src 'self'; connect-src 'self' https://places.googleapis.com https://routes.googleapis.com; frame-src https://www.google.com">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="theme-color" content="#102539">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F5F7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0D0F12">
 <title>なごや乗りかえ</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/sign-180.png">
@@ -17,68 +18,94 @@
 <script type="module" src="./js/boot.js"></script>
 </head>
 <body>
-<header><div><img src="./icons/sign.svg" width="40" height="40" alt=""><h1>なごや乗りかえ</h1></div></header>
+<header><h1>なごや乗りかえ</h1><button id="menu" aria-label="その他のメニュー" aria-haspopup="dialog">•••</button></header>
 <main>
-<section class="steps">
-<h2><span>1</span> <label for="goal">行きたい場所</label></h2>
-<input id="goal" placeholder="施設名・駅名・降りる駅の出口番号" autocomplete="off">
-<div id="suggestions"></div><p id="notice" role="status"></p>
-<details><summary>よく行く場所</summary><div id="favorites"></div>
-<button id="home">家に登録</button><button id="save">＋ 目的地を保存</button></details>
-<h2><span>2</span> 降りる駅</h2>
-<div id="arrivals" class="near"></div>
-<div id="arrival"></div>
-<h2><span>3</span> 乗る駅</h2>
-<div id="departure"></div>
-<div id="recent"></div>
-<button id="locate">現在地に近い駅</button>
-<p id="locationStatus" role="status"></p><div id="nearby" class="near"></div>
-<h2><span>4</span> 乗換NAVITIMEで調べる</h2>
-<div class="row stationCopy">
-<div><small>降りる駅</small><strong id="arrivalName">未選択</strong></div>
-<button id="copyArrival" aria-live="polite" disabled>コピー</button>
+<button id="summary" hidden><span id="routeText"></span><small>変更</small></button>
+<section id="editor">
+<div id="search">
+<h2><label for="goal">どこへ行く？</label></h2>
+<div class="searchBox">
+<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+<input type="text" id="goal" placeholder="施設名・駅名・出口番号" autocomplete="off" enterkeyhint="search">
+<button id="erase" aria-label="目的地を消す" hidden>×</button></div>
+<div id="suggestions"></div></div>
+<button id="destination" aria-label="目的地を変更" hidden></button>
+<p id="notice" role="status"></p>
+<div id="places">
+<div class="shortcuts">
+<div><button id="home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-7v-7h-4v7H3z"/></svg>自宅<small id="homeStation">登録する</small></button><button class="more" id="homeMore" aria-label="自宅の設定" hidden>…</button></div>
+<div><button id="work"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h18v13H3zM8 7V4h8v3M3 12q9 4 18 0m-9 1v3"/></svg>職場<small id="workStation">登録する</small></button><button class="more" id="workMore" aria-label="職場の設定" hidden>…</button></div>
 </div>
-<div class="row stationCopy">
-<div><small>乗る駅</small><strong id="departureName">未選択</strong></div>
-<button id="copyDeparture" aria-live="polite" disabled>コピー</button>
+<h3>よく行く場所</h3>
+<div class="chips"><div id="favorites"></div><button id="plus" aria-label="よく行く場所を登録・管理">＋</button></div></div>
+<section id="segment" hidden>
+<div class="endpoint"><label for="from">乗る駅</label>
+<div class="row"><div id="departure"></div><span hidden id="departureName"></span><button id="copyDeparture" class="copy" disabled></button></div>
+<div class="chips"><button id="locate" aria-label="現在地に近い駅"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v3m0 14v3M2 12h3m14 0h3M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>現在地</button><div id="recent"></div></div>
+<p id="locationStatus" role="status"></p><div id="nearby" class="chips"></div></div>
+<div class="endpoint"><label for="to">降りる駅</label>
+<div class="row"><div id="arrival"></div><span hidden id="arrivalName"></span><button id="copyArrival" class="copy" disabled></button></div>
+<div id="arrivals" class="chips"></div></div>
+<p id="copied" role="status"></p>
+<label id="manualCopy" hidden>選択した駅名をコピーしてください<input id="copyName" readonly></label>
+</section>
+<button id="resume" hidden>案内に戻る</button>
+<button id="register" hidden>＋ よく行く場所に登録</button>
+</section>
+<div id="actions">
+<small id="hint" hidden>駅名をコピーして検索</small>
+<a id="navitime" hidden href="https://transferapp.go.link/" rel="noopener noreferrer">乗換NAVITIMEを開く</a>
+<button id="paste" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h4"/></svg>検索結果を貼り付け</button>
 </div>
-<label id="manualCopy" hidden>選択した駅名をコピーしてください
-<input id="copyName" readonly></label>
-<a id="navitime" class="primary" href="https://transferapp.go.link/" rel="noopener noreferrer">乗換NAVITIMEを開く</a>
-<small>駅名を貼って検索 → 結果をコピー → ここに戻る</small>
-<div id="shortcut"></div>
-<details><summary>アプリがないとき</summary>
-<a id="navitimeWeb" target="_blank" rel="noopener noreferrer" aria-disabled="true">ナビタイムのWebページで調べる</a>
-</details>
-<button id="paste" class="primary" disabled><span>5</span> 検索結果を貼り付け</button>
 <div id="manualPaste" hidden>
 <label>ここに貼り付け<textarea id="source" rows="5" autocomplete="off" spellcheck="false"></textarea></label>
-<button id="read">読み取る</button></div>
 <small>貼り付けた文章は送信・保存しません。</small>
+<button id="read">読み取る</button></div>
 <p id="status" role="status">読み込み中…</p>
+<div id="result" tabindex="-1" aria-live="polite" hidden></div>
+<dialog id="options" aria-label="その他のメニュー">
+<button class="close" aria-label="閉じる">×</button>
 <details id="manual"><summary>自分で乗る順を選ぶ</summary>
-<div id="order"></div>
-<button id="add">＋乗りかえる</button></details>
-<div class="row"><label class="check"><input id="lift" type="checkbox">階段がにがて</label>
-<button id="clear">やり直す</button></div>
-<button id="go" class="primary">乗る位置を見る ↓</button>
-</section>
-<div id="result" tabindex="-1" aria-live="polite"></div>
-<section id="installGuide" aria-labelledby="installTitle" tabindex="-1" hidden>
-<h2 id="installTitle">ホーム画面に追加すると、すぐ開けます</h2>
+<p id="manualHelp" role="status"></p><div id="order"></div><button id="add">＋ 乗りかえる</button>
+<button id="go" class="primary">乗る位置を見る</button></details>
+<label class="check"><input id="lift" type="checkbox">階段がにがて</label>
+<details><summary>アプリがないとき</summary>
+<a id="navitimeWeb" target="_blank" rel="noopener noreferrer" aria-disabled="true">ナビタイムのWebページで調べる</a></details>
+<div id="shortcut"></div>
+<button id="clear">やり直す</button>
+<a href="./about.html">このアプリについて・出典</a>
+</dialog>
+<dialog id="personalPlace" aria-labelledby="placeTitle">
+<button class="close" aria-label="閉じる">×</button>
+<h2 id="placeTitle"></h2>
+<div id="placeSearch">
+<input id="placeInput" placeholder="施設名・駅名・住所" aria-label="施設名・駅名・住所" autocomplete="off">
+<button id="placeGPS">現在地を登録</button>
+<small>登録した場所は、この端末だけに保存します。住所の検索にはGoogleを使います</small>
+</div>
+<p id="placeStatus" role="status"></p>
+<div id="placeChoices" class="list"></div>
+</dialog>
+<dialog id="manage" aria-label="よく行く場所"><button class="close" aria-label="閉じる">×</button>
+<h2>よく行く場所</h2><p id="saving"></p>
+<button id="save">＋ 目的地を保存</button><div id="removePlaces"></div></dialog>
+<section id="installGuide" hidden>
 <button id="installBtn" hidden>ホーム画面に追加する</button>
-<button id="installMore" aria-controls="installSteps" aria-expanded="false">追加のしかたを見る</button>
-<button id="installLater">あとで</button>
+<button id="installMore" aria-controls="installSteps" aria-expanded="false">ホーム画面に追加</button>
+<button id="installLater" aria-label="あとで">×</button></section>
+<dialog id="installSheet" aria-labelledby="installTitle">
+<button id="installClose" class="close" aria-label="閉じる">×</button>
+<h2 id="installTitle">ホーム画面に追加</h2>
 <div id="installSteps" hidden>
 <div id="iosSteps">
 <h3>iPhone・iPad（Safari）</h3>
-<p>① 画面下の <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 9H4v13h16V9h-4M12 15V2M7 7l5-5 5 5"/></svg> 共有ボタン（□に↑）を押す</p>
+<p>1. 画面下の <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 9H4v13h16V9h-4M12 15V2M7 7l5-5 5 5"/></svg> 共有ボタン（□に↑）を押す</p>
 <p>新しいSafariでは、画面下の「…」の中にあることもあります。</p>
-<p>② 下にスクロールして「ホーム画面に追加」を押す</p><p>③ 右上の「追加」を押す</p>
+<p>2. 下にスクロールして「ホーム画面に追加」を押す</p><p>3. 右上の「追加」を押す</p>
 <div id="shareHint" hidden aria-hidden="true">画面下の共有ボタンか「…」へ ↓</div>
 </div>
 <div id="androidSteps"><h3>Android</h3>
-<p>① 右上の「︙」を押す</p><p>② 「ホーム画面に追加」または「アプリをインストール」を押す</p><p>③ 「追加」を押す</p></div>
+<p>1. 右上の「︙」を押す</p><p>2. 「ホーム画面に追加」または「アプリをインストール」を押す</p><p>3. 「追加」を押す</p></div>
 <div id="browserSteps" hidden><h3>ブラウザで開き直してください</h3>
 <p id="openSafari">右下や右上の「…」や共有から「Safariで開く」を選ぶ</p>
 <p id="openChrome">右上の「︙」から「ブラウザで開く」か「Chromeで開く」を選ぶ</p>
@@ -86,7 +113,7 @@
 <input id="installUrl" readonly aria-label="コピーするリンク" hidden></div>
 </div>
 <button id="installDone">表示しない</button>
-</section>
+</dialog>
 </main>
 <footer><a href="./about.html">このアプリについて・出典</a><button id="showInstall" hidden>ホーム画面に追加</button></footer>
 </body></html>

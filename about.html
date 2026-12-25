@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; worker-src 'self'; connect-src 'self' https://places.googleapis.com https://routes.googleapis.com; frame-src https://www.google.com">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="theme-color" content="#102539">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F5F7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0D0F12">
 <title>このアプリについて・出典｜なごや乗りかえ</title>
 <link rel="stylesheet" href="./css/style.css">
 </head><body>
@@ -15,6 +16,7 @@
 <h1>このアプリについて・出典</h1>
 <section id="google"><h2>Google検索の設定</h2>
 <p>お店やビルの候補を探せます。候補検索のため、目的地欄の入力をGoogleに送ります。</p>
+<p>自宅・職場への徒歩の道案内では、登録した場所の位置情報または場所のIDをGoogleに送ります。</p>
 <p>徒歩時間の比較のために目的地と出口候補の位置を Google に送り、地図を開くときは目的地と選んだ出口（出口が不明なら駅）の位置を送ります。</p>
 <details id="personal"><summary>この端末のキーを設定する</summary>
 <p>個人の Google Maps Platform キーはこの端末にだけ保存し、Google 以外には送りません。個人のキーを優先します。</p>
@@ -24,9 +26,9 @@
 <script type="module" src="./js/settings.js"></script>
 <section><h2>ご利用にあたって</h2>
 <p>乗りかえや出口に近い乗車位置と地下街の道順を案内する非公式アプリです。貼り付けた文章は端末内で読み取り、送信も保存もしません。前回の駅と目的地、最近の乗る駅はこの端末に残ります。</p>
-<p>「乗換NAVITIMEで調べる」では駅名をコピーするだけで、このアプリからは送りません。「アプリがないとき」からWebページを開いたときだけ駅名をナビタイムに渡します。目的地の名前や現在地は渡しません。</p>
+<p>「乗換NAVITIMEを開く」では駅名をコピーするだけで、このアプリからは送りません。「アプリがないとき」からWebページを開いたときだけ駅名をナビタイムに渡します。目的地の名前や現在地は渡しません。</p>
 <p>共有された文章は # の後ろで渡すため、サーバーには送られません。</p>
-<p>現在地は「現在地に近い駅」を押したときだけ取得し、近い駅を探すために端末の中だけで使い、保存も送信もしません。</p>
+<p>「現在地」で取得した位置は、近い駅を探すために端末内だけで使います。「現在地を登録」で取得した位置は、保存を押すと自宅・職場としてこの端末に残ります。</p>
 <a href="https://www.kotsu.city.nagoya.jp/rp/emergency/" rel="noreferrer">交通局の運行情報を確認 ↗</a>
 <p>JR・名鉄・近鉄の乗る位置は、駅案内図などを使っためやすです。一部の駅は © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> の地図にあるホームと階段の位置から計算しています。各社の公式情報ではなく、電車の長さによって位置がずれることがあります。</p>
 <p>地下街の通路、改札、建物、出口の位置と通行時間はめやすです。サカエチカの出口は建物から推定しており、約15mの誤差があります。臨時閉鎖や営業時間の変更もあるため、現地の案内を確認してください。</p></section>

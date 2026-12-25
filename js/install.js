@@ -9,8 +9,8 @@ try{if(localStorage.getItem('nagoya-dismiss'))show=false}catch{}
 try{if(sessionStorage.getItem('nagoya-later'))show=false}catch{}
 function update(){
  const done=installed||mode.matches||navigator.standalone
- $('showInstall').hidden=!!done
- $('installGuide').hidden=done||!show
+ $('installGuide').hidden=done||!show||!$('result').hidden||!$('segment').hidden
+ $('showInstall').hidden=!!done||!$('installGuide').hidden
  $('installSteps').hidden=!expanded
  $('browserSteps').hidden=!embedded
  $('openSafari').hidden=!ios
@@ -18,24 +18,29 @@ function update(){
  $('iosSteps').hidden=embedded||android
  $('androidSteps').hidden=embedded||ios
  $('installBtn').hidden=!android||embedded||!promptEvent
- $('installMore').hidden=expanded||!$('installBtn').hidden
+ $('installMore').hidden=!$('installBtn').hidden
  $('installMore').setAttribute('aria-expanded',String(expanded))
- $('shareHint').hidden=!visible||!expanded||$('installGuide').hidden
+ $('shareHint').hidden=!visible||!expanded||!!done
 }
+const screenObserver=new MutationObserver(update)
+for(const id of ['result','segment'])screenObserver.observe($(id),{attributeFilter:['hidden']})
 if(ios&&!embedded&&'IntersectionObserver' in window)
  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;update()}).observe($('iosSteps'))
 if(mode.addEventListener)mode.addEventListener('change',update)
 else mode.addListener(update)
-$('showInstall').onclick=()=>{
- show=expanded=true;update()
- $('installGuide').focus();$('installGuide').scrollIntoView()
+$('showInstall').onclick=$('installMore').onclick=()=>{
+ show=expanded=true
+ update()
+ $('installSheet').showModal()
 }
-$('installMore').onclick=()=>{expanded=true;update()}
+$('installClose').onclick=()=>$('installSheet').close()
+$('installSheet').onclose=()=>{expanded=false;update()}
 $('installLater').onclick=()=>{
  try{sessionStorage.setItem('nagoya-later','1')}catch{}
  show=false;update()
 }
 function dismiss(){
+ $('installSheet').close()
  try{localStorage.setItem('nagoya-dismiss','1')}catch{}
  show=false;update()
 }
@@ -59,7 +64,7 @@ $('installBtn').onclick=async()=>{
  if(!promptEvent)return
  const request=promptEvent
  promptEvent=null
- try{await request.prompt()}catch{expanded=true}
+ try{await request.prompt()}catch{$('installMore').click()}
  update()
 }
 addEventListener('appinstalled',()=>{installed=true;promptEvent=null;dismiss()})

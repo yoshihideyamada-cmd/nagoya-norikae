@@ -8,8 +8,10 @@ function browser(userAgent,standalone=false){
  const events={},nodes={},saved=new Map(),session=new Map()
  const storage=map=>({getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)})
  for(const [,id] of read('index.html').matchAll(/ id="([^"]+)"/g))
-  nodes[id]={focus(){},scrollIntoView(){},setAttribute(){},select(){},setSelectionRange(){}}
+  nodes[id]={showModal(){this.open=true},close(){this.open=false},focus(){},scrollIntoView(){},setAttribute(){},select(){},setSelectionRange(){}}
+ nodes.result.hidden=nodes.segment.hidden=true
  const context={navigator:{userAgent},document:{getElementById:id=>nodes[id]},
+  MutationObserver:class{constructor(fn){this.fn=fn}observe(node){node.changed=this.fn}},
   matchMedia:()=>({matches:standalone,addEventListener(){}}),window:{},
   location:{origin:'https://example.invalid',pathname:'/sub/',search:'?q=private'},
   localStorage:storage(saved),sessionStorage:storage(session),addEventListener:(k,f)=>events[k]=f}
@@ -17,10 +19,25 @@ function browser(userAgent,standalone=false){
  load()
  return {nodes,events,saved,session,load}
 }
+test('追加の帯は初期画面だけに出し、フッターのリンクとは重複させない',()=>{
+ const {nodes:n}=browser('iPhone Safari')
+ for(const view of [n.segment,n.result]){
+  assert(!n.installGuide.hidden&&n.showInstall.hidden)
+  view.hidden=false;view.changed()
+  assert(n.installGuide.hidden&&!n.showInstall.hidden)
+  n.showInstall.onclick()
+  assert(n.installSheet.open&&n.installGuide.hidden)
+  n.installSheet.close();n.installSheet.onclose()
+  view.hidden=true;view.changed()
+ }
+ n.installLater.onclick()
+ assert(n.installGuide.hidden&&!n.showInstall.hidden)
+})
 test('iPhoneの案内、あとで、表示しない、フッターからの再表示、追加済み',()=>{
  const {nodes:n,load,session,saved}=browser('iPhone Safari')
  assert(!n.installGuide.hidden&&n.installSteps.hidden)
  n.installMore.onclick()
+ assert(n.installSheet.open)
  assert(!n.iosSteps.hidden&&n.androidSteps.hidden&&!n.installSteps.hidden)
  n.installLater.onclick();load()
  assert(n.installGuide.hidden&&session.size&&!saved.size)

@@ -1,5 +1,6 @@
 
-async function test(width){
+async function test(width,scale=100,dark=false){
+localStorage.removeItem('nagoya-fav')
 const frame=document.createElement('iframe')
 frame.width=width;frame.height=760
 document.body.append(frame)
@@ -7,14 +8,42 @@ frame.src="../index.html"
 await new Promise(r=>frame.onload=r)
 const d=frame.contentDocument,$=id=>d.getElementById(id)
 for(let i=0;i<60&&$('paste').disabled;i++)await new Promise(r=>setTimeout(r,50))
+const scheme=[...d.styleSheets[0].cssRules].find(rule=>rule.media?.mediaText.includes('prefers-color-scheme'))
+scheme.media.mediaText=dark?'all':'not all'
+d.documentElement.style.fontSize=scale+'%'
 if($('paste').disabled)throw Error('読み込み失敗')
 $('clear').click()
 function report(){
  const small=[...d.querySelectorAll('button,input:not([type=checkbox]),.check,select,a,summary')].filter(x=>x.offsetWidth&&(x.offsetHeight<44||x.offsetWidth<44)).map(x=>x.outerHTML.slice(0,60))
- if(small.length||d.documentElement.scrollWidth>width)throw Error(width+'px: '+JSON.stringify(small))
+ if(small.length||d.documentElement.scrollWidth>width||[...d.querySelectorAll('dialog[open],.shortcuts')].some(x=>x.scrollWidth>x.clientWidth))throw Error(width+'px: '+JSON.stringify(small))
  document.querySelector('#log').textContent+=JSON.stringify([width,d.documentElement.scrollWidth,small,$('status').textContent,$('result').innerText])+'\n'
 }
 report()
+const home=$('home'),work=$('work')
+if(Math.abs(home.offsetWidth-work.offsetWidth)>1||home.offsetHeight<64||home.offsetHeight!==work.offsetHeight)throw Error('登録ボタンの寸法')
+work.click()
+report()
+$('placeInput').value='三越'
+$('placeInput').dispatchEvent(new Event('input'))
+$('placeChoices').querySelector('button').click()
+report()
+$('placeChoices').querySelector('.primary').click()
+report()
+$('workMore').click()
+report()
+$('personalPlace').querySelector('.close').click()
+$('goal').value='三越'
+$('goal').dispatchEvent(new Event('input'))
+$('suggestions').firstChild.click()
+report()
+$('from').value='名古屋'
+$('from').dispatchEvent(new Event('input'))
+$('departure').querySelector('button').click()
+report()
+$('menu').click()
+$('manual').open=true
+report()
+$('clear').click()
 $('source').value='名古屋 08:05 東山線 栄 08:10 名城線右回り 大曽根'
 $('read').click()
 report()
@@ -26,13 +55,16 @@ $('suggestions').firstChild.click()
 report()
 frame.remove()
 }
-const saved=localStorage.getItem('nagoya-last')
+const keys=['nagoya-last','nagoya-recent','nagoya-fav']
+const saved=keys.map(k=>localStorage.getItem(k))
 try{
  await test(320)
  await test(375)
+ await test(375,100,true)
+ await test(375,200)
+ await test(480)
  document.querySelector('#log').textContent+='OK'
 }catch(e){document.querySelector('#log').textContent+=e.stack}
 finally{
- if(saved===null)localStorage.removeItem('nagoya-last')
- else localStorage.setItem('nagoya-last',saved)
+ keys.forEach((key,i)=>saved[i]===null?localStorage.removeItem(key):localStorage.setItem(key,saved[i]))
 }
