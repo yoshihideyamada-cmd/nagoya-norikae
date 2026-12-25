@@ -65,3 +65,42 @@ test('Safariへ戻ったときだけ最後に自分で選んだ経路を一度�
  assert.equal(pending.has(key),false)
  assert.equal(tab[key],undefined)
 })
+
+test('未照合のバス停は同名の鉄道駅・遠方・別事業者を避け、候補が競合したら検索を確定しない',async()=>{
+ const home={lat:35.1925,lon:137.00883}
+ const bus={name:'三軒家',...home,operators:['名鉄バス']}
+ const row=(id,name,coord,types=['busstop'])=>({id,name,coord,types})
+ const rows=[
+  row('00122440','三軒家(板橋区)',{lat:35.787621,lon:139.685027}),
+  row('00190995','三軒家〔名古屋市営バス〕',home),
+  row('00525021','三軒家〔名鉄バス〕',{lat:35.19252,lon:137.00894}),
+  row('00008576','三軒家',home,['station'])
+ ]
+ async function resolve(candidates,stop=bus){
+  const location=new URL('https://www.navitime.co.jp/transfer/?orvStationCode=00008576&mtrplbus=1')
+  location.replace=href=>{location.href=href}
+  let tab={[key]:{id,expires:Date.now()+60000,stops:[{side:'dnv',bus:stop}]}}
+  const status={}
+  const fetches=[]
+  vm.runInNewContext(source,{location,URL,URLSearchParams,AbortSignal,
+   document:{addEventListener(){},getElementById:()=>status},
+   GM:{getTab:async()=>tab,saveTab:async value=>{tab=value}},
+   fetch:async url=>{
+    fetches.push(new URL(url,'https://www.navitime.co.jp'))
+    return {ok:true,json:async()=>candidates}
+   }})
+  await flush()
+  return {location,tab,status,fetches}
+ }
+ const matched=await resolve(rows)
+ assert.equal(matched.fetches.length,1)
+ assert.equal(matched.fetches[0].searchParams.get('address'),'23')
+ assert.equal(matched.location.pathname,'/transfer/searchlist')
+ assert.equal(matched.location.searchParams.get('dnvStationCode'),'00525021')
+ assert.equal(matched.location.searchParams.get('mtrplbus'),'1')
+ assert.equal(matched.tab[key].id,id)
+ const undecided=await resolve(rows,{...bus,operators:['名鉄バス','名古屋市営']})
+ assert.equal(undecided.location.pathname,'/transfer/')
+ assert.equal(undecided.location.searchParams.has('dnvStationCode'),false)
+ assert.match(undecided.status.textContent,/三軒家.*一致を確認できません/)
+})

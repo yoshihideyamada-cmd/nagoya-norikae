@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         なごや乗りかえ NAVITIME自動取り込み
 // @namespace    https://yoshihideyamada-cmd.github.io/nagoya-norikae/
-// @version      1.3.0
-// @description  Safariで選んだ経路を、戻ったときに同じタブのなごや乗りかえに渡します。
+// @version      1.5.0
+// @description  バス停を照合し、Safariで選んだ経路をなごや乗りかえに渡します。
 // @match        https://www.navitime.co.jp/transfer/*
 // @match        https://yoshihideyamada-cmd.github.io/nagoya-norikae/*
 // @run-at       document-end
@@ -17,9 +17,91 @@
  const lifetime=30*60*1000
  const valid=id=>typeof id==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+ const code=value=>typeof value==='string'&&/^\d{8}$/.test(value)
+ const validStop=stop=>typeof stop?.name==='string'&&stop.name.length<=100&&
+  Number.isFinite(stop.lat)&&Number.isFinite(stop.lon)&&Array.isArray(stop.operators)
+ const operatorLabels={'名古屋市営':'名古屋市営','名古屋市営バス':'名古屋市営','名鉄バス':'名鉄バス',
+  '東海市循環バス':'らんらんバス','らんらんバス':'らんらんバス'}
+ function stopName(name){
+  return name.normalize('NFKC').replace(/\s+/g,'')
+   .replace(/(?:\([^()]+\)|〔(?:名古屋市営(?:バス)?|名鉄バス|東海市循環バス|らんらんバス)〕)$/,'')
+   .replace(/[ケヶ]/g,'が')
+ }
+ async function lookupBus(stop){
+  // 市バスの「市役所」は、NAVITIMEでは名古屋城の名称で登録されている。
+  const name=stop.name==='市役所'&&Math.abs(stop.lat-35.18132)<.001&&Math.abs(stop.lon-136.90528)<.001
+   ?'名古屋城':stop.name
+  const matches=async address=>{
+   const query=new URLSearchParams({word:name,type:'busstop.shuttle_busstop.highway_busstop',limit:'10'})
+   if(address)query.set('address',address)
+   const response=await fetch('/async/transport/node/autocomplete?'+query,{signal:AbortSignal.timeout(4500)})
+   if(!response.ok)throw Error('NAVITIMEの候補を取得できません')
+   const candidates=await response.json()
+   if(!Array.isArray(candidates))return []
+   const rows=new Map()
+   for(const item of candidates){
+    if(!code(item.id)||!item.types?.some(type=>type.endsWith('busstop'))||typeof item.name!=='string'||
+     stopName(item.name)!==stopName(name))continue
+    const qualifier=item.name.normalize('NFKC').match(/〔([^〕]+)〕$/)?.[1]
+    const operator=operatorLabels[qualifier]
+    if(operator&&stop.operators.length&&!stop.operators.includes(operator))continue
+    const {lat,lon}=item.coord||{}
+    const meters=111195*Math.hypot(lat-stop.lat,(lon-stop.lon)*Math.cos(stop.lat*Math.PI/180))
+    if(Number.isFinite(meters)&&meters<=180)rows.set(item.id,{item,meters})
+   }
+   return [...rows.values()].sort((a,b)=>a.meters-b.meters)
+  }
+  try{
+   let rows=await matches('23')
+   if(!rows.length)rows=await matches()
+   if(rows.length===1||rows.length>1&&rows[1].meters-rows[0].meters>=35)return rows[0].item
+  }catch{}
+ }
+ function lookupStatus(message){
+  let status=document.getElementById('nagoya-bus-lookup')
+  if(!status){
+   status=document.createElement('p')
+   status.id='nagoya-bus-lookup'
+   status.setAttribute('role','status')
+   const input=document.querySelector('input[name="orvStationName"]')
+   const form=input?.closest('form')
+   if(form)form.prepend(status)
+   else document.body.prepend(status)
+  }
+  status.textContent=message
+ }
+ async function resolveBusStops(tab){
+  const transfer=tab[key]
+  if(location.pathname!=='/transfer/'||!valid(transfer?.id)||transfer.expires<=Date.now())return tab
+  if(transfer.unmatched?.length){
+   lookupStatus('停留所「'+transfer.unmatched.join('・')+'」は一致を確認できませんでした。NAVITIMEで停留所を選んでください。')
+   return tab
+  }
+  const stops=transfer.stops?.filter(stop=>['orv','dnv'].includes(stop?.side)&&validStop(stop.bus))
+  if(!stops?.length)return tab
+  lookupStatus('停留所の名称と位置を照合しています…')
+  const url=new URL(location.href),unmatched=[]
+  const results=await Promise.all(stops.map(stop=>lookupBus(stop.bus)))
+  let changed=false
+  for(const [i,{side,bus}] of stops.entries()){
+   const result=results[i]
+   if(!result){unmatched.push(bus.name);continue}
+   url.searchParams.set(side+'StationCode',result.id)
+   url.searchParams.set(side+'StationName',result.name)
+   changed=true
+  }
+  const {stops:done,...keep}=transfer
+  const next={...tab,[key]:{...keep,unmatched}}
+  await GM.saveTab(next)
+  if(changed){
+   if(['orv','dnv'].every(side=>code(url.searchParams.get(side+'StationCode'))))url.pathname='/transfer/searchlist'
+   location.replace(url.href)
+  }else lookupStatus('停留所「'+unmatched.join('・')+'」は一致を確認できませんでした。NAVITIMEで停留所を選んでください。')
+  return next
+ }
  if(typeof GM==='undefined'||typeof GM.getTab!=='function'||typeof GM.saveTab!=='function')return
  if(location.hostname==='www.navitime.co.jp'&&location.pathname.startsWith('/transfer/')){
-  let writes=GM.getTab().then(tab=>tab||{}).catch(()=>({}))
+  let writes=GM.getTab().then(tab=>resolveBusStops(tab||{})).catch(()=>({}))
   document.addEventListener('click',event=>{
    if(!event.isTrusted)return
    const item=event.target.closest?.('.js-route-summary[data-route-id],.js-route-tab')
@@ -50,6 +132,7 @@
  }
  if(!/^\/nagoya-norikae\/(?:index\.html|safari\.html)?$/.test(location.pathname))return
  document.documentElement.dataset.nagoyaNavitime='ready'
+ document.documentElement.dataset.nagoyaBusLookup='ready'
  window.dispatchEvent(new Event('nagoya-navitime-extension'))
  if(location.pathname.endsWith('/safari.html'))return
  let importing=false,navigating=false
@@ -67,7 +150,9 @@
     const id=crypto.randomUUID()
     sessionStorage.setItem(key,id)
     const tab=await GM.getTab()
-    await GM.saveTab({...tab,[key]:{id,expires:Date.now()+lifetime}})
+    const buses=JSON.parse(link.dataset?.navitimeBusStops||'[]')
+    const stops=['orv','dnv'].map((side,i)=>({side,bus:buses[i]})).filter(stop=>validStop(stop.bus))
+    await GM.saveTab({...tab,[key]:{id,expires:Date.now()+lifetime,stops}})
    }catch{
     try{sessionStorage.removeItem(key)}catch{}
    }
