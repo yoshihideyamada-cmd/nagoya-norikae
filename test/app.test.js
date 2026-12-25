@@ -24,6 +24,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const state={nagoyaMigrated:true}
  let shortcut='',offline=false,noBus=false
  const queries=[]
+ const busQueries=[]
+ let busDetail
  const fire=(input,type,props={})=>input.dispatchEvent(Object.assign(new Event(type),props))
  class Element extends EventTarget{
   children=[]
@@ -83,6 +85,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
     placeId:'mock',structuredFormat:{mainText:{text:'秘密の住所'}}
    }}]})}
    if(offline&&url.startsWith('https://places.'))throw Error()
+   if(url.endsWith(':searchNearby'))return new Promise(resolve=>busQueries.push(places=>resolve({ok:true,json:async()=>({places})})))
+   if(url.includes('/places/fakeBus?'))return {ok:true,json:async()=>busDetail}
    if(url==='./data/rail-exits.json')return {json:async()=>railExits}
    if(url==='./data/station-guide.json')return {json:async()=>guide}
    if(url==='./data/shortcut.json')return {json:async()=>({url:shortcut})}
@@ -1102,4 +1106,76 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await import('../js/app.js?withoutBus')
  await $('favorites').firstChild.firstChild.click()
  assert.equal($('to').value,'自由ヶ丘')
+ const flush=()=>new Promise(resolve=>setImmediate(resolve))
+ const googleStop={id:'fakeBus',displayName:{text:'仮の停留所（バス）'},location:{latitude:school.lat,longitude:school.lon}}
+ store.set('nagoya-places-key','dummy')
+ store.set('nagoya-fav',JSON.stringify([school,home,goals[0]].map(place=>({place}))))
+ noBus=false
+ await import('../js/app.js?localBusFirst')
+ await chooseBusGoal(0)
+ await flush()
+ assert.equal(busQueries.length,0)
+ await chooseBusGoal(2)
+ await flush()
+ assert.equal(busQueries.length,1)
+ busQueries.shift()([{...googleStop,displayName:{text:'大田小学校入口バス停'},location:{latitude:goals[0].lat,longitude:goals[0].lon}}])
+ await flush()
+ assert.doesNotMatch($('to').value,/バス停/)
+ noBus=true
+ await import('../js/app.js?lateBus')
+ await flush()
+ assert.equal(busQueries.length,0)
+ await chooseBusGoal(0)
+ await flush()
+ assert.equal($('busSearch').hidden,false)
+ assert.equal($('to').value,'自由ヶ丘')
+ $('arrivals').firstChild.click()
+ busQueries.shift()([googleStop])
+ await flush()
+ assert.equal($('to').value,'自由ヶ丘')
+ await chooseBusGoal(0)
+ await flush()
+ assert.equal(busQueries.length,0)
+ await chooseBusGoal(2)
+ await flush()
+ await chooseBusGoal(1)
+ busQueries.shift()([{...googleStop,location:{latitude:goals[0].lat,longitude:goals[0].lon}}])
+ await flush()
+ assert.equal($('to').value,'栄')
+ assert.equal(busQueries.length,0)
+ await import('../js/app.js?googleBus')
+ await chooseBusGoal(0)
+ await flush()
+ busQueries.shift()([googleStop])
+ await flush()
+ assert.equal($('busSearch').hidden,true)
+ assert.equal($('to').value,'仮の停留所（バス停）')
+ assert.equal($('busCredit').hidden,false)
+ assert.match($('arrivals').firstChild.text,/Google Maps/)
+ assert.equal($('busHint').text,'候補から「仮の停留所」のバス停を選んでください')
+ assert.equal($('busReason').text,'本数は分からないので、時刻を確かめてください。')
+ assert.doesNotMatch(store.get('nagoya-last'),/仮の停留所/)
+ assert.deepEqual(JSON.parse(store.get('nagoya-last')).stations.at(-1).googleBus,{placeId:'fakeBus',lat:school.lat,lon:school.lon})
+ busDetail={...googleStop,displayName:{text:'新しい停留所(バス)'}}
+ await import('../js/app.js?restoreGoogleBus')
+ assert.equal($('to').value,'新しい停留所（バス停）')
+ await pasteBus('藤が丘→名鉄バス→新しい停留所')
+ await flush()
+ assert.deepEqual(directions.at(-1).body.origin.location.latLng,googleStop.location)
+ const savedGoogleTrip=store.get('nagoya-last')
+ busDetail={...googleStop,location:{latitude:35.17526,longitude:136.9668}}
+ await import('../js/app.js?boardingGoogleBus')
+ await pasteBus(real.replaceAll('地下鉄自由ケ丘','仮の停留所'))
+ assert.match(result.text,/バス停「仮の停留所」1番のりばへ.*バス停まで → 地図.*Google Maps/s)
+ store.set('nagoya-last',savedGoogleTrip)
+ offline=true
+ await import('../js/app.js?failedGoogleBus')
+ assert.match($('status').text,/降りる所.*選び直/)
+ assert.equal($('to').value,'')
+ assert.equal(busQueries.length,0)
+ await chooseBusGoal(0)
+ await flush()
+ assert.equal($('to').value,'自由ヶ丘')
+ assert.equal($('busSearch').hidden,true)
+ assert.equal($('status').text,'')
 })

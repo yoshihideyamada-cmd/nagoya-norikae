@@ -7,6 +7,25 @@ const invalid='Google検索のキーや設定を確認してください。'
 const failure='Google検索を利用できません。'
 const fallback={lat:35.1709,lon:136.8815}
 const day=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10)
+async function reserve(key,limit,signal){
+ function increment(){
+  const id=key+'-count',date=day()
+  const saved=JSON.parse(localStorage.getItem(id)||'null')
+  const count=saved?.date===date?saved.count:0
+  if(signal?.aborted||!Number.isInteger(count)||count<0||count>=limit)return false
+  localStorage.setItem(id,JSON.stringify({date,count:count+1}))
+  return true
+ }
+ try{return await (navigator.locks?navigator.locks.request(key,increment):increment())}catch{return false}
+}
+const validPoint=p=>Number.isFinite(p?.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180
+const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,512}$/.test(id)
+function busPlace(p){
+ const {latitude:lat,longitude:lon}=p?.location||{},text=p?.displayName?.text
+ if(!validId(p?.id)||!validPoint({lat,lon})||typeof text!=='string'||text.length>200||/[\x00-\x1f\x7f]/.test(text))return
+ const name=text.trim().replace(/(?:（バス停?）|\(バス停?\)|バス停)$/,'').trim()
+ if(name)return {placeId:p.id,name,lat,lon,bus:true,count:null,operators:null}
+}
 export function eligible(input,groups,addresses=false){
  const q=norm(input),station=q.replace(/(?:駅|えき)$/,'')
  if([...q].length<2||/[市区郡町村]$/u.test(q)||!addresses&&/丁目|番地|\d+[-−ー]\d+/u.test(q))return false
@@ -48,15 +67,20 @@ export function googleClient(){
   await ready
   secret=secret||key()
   if(signal?.aborted||!secret)return {}
-  const error=unavailable(!!body)
+  const nearby=path===':searchNearby'
+  const error=unavailable(!!body&&!nearby)
   if(error)return {error}
-  if(body){usage.count++;save()}
+  if(nearby){
+   if(!await reserve('nagoya-bus',10,signal)||signal?.aborted)return {}
+  }else if(body){usage.count++;save()}
   try{
    const headers={'X-Goog-Api-Key':secret,'X-Goog-FieldMask':mask}
    if(body)headers['Content-Type']='application/json'
    const r=await fetch(base+path,{method:body?'POST':'GET',headers,body:JSON.stringify(body),
     cache:'no-store',redirect:'error',referrerPolicy:'strict-origin-when-cross-origin',
     signal:AbortSignal.any([AbortSignal.timeout(8000),...(signal?[signal]:[])])})
+   // バス停検索だけの失敗で、目的地検索まで止めない。
+   if(nearby&&!r.ok)return {}
    if([400,403].includes(r.status)){blocked=true;return {error:invalid}}
    if(r.status===429){quota().stop=true;save();return {error:daily}}
    if(r.ok)return {data:await r.json()}
@@ -83,20 +107,26 @@ export function googleClient(){
   if(!Number.isFinite(lat)||!Number.isFinite(lon))return {error:error||failure}
   return {place:{placeId:g.placeId,input:g.input,name:g.name||g.input,lat,lon,landmark:true}}
  }
+ async function busStops(center,signal){
+  if(!validPoint(center))return []
+  const {data}=await request(':searchNearby','places.id,places.location,places.displayName',signal,{
+   includedTypes:['bus_stop'],maxResultCount:20,rankPreference:'DISTANCE',languageCode:'ja',regionCode:'JP',
+   locationRestriction:{circle:{center:{latitude:center.lat,longitude:center.lon},radius:500}}
+  })
+  if(!Array.isArray(data?.places)||data.places.length>20)return []
+  return data.places.map(busPlace).filter(s=>s&&distance(center,s)<=500)
+ }
+ async function busDetails(stop,signal){
+  if(!validId(stop?.placeId)||!validPoint(stop))return
+  const {data}=await request('/'+stop.placeId+'?languageCode=ja&regionCode=JP','id,location,displayName',signal)
+  if(data?.id===stop.placeId)return busPlace(data)
+ }
  async function routes(path,mask,body){
   await ready
   const secret=key()
   if(!secret||navigator.onLine===false)return
   try{
-   const reserve=()=>{
-    const id='nagoya-routes-count',date=day()
-    const saved=JSON.parse(localStorage.getItem(id)||'null')
-    const count=saved?.date===date?saved.count:0
-    if(!Number.isInteger(count)||count<0||count>=30)return false
-    localStorage.setItem(id,JSON.stringify({date,count:count+1}))
-    return true
-   }
-   if(!(await (navigator.locks?navigator.locks.request('nagoya-routes',reserve):reserve())))return
+   if(!await reserve('nagoya-routes',30))return
    const r=await fetch('https://routes.googleapis.com/'+path,{
     method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000),
     referrerPolicy:'strict-origin-when-cross-origin',
@@ -131,7 +161,7 @@ export function googleClient(){
   walks.set(id,pending)
   return pending
  }
- return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,compare,directions,
+ return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,busStops,busDetails,compare,directions,
   embed:(origin,target)=>embedUrl(key(),origin,target)}
 }
 

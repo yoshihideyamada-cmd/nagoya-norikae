@@ -3,13 +3,20 @@ export function distance(a,b){
 }
 const minutes=meters=>meters*1.3/67
 export const busKey=name=>norm(name).replace(/(?:\([^()]*\)|〔[^〕]*〕|\[[^\]]*\])+$/,'').replace(/[ゖけ]/g,'が')
-export function busCandidates(goal,nearest,stops){
- if(!goal||goal.stationKeys||goal.center||goal.ways||goal.exitNumber||
-    !Number.isFinite(goal.lat)||!Number.isFinite(goal.lon))return []
+export function busEligible(goal,nearest){
+ return !!goal&&!goal.stationKeys&&!goal.center&&!goal.ways&&!goal.exitNumber&&
+  Number.isFinite(goal.lat)&&Number.isFinite(goal.lon)&&minutes(nearest??Infinity)>=12
+}
+export function busCandidates(goal,nearest,stops,extra=[]){
+ if(!busEligible(goal,nearest))return []
  const train=minutes(nearest??Infinity)
- if(train<12)return []
+ // 本数による除外より先に照合し、同じ停留所は手元のデータだけで判定する。
+ const added=extra.filter(g=>{
+  const key=busKey(g.name)
+  return !stops.some(s=>distance(s,g)<=300&&busKey(s.name)===key)
+ })
  const rows=[]
- for(const station of stops){
+ for(const station of added.length?stops.concat(added):stops){
   const count=station.count??30
   if(count<5)continue
   const meters=distance(goal,station),walk=minutes(meters)

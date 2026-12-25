@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {places,busCandidates,busArrival} from '../js/places.js'
+import {places,busCandidates,busArrival,busEligible} from '../js/places.js'
 import {network} from '../js/lines.js'
 import {nearby} from '../js/search.js'
 
@@ -14,6 +14,14 @@ test('バス停は駅徒歩12分、短縮8分、徒歩10分、本数20を含む'
  const meters=min=>min*67/1.3
  const stop=(min,count=20,name='光ケ丘')=>({name,bus:true,lat:meters(min)/111195,lon:0,count})
  const eligible=(rail,walk,count)=>busCandidates(goal,meters(rail),[stop(walk,count)]).length
+ assert.equal(busEligible(goal,meters(11.99)),false)
+ assert.equal(busEligible(goal,meters(12)),true)
+ const google={...stop(0,null,'光ヶ丘'),placeId:'abc'}
+ const local={...stop(0,4),lat:300/111195}
+ assert.deepEqual(busCandidates(goal,meters(20),[local],[google]),[])
+ assert.equal(busCandidates(goal,meters(20),[{...local,count:8}],[google])[0].auto,false)
+ assert.equal(busCandidates(goal,meters(20),[{...local,lat:301/111195}],[google])[0].station,google)
+ assert.equal(busCandidates(goal,meters(12),[],[google,stop(1,null),stop(4.01,null,'東')]).length,1)
  assert.equal(eligible(12,4),1)
  assert.equal(eligible(11.99,1),0)
  assert.equal(eligible(12,4.01),0)

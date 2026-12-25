@@ -38,6 +38,47 @@ function mock(t,key=secret){
  return state
 }
 const points=[{lat:35,lon:136},{lat:35.1,lon:136}]
+test('周辺のバス停は必要な項目だけ取得し、端末で別枠の1日10回',async t=>{
+ const state=mock(t),client=googleClient(),center=points[0]
+ const location={latitude:35,longitude:136}
+ const place={id:'bus1',location,displayName:{text:'公園前（バス）'}}
+ state.matrix={places:['（バス）','(バス)','（バス停）','バス停'].map((suffix,i)=>
+  ({...place,displayName:{text:i+' '+suffix}})).concat([null,{...place,id:''},{...place,displayName:{text:'バス停'}},
+   {...place,location:{latitude:36,longitude:136}}])}
+ for(const p of [null,{}, {lat:91,lon:0},{lat:0,lon:Infinity}])assert.deepEqual(await client.busStops(p),[])
+ state.online=false
+ await client.busStops(center)
+ state.online=true
+ await client.busStops(center,AbortSignal.abort())
+ assert.equal(state.calls.length,0)
+ const stops=await client.busStops(center)
+ assert.deepEqual(stops.map(s=>s.name),['0','1','2','3'])
+ assert.equal(stops[0].count,null)
+ assert.equal(stops[0].operators,null)
+ const {url,options}=state.calls[0]
+ assert.equal(url,'https://places.googleapis.com/v1/places:searchNearby')
+ assert.equal(options.method,'POST')
+ assert.equal(options.headers['X-Goog-FieldMask'],'places.id,places.location,places.displayName')
+ assert.equal(options.headers['X-Goog-Api-Key'],secret)
+ assert.equal(options.referrerPolicy,'strict-origin-when-cross-origin')
+ assert.deepEqual(JSON.parse(options.body),{includedTypes:['bus_stop'],rankPreference:'DISTANCE',maxResultCount:20,
+  locationRestriction:{circle:{center:location,radius:500}},languageCode:'ja',regionCode:'JP'})
+ await Promise.all(Array.from({length:10},()=>googleClient().busStops(center)))
+ assert.equal(state.calls.length,10)
+ assert.equal(state.store.has('nagoya-places-count'),false)
+ state.matrix=place
+ assert.equal((await client.busDetails(stops[0])).name,'公園前')
+ assert.equal(state.calls.at(-1).options.headers['X-Goog-FieldMask'],'id,location,displayName')
+ state.store.set('nagoya-bus-count',JSON.stringify({date:'2000-01-01',count:10}))
+ state.status=500
+ assert.deepEqual(await client.busStops(center),[])
+ assert.equal(state.calls.length,12)
+})
+test('キーがないときはバス停を問い合わせない',async t=>{
+ const state=mock(t,''),client=googleClient()
+ assert.deepEqual(await client.busStops(points[0]),[])
+ assert.equal(state.calls.length,0)
+})
 test('出口から徒歩で向かう道順の指定、同時取得の共有、行列との合算と非保存',async t=>{
  const state=mock(t),client=googleClient(),origin=points[0],target={...origin,placeId:'private'}
  const step={distanceMeters:122,navigationInstruction:{instructions:'左に曲がる',maneuver:'TURN_LEFT'}}
