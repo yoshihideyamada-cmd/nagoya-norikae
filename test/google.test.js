@@ -223,7 +223,8 @@ test('CSP・公開対象・空の原本・公開用の複製だけにキーを�
  for(const key of ['',secret]){
   const dir=join(root,key?'shared':'empty')
   buildSite(dir,key)
-  assert.deepEqual(readdirSync(dir).sort(),['.nojekyll','about.html','css','data','icons','index.html','js','manifest.webmanifest','setup.html','sw.js'])
+  assert.deepEqual(readdirSync(dir).sort(),['.nojekyll','about.html','css','data','icons','index.html','js','manifest.webmanifest','safari.html','setup.html','sw.js'])
+  assert.match(read(join(dir,'js/navitime.user.js')),/@grant\s+GM\.getTab/)
   assert.deepEqual(JSON.parse(read(join(dir,'data/google.json'))),{key})
  }
  assert.equal(read('data/google.json').trim(),'{"key":""}')

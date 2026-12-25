@@ -1,7 +1,7 @@
 const prefix='nagoya-norikae-'
-const version='48906b9e2ce47a40'
+const version='d190bdec19375c63'
 const cacheName=prefix+version
-const assets=['./','./index.html','./about.html','./setup.html','./js/setup.js','./css/style.css','./manifest.webmanifest','./js/boot.js',
+const assets=['./','./index.html','./about.html','./setup.html','./safari.html','./js/setup.js','./js/safari-setup.js','./js/navitime.user.js','./css/style.css','./manifest.webmanifest','./js/boot.js',
  './js/update.js','./js/shortcut.js','./js/diagram.js','./data/shortcut.json','./data/bus-stops.json',
  './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/lines.js','./js/guide.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/google.js','./js/settings.js','./js/install.js',
  './data/transfers.json','./data/stations.json','./data/navitime-codes.json','./data/rail-exits.json','./data/station-guide.json','./data/underground.json','./icons/sign.svg','./icons/sign-180.png','./icons/sign-192.png','./icons/sign-512.png']
@@ -43,7 +43,7 @@ self.addEventListener('fetch',e=>{
   const cache=await caches.open(cacheName)
   if(req.mode==='navigate'||new URL(req.url).pathname.endsWith('.html')){
    const page=req.url.slice(self.registration.scope.length).split('?')[0]||'index.html'
-   if(!['index.html','about.html','setup.html'].includes(page))return fetch(req)
+   if(!['index.html','about.html','setup.html','safari.html'].includes(page))return fetch(req)
    return cache.match('./'+page)
   }
   return await cache.match(req)||fetch(req)

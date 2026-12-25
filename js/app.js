@@ -57,6 +57,10 @@ function copyIcon(b,done=false){
  b.replaceChildren(icon(done?'check':'copy'),el('span',done?'コピーしました':'コピー','sr'))
 }
 const os=device(navigator)
+const navitimeReturnKey='nagoya-navitime-return'
+function clearNavitimeReturn(){
+ try{sessionStorage.removeItem(navitimeReturnKey)}catch{}
+}
 function get(key,fallback){
  try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}
 }
@@ -183,6 +187,7 @@ if(historyPanel)$('clearGoalHistory').onclick=()=>{
  $('goal').focus()
 }
 async function travel(key,name,g,to,restoring=false){
+ if(!restoring)clearNavitimeReturn()
  resetGoal()
  activeSlot=key
  $('goal').value=name
@@ -267,8 +272,10 @@ function launchButtons(complete){
  link.textContent=missing.length?'乗換NAVITIMEのWeb版を開く':'乗換NAVITIMEのWeb版で検索'
  const standalone=navigator.standalone||window.matchMedia?.('(display-mode: standalone)').matches
  const back=standalone?'「完了」またはホーム画面のアイコンで戻る':(os==='ios'?'Safari':'ブラウザ')+'の「戻る」'
- hint.textContent=opened?'NAVITIMEでコピーした経路の詳細を取り込みます。':
-  [missing.length&&'Web版で'+missing.join('・')+'を候補から選んでください。',
+ const auto=document.documentElement?.dataset?.nagoyaNavitime==='ready'
+ hint.textContent=[missing.length&&!opened&&'Web版で'+missing.join('・')+'を候補から選んでください。',
+  auto?'経路を選んでSafariの「戻る」を押すと、自動で取り込みます。':
+   opened?'NAVITIMEでコピーした経路の詳細を取り込みます。':
    '経路の詳細をコピー → '+back+' → 検索結果を貼り付け'].filter(Boolean).join('\n')
 }
 let inline=false,previousTrip
@@ -446,6 +453,7 @@ function checkGoal(station){
  goalField.reset()
 }
 async function chooseGoal(g,restoring=false){
+ if(!restoring)clearNavitimeReturn()
  resetGoal()
  $('goal').value=g.facility||g.name
  goalField.reset()
@@ -492,6 +500,7 @@ async function chooseGoal(g,restoring=false){
  if(registering){registering=false;$('register').click()}
 }
 function searchGoal(composing){
+ clearNavitimeReturn()
  cancelBus()
  extraStops=[]
  discardUndo()
@@ -563,6 +572,7 @@ function selected(i){
  if(found.length===1)return found[0]
 }
 function invalidate(i){
+ clearNavitimeReturn()
  cancelBus()
  opened=false
  for(const n of [nodes[i-1],nodes[i]])if(n){
@@ -672,6 +682,7 @@ function lineField(i,n){
  return box
 }
 function setEndpoint(i,station){
+ clearNavitimeReturn()
  cancelBus()
  if(i&&registeredStop(station)){
   checkGoal(station)
@@ -1257,6 +1268,7 @@ function pasteError(message,manual=!$('manualPaste').hidden){
 }
 async function parse(text){
  discardUndo()
+ clearNavitimeReturn()
  if(!text?.trim())return pasteError('コピーされていません。検索結果をコピーしてください')
  if(/^https?:\/\/\S+$/i.test(text.trim()))
   return pasteError('リンクがコピーされています。NAVITIMEで経路の詳細を開き、出発時刻から到着駅までの文字をコピーしてください。')
@@ -1326,6 +1338,7 @@ $('source').onpaste=e=>{
 $('read').onclick=()=>parse($('source').value)
 $('add').onclick=()=>insert(nodes.length-1)
 function resetTrip(){
+ clearNavitimeReturn()
  discardUndo()
  menu.close()
  showing=opened=registering=false
@@ -1420,5 +1433,10 @@ async function receive(text){
  }finally{finish()}
 }
 ready=true
+window.addEventListener('nagoya-navitime-extension',()=>layout())
+window.addEventListener('nagoya-navitime-no-result',()=>{
+ if(opened&&!showing&&$('manualPaste').hidden)
+  $('hint').textContent='経路が届いていません。NAVITIMEで経路を選び、Userscriptsのサイト許可を確認してください。'
+})
 try{await receive(pendingShare)}finally{finishStartup()}
 pendingShare=undefined

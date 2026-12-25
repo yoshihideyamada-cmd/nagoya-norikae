@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Safariの自動取り込み設定｜なごや乗りかえ</title>
+<link rel="stylesheet" href="./css/style.css">
+<script type="module" src="./js/safari-setup.js"></script>
+</head>
+<body>
+<header><strong>なごや乗りかえ</strong><a href="./">アプリへ</a></header>
+<main class="about">
+<h1>Safariで経路を自動取り込み</h1>
+<p>iPhoneのSafariで一度設定すると、NAVITIMEで経路を選んで「戻る」だけで案内が出ます。</p>
+<section>
+<h2>1. Userscriptsを有効にする</h2>
+<ol>
+<li><a href="https://apps.apple.com/jp/app/userscripts/id1463298887" target="_blank" rel="noopener noreferrer">App StoreでUserscriptsを入れる</a></li>
+<li>Userscriptsを一度開く。保存先を聞かれたら「このiPhone内」のフォルダを選びます。</li>
+<li>iPhoneの「設定」→「アプリ」→「Safari」→「機能拡張」→「Userscripts」で「機能拡張を許可」をオンにします。</li>
+</ol>
+</section>
+<section>
+<h2>2. 自動取り込みを追加する</h2>
+<ol>
+<li><a class="primary" href="./js/navitime.user.js" target="_blank" rel="noopener">インストール用スクリプトを開く</a></li>
+<li>開いたページで、Safariのアドレス欄の左にある<strong>ページメニュー → Userscripts → Install</strong>を押します。Userscriptsがなければ「機能拡張を管理」でオンにします。</li>
+<li>許可を聞かれたら<strong>このサイトで常に許可</strong>を選び、この設定ページに戻って再読み込みします。</li>
+</ol>
+<p id="safariScriptStatus" role="status">スクリプトがこのページで動作すると、ここに「有効」と表示されます。</p>
+</section>
+<section>
+<h2>3. いつもの経路で試す</h2>
+<ol>
+<li><a href="./">なごや乗りかえをSafariで開く</a>。乗る駅と降りる駅を選び、NAVITIMEを開きます。</li>
+<li>NAVITIMEでも最初の一度だけページメニューからUserscriptsを選び、<strong>このサイトで常に許可</strong>を選びます。そのあと、一覧で使う経路をタップします。</li>
+<li>Safariの<strong>戻る</strong>を押すと、その経路で乗る位置と出口の案内が出ます。</li>
+</ol>
+<p>うまく戻れない場合は、ホーム画面のアイコンから開き直さず、Safariの同じタブで戻ってください。</p>
+</section>
+<p>選んだ経路はSafariの同じタブで一時的に保持します。取り込み後に消去されます。</p>
+</main>
+</body>
+</html>

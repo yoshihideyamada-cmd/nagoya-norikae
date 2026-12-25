@@ -3,7 +3,7 @@ import {join} from 'node:path'
 
 export function buildSite(dir,key=''){
  mkdirSync(dir,{recursive:true})
- for(const file of ['index.html','about.html','setup.html','css','js','data','icons','sw.js','manifest.webmanifest','.nojekyll']){
+ for(const file of ['index.html','about.html','setup.html','safari.html','css','js','data','icons','sw.js','manifest.webmanifest','.nojekyll']){
   cpSync(file,join(dir,file),{recursive:true})
  }
  writeFileSync(join(dir,'data/google.json'),JSON.stringify({key}))
