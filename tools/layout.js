@@ -1,6 +1,7 @@
 
 async function test(width,scale=100,dark=false){
-localStorage.removeItem('nagoya-fav')
+const mall=await (await fetch('../data/underground.json')).json()
+localStorage.setItem('nagoya-fav',JSON.stringify(['S8','S9'].map(name=>({place:{name,...mall.nodes['出口サカエチカ東西'+name]}}))))
 const frame=document.createElement('iframe')
 frame.width=width;frame.height=760
 document.body.append(frame)
@@ -8,8 +9,9 @@ frame.src="../index.html"
 await new Promise(r=>frame.onload=r)
 const d=frame.contentDocument,$=id=>d.getElementById(id)
 for(let i=0;i<60&&$('paste').disabled;i++)await new Promise(r=>setTimeout(r,50))
-const scheme=[...d.styleSheets[0].cssRules].find(rule=>rule.media?.mediaText.includes('prefers-color-scheme'))
-scheme.media.mediaText=dark?'all':'not all'
+for(const rule of d.styleSheets[0].cssRules){
+ if(rule.media?.mediaText.includes('prefers-color-scheme'))rule.media.mediaText=dark?'all':'not all'
+}
 d.documentElement.style.fontSize=scale+'%'
 if($('paste').disabled)throw Error('読み込み失敗')
 $('clear').click()
@@ -19,6 +21,27 @@ function report(){
  document.querySelector('#log').textContent+=JSON.stringify([width,d.documentElement.scrollWidth,small,$('status').textContent,$('result').innerText])+'\n'
 }
 report()
+if(width===375){
+ for(const next of ['桜通線→太閤通','名鉄名古屋本線→名鉄岐阜']){
+  $('source').value='栄→東山線→名古屋→'+next
+  $('read').click()
+  if(!d.querySelector('.transfer'))throw Error('乗り換え見出し')
+  report()
+ }
+ $('source').value='名古屋 11:00 東山線 栄 11:05'
+ $('read').click()
+ for(const item of $('favorites').querySelectorAll('button')){
+  item.click()
+  const preview=d.querySelector('.mapPreview')
+  if(!preview?.querySelector('.shopName')||!d.querySelector('.turn strong'))throw Error('目印 '+item.textContent)
+  report()
+  preview.click()
+  if($('largeMap').querySelectorAll('.shopMark').length!==(item.textContent==='S8'?8:9))throw Error('拡大図 '+item.textContent)
+  report()
+  $('largeMap').querySelector('.close').click()
+ }
+ $('clear').click()
+}
 const home=$('home'),work=$('work')
 if(Math.abs(home.offsetWidth-work.offsetWidth)>1||home.offsetHeight<64||home.offsetHeight!==work.offsetHeight)throw Error('登録ボタンの寸法')
 work.click()

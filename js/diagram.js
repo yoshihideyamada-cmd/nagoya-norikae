@@ -5,11 +5,13 @@ function svg(tag,attrs,text){
  return node
 }
 
-export function diagram({nodes,edges},way){
+export function diagram({nodes,edges,shops={}},way,large=false){
  const ids=[way.start,...way.path.map(p=>p.id)]
  const route=ids.map(id=>nodes[id])
  const cos=Math.cos(route[0].lat*Math.PI/180)
- const lons=route.map(p=>p.lon),lats=route.map(p=>p.lat)
+ const names=[...new Set(Object.values(way.turns||{}).flatMap(c=>c.shops))].filter(n=>shops[n])
+ const bounds=route.concat(names.map(n=>shops[n]))
+ const lons=bounds.map(p=>p.lon),lats=bounds.map(p=>p.lat)
  const west=Math.min(...lons),east=Math.max(...lons),north=Math.max(...lats),south=Math.min(...lats)
  const width=(east-west)*cos,height=north-south
  const scale=Math.min(184/width,126/height)
@@ -23,7 +25,8 @@ export function diagram({nodes,edges},way){
   const p=point(nodes[a]),q=point(nodes[b])
   if(p.every((v,i)=>Math.max(v,q[i])>=-5&&Math.min(v,q[i])<=[257,201][i]))roads.push(line(p,q))
  }
- map.append(svg('path',{d:roads.join(''),class:'roads'}),
+ const leaders=svg('g',{class:'leaders'})
+ map.append(svg('path',{d:roads.join(''),class:'roads'}),leaders,
   svg('path',{d:'M'+points.join('L'),class:'routeLine'}))
  for(let i=1;i<points.length;i++){
   const [x,y]=points[i-1],[u,v]=points[i]
@@ -63,12 +66,51 @@ export function diagram({nodes,edges},way){
    lines.forEach((s,i)=>map.append(svg('text',{x:cx,y:top+13+i*16},s)))
    return
   }
+  if(names.length)return
   const top=Math.max(3,Math.min(193-h,y-10-h))
   occupied.push([left-half,top,left+half,top+h])
   lines.forEach((s,i)=>map.append(svg('text',{x:left,y:top+13+i*16},s)))
  }
  mark(points[0],way.gate)
- route.forEach((p,i)=>{if(i&&p.label)mark(points[i],p.label)})
+ route.forEach((p,i)=>{if(i&&p.label)mark(points[i],large&&names.length?null:p.label)})
+ // 店名の近い側に店の印を置き、引き出し線は経路の下に描く。
+ for(const name of names.toSorted((a,b)=>b.length-a.length)){
+  const [x,y]=point(shops[name])
+  const lines=name.match(/.{1,8}/gu)
+  const w=Math.max(...lines.map(s=>Array.from(s,c=>c.charCodeAt(0)<128?7:10).reduce((a,b)=>a+b,0)))+14
+  const h=lines.length*5+2
+  let best,score=large?Infinity:32
+  for(let cy=h+2;cy<=194-h;cy+=2){
+   if(Math.abs(cy-y)>=score)continue
+   for(let left=2;left<=250-w;left+=2){
+    const side=x<left+w/2?1:-1
+    const cx=side===1?left+6:left+w-6
+    const d=Math.hypot(cx-x,cy-y)
+    if(d>=score)continue
+    const rect=[left,cy-h,left+w,cy+h]
+    if(!fits(rect))continue
+    // 引き出し線が経路をまたぐ配置は避ける。
+    const crosses=points.some(([a,b],i)=>{
+     if(!i)return false
+     const [u,v]=points[i-1]
+     const sideOf=(x,y)=>(x-a)*(v-b)-(y-b)*(u-a)
+     const sideOfLeader=(a,b)=>(a-x)*(cy-y)-(b-y)*(cx-x)
+     return sideOf(x,y)*sideOf(cx,cy)<0&&sideOfLeader(a,b)*sideOfLeader(u,v)<0
+    })
+    const cost=d+(crosses?100:0)
+    if(cost>=score)continue
+    best={cx,cy,rect,side}
+    score=cost
+   }
+  }
+  if(!best)continue
+  const {cx,cy,rect,side}=best
+  occupied.push(rect)
+  leaders.append(svg('path',{d:line([x,y],[cx,cy])}))
+  map.append(svg('path',{class:'shopMark',transform:'translate('+cx+' '+cy+')',
+   d:'M-4 -1L-3 -4H3L4 -1Z M-3 0V4H3V0H1V3H-1V0Z'}),
+   ...lines.map((s,i)=>svg('text',{class:'shopName',x:cx+side*w/2,y:cy+3+(2*i+1-lines.length)*5},s)))
+ }
  if(!way.exit&&!route.at(-1).label)mark(last)
  for(const p of Object.values(nodes)){
   if(p.type!=='exit'||p===way.exit)continue

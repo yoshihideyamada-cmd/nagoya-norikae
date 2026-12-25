@@ -11,7 +11,7 @@ export function passable({open,close},time){
 }
 
 // 複数の改札を始点にして、各節までの最短経路と案内板の順を保存する。
-export function underground({nodes,edges,areas},guide){
+export function underground({nodes,edges,areas,cues={}},guide){
  const adj=new Map(),gates=new Map(),trees=new Map()
  const sides=new Map(),first=new Map()
  for(const [id,node] of Object.entries(nodes)){
@@ -104,7 +104,7 @@ export function underground({nodes,edges,areas},guide){
     result={...result,closed}
    }
   }
-  return {...result,steps:instructions(result,target)}
+  return {...result,...instructions(result,target,cues)}
  }
  const service=stop=>stop.operator==='JR'?'JR':stop.code
  function lookup(stop,target,time){
@@ -119,20 +119,28 @@ export function underground({nodes,edges,areas},guide){
    if(exit.type!=='exit'||!isOpen(exit,time))continue
    const side=sides.get(exit)||''
    const way={...path,exit,side}
-   options.push({origin:exit,way:{...way,steps:instructions(way,target)},label:exit.mall+' '+exit.ref+'出口'+side})
+   options.push({origin:exit,way:{...way,...instructions(way,target,cues)},label:exit.mall+' '+exit.ref+'出口'+side})
   }
   return options
  }
  return {lookup,outdoor,has:name=>gates.has(name)}
 }
 
-function instructions(r,target){
- if(r.center)return [r.gate+'を出て「'+target.name+'」の案内板のほうへ']
+export function instructions(r,target,cues){
+ const turns={}
+ if(r.center)return {steps:[r.gate+'を出て「'+target.name+'」の案内板のほうへ']}
  const steps=[],e=r.exit
  const name=e?e.mall+'の'+e.ref+'出口'+(r.side||'')+(e.toward?'（'+e.toward+'方面）':''):'駅の'+r.number+'番出口'
  if(r.gate)steps.push(r.gate+'を出る')
  const path=r.path
  for(const [i,p] of path.entries()){
+  const from=i?path[i-1].id:r.start,to=path[i+1]?.id
+  const cue=to&&cues[p.id]?.find(c=>c.from===from&&c.to===to)
+  if(cue){
+   turns[steps.length]=cue
+   steps.push(cue.text)
+   continue
+  }
   if(p.area!==path[i-1]?.area){
    const next=path.slice(i+1).find(x=>x.area!==p.area)
    if(next)steps.push(p.area+'を通って「'+next.area+'」の案内板のほうへ')
@@ -141,5 +149,5 @@ function instructions(r,target){
   if(p.label)steps.push(p.label+'を通る')
  }
  steps.push(r.direct?target.name+'へは外に出ずに地下から入れます':name+'から外へ出る')
- return steps
+ return {steps,turns}
 }

@@ -76,3 +76,22 @@ test('同じ改札では中央に近い階段を選び、エレベーター指�
  assert.equal(railBoard(p.H08,link,true,false).door,7)
  assert.equal(railBoard(p.H08,link,true,true).door,2)
 })
+
+test('全改札の上下で乗車位置を案内し、ホームを進むのは指定方向だけ',()=>{
+ for(const [code,platform] of Object.entries(p))for(const dir of ['up','down'])for(const gate of platform.gates){
+  const b=boarding(platform,dir,{gateName:gate.name})
+  assert(b?.door,code+dir+gate.name)
+  assert.equal(!!b.walk,!!gate.walk?.[dir])
+  assert.equal(!!b.approximate,!gate[dir].length)
+ }
+ const gateName='南改札口'
+ assert.equal(boarding(p.M20,'up',{gateName}).walk,'ホームを「南改札口」の案内のほうへ進む')
+ const front={...p.H08,gates:[{name:gateName,walk:{up:true},up:[1]}]}
+ assert.equal(boarding(front,'up',{gateName}).walk,'ホームを、電車の前の方向へ進む')
+ const missing={...p.H08,gates:p.H08.gates.map(g=>g.name===gateName?{...g,up:[]}:g)}
+ const exits=guide.exits.名古屋
+ const b=boarding(missing,'up',{gateName,exits,target:exits[4]})
+ assert(b.approximate)
+ assert.equal(b.door,18)
+ assert.equal(boarding(missing,'up',{gateName}).door,7)
+})

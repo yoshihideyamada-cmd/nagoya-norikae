@@ -38,7 +38,7 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time){
   const match=spots.find(s=>s.gate?.split('・').slice(1).some(t=>t.includes(next.op)||next.line&&t.includes(next.line)))
   return select({gate:gateName(match?.gate)||single})
  }
- if(!target)return single?select({gate:single}):{needsGoal:true}
+ if(!target)return single?select({gate:single}):{needsGoal:!!entry}
  const options=(points,outside)=>points.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon))
   .map(origin=>({origin,label:origin.name,gate:outside?gateName(origin.gate):origin.name,outside,m:distance(origin,target)}))
   .sort((a,b)=>a.m-b.m)

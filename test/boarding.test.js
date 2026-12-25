@@ -21,6 +21,11 @@ test('旧版の便から保存した全隣接区間・出口・乗換方向と�
   const transfer=c&&net.direct(net.byCode.get(b),net.byCode.get(c)).find(r=>r.steps===1&&r.to.code===c)
   if(c)assert(transfer,b+c)
   const result=boarding(guide.platforms[ride.to.code],ride.dir,{transfer,exit,elevator})
+  if(b==='H08'&&ride.dir==='down'&&['1','10'].includes(exit)){
+   assert.equal(result.door,18)
+   assert.equal(result.walk,'ホームを、電車の後ろの方向へ進む')
+   continue
+  }
   assert.deepEqual(JSON.parse(JSON.stringify(result??null)),expected,[a,b,c,exit,elevator].join('/'))
  }
  assert.equal(seen.size,190)

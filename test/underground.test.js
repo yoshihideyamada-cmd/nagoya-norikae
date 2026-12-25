@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {underground,passable} from '../js/underground.js'
+import {instructions,underground,passable} from '../js/underground.js'
 import {stationGates,subwayGuide} from '../js/guide.js'
 import {places,suggest} from '../js/places.js'
 import {railGuide} from '../js/positions.js'
@@ -86,7 +86,7 @@ test('通行時間、直結と駅出口の選択、閉鎖時だけの注意',()=
  const point=data.nodes['出口サカエチカS6b']
  const way=graph.lookup(sakae,point,1330)
  assert.equal(way.gate,'西改札口')
- assert.match(way.steps.join(),/森の地下街.*Phenixスクエア.*サカエチカのS6b出口/)
+ assert.match(way.steps.join(),/すき家.*Phenixスクエア.*サカエチカのS6b出口/)
  assert(graph.lookup(sakae,point,1430).closed)
 })
 test('JR名古屋では中央口の乗る位置からエスカへ、東山線では中改札口からゲートウォークへ',()=>{
@@ -101,4 +101,27 @@ test('JR名古屋では中央口の乗る位置からエスカへ、東山線で
  assert.equal(subway.way.exit.ref,'G9')
  for(const name of ['エスカ','ゲートウォーク','メイチカ','ダイナード','ミヤコ地下街','イートイン・ストリート','ルーセントアベニュー'])assert(find(name)?.center,name)
  assert(!find('中央コンコース'))
+})
+
+test('栄の目印は前後の節と一致する向きだけに出す',()=>{
+ const ways=graph.outdoor(sakae,{},720)
+ for(const [ref,turn,shop] of [['S8','left','#C-pla'],['S9','right','トラベレックス']]){
+  const way=ways.find(x=>x.origin.ref===ref).way
+  assert.equal(way.gate,'西改札口')
+  assert.deepEqual(Object.values(way.turns).map(c=>c.turn),['left','straight','right',turn])
+  assert(way.steps.at(-2).includes(shop))
+  assert(way.steps.at(-1).includes(ref+'出口'))
+  assert.doesNotMatch(way.steps.join(),/案内板|を通る/)
+ }
+ const westEast=(start,id)=>instructions({start,path:[{id:'SC東1'},{id}]},{},data.cues).turns[0].turn
+ for(const [ref,fromWest,fromEast] of [['S3','left','right'],['S5','right','left']]){
+  const id='出口サカエチカ東西'+ref
+  assert.equal(westEast('Phenix',id),fromWest)
+  assert.equal(westEast('SC東2',id),fromEast)
+ }
+ const via=(start,id)=>instructions({start,path:[{id:'Phenix'},{id}]},{},data.cues)
+ assert.equal(via('栄広場口','SC東1').turns[0].turn,'left')
+ assert.equal(via('SC東1','栄広場口').turns[0].turn,'right')
+ assert.deepEqual(via('SC西','SC東1').turns,{})
+ assert.equal(via('SC東1','SC西').turns[0].turn,'straight')
 })

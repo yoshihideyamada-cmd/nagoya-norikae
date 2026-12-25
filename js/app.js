@@ -692,6 +692,16 @@ function timeline(box,type,text){
  box.append(row)
  return row
 }
+function cueRow(box,cue){
+ const row=timeline(box,'turn')
+ const label=el('span')
+ for(const part of cue.text.split(/(「[^」]+」)/u)){
+  if(!part)continue
+  const shop=part.startsWith('「')&&cue.shops.some(name=>name.startsWith(part.slice(1,-1)))
+  label.append(el(shop?'strong':'span',part))
+ }
+ row.replaceChildren(turnIcon(cue.turn==='straight'?'STRAIGHT':'TURN_'+cue.turn.toUpperCase()),label)
+}
 function exitSign(row,x,step){
  const e=x.way?.exit,number=e?.ref||x.number
  const name=number||x.label
@@ -713,7 +723,7 @@ function showDiagram(box,way){
  if(!map)return
  const open=button(null,()=>{
   const dialog=$('largeMap')
-  dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),diagram(mall,way))
+  dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),diagram(mall,way,true))
   dialog.showModal()
  },'mapPreview')
  open.append(map,el('small','案内図を拡大'))
@@ -880,42 +890,57 @@ function render(focus=false){
   const number=exact||(!(end&&destination)&&stop.exit)
   const exit=r.symbol&&number&&guide.exits[r.to.name]?.[number]
   const closed=exit&&!isOpen(exit,arrivalMinutes(stop.arrival||stop.time))
-  if(end&&exit&&!closed){
-   const platform=guide.platforms[r.to.code]
-   const gate=platform?.gates.find(g=>g.exits.includes(number))?.name
+  const platform=r.symbol&&guide.platforms[r.to.code]
+  const gate=number&&platform?.gates?.find(g=>g.exits.includes(number))?.name
+  if(end&&(exit||gate)&&!closed){
    const steps=gate?[gate+'を出る']:[]
    steps.push('駅の'+number+'番出口から外へ出る')
-   info={number,board:boarding(platform,r.dir,{gateName:gate,exit:number,elevator:lift}),way:{steps}}
+   info={number,board:boarding(platform,r.dir,{gateName:gate,exit:number,elevator:lift,target:destination||exit,exits:guide.exits[r.to.name]}),way:{steps}}
   }
   const b=info.board
+  const onward=guideNext&&(guideNext.symbol||guideNext.op==='JR'?guideNext.line:guideNext.op+'線')
   const n=nodes[i]
   const meta=el('div',null,'meta')
   const line=el('span',(r.symbol?'':r.op+' ')+r.line,'badge')
   line.setAttribute('data-line',r.symbol||r.op)
+  const platformLabel=n.platform&&el('strong',n.platform.replace(/\s*番.*$/,'番のりば'))
+  if(i&&platformLabel)meta.append(platformLabel)
   meta.append(line,el('span',[n.service,n.bound||r.label.split('（').at(-1).replace('）','')].filter(Boolean).join(' ')))
-  if(n.platform)meta.append(el('strong',n.platform.replace(/\s*番.*$/,'番のりば')))
+  if(!i&&platformLabel)meta.append(platformLabel)
   box.append(meta,el('small',r.from.name+'駅で乗る'))
   if(lift)box.append(el('small','階段がにがて','tag'))
   if(r.op==='名鉄'&&['特急','快速特急'].includes(n.service))box.append(el('small','特別車は別料金です'))
   if(b?.door||b?.text){
-   if(b.text?.startsWith('おおよそ・'))box.append(el('small','おおよそ','tag'))
+   if(b.approximate||b.text?.startsWith('おおよそ・'))box.append(el('small','おおよそ','tag'))
    box.append(el('h2',b.text?.replace(/^おおよそ・/,'')||'前から'+b.car+'両目','big'))
    if(b.door)box.append(el('strong',b.door+'番ドアあたり'))
    box.append(train(b))
-   if(guideNext?.symbol&&r.symbol&&b.reason)box.append(el('small',b.reason))
+   if(onward&&!b.approximate)box.append(el('small',onward+'への乗り換えに近い'))
    if(b.liftNote)box.append(el('p',b.liftNote))
   }else if(info.needsGoal)box.append(el('strong','乗る位置'),el('p','行き先を選ぶと決まります'))
-  else box.append(el('strong','まだ分かりません','unknown'))
+  else{
+   box.append(el('strong','改札の案内板にしたがってください','unknown'))
+   if(!r.symbol)box.append(el('small','この駅は乗る位置の情報がまだありません'))
+  }
   timeline(box,'stop',r.to.name+'で降りる')
+  if(b?.walk)timeline(box,'walk',b.walk)
+  if(onward)box.append(el('h3',r.to.name+'で乗り換え','transfer'))
   for(const [i,step] of (info.way?.steps||[]).entries()){
+   const cue=info.way.turns?.[i]
+   if(cue){cueRow(box,cue);continue}
    const type=step.includes('から外へ')?'exit':step.endsWith('を出る')||info.way.center?'gate':'walk'
    const row=timeline(box,type,step)
    if(type==='exit')exitSign(row,info,step)
    if(!i&&info.way.path?.length)showDiagram(box,info.way)
    if(end)exitRow=row
   }
+  if(mall.cuesDate&&Object.keys(info.way?.turns||{}).length){
+   const [year,month]=mall.cuesDate.split('-')
+   box.append(el('small','お店は変わることがあります('+year+'年'+Number(month)+'月確認)','credit'))
+  }
   if(info.pending)box.append(el('small','歩く時間を比べています…'))
   if(b?.exit)exitSign(timeline(box,'exit'),{number:b.exit},'乗りかえ')
+  if(onward)timeline(box,'walk',onward+'の案内板のほうへ')
   if(end&&destination)arrival(box,info)
   if(closed)box.append(el('p',number+'番出口は閉まっている時間です。','warning'))
  }
