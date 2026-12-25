@@ -25,12 +25,62 @@ test('地下街の図の矢印は、どの方角でも進む向きを指す',()=
  }finally{delete globalThis.document}
 })
 
-test('地下街の小図は経路の店だけ、拡大図では全店を表示',t=>{
+function mockSvg(t){
  const original=globalThis.document
  t.after(()=>{globalThis.document=original})
- globalThis.document={createElementNS:()=>({
-  children:[],setAttribute(k,v){this[k]=v},append(...items){this.children.push(...items)}
+ globalThis.document={createElementNS:(_,tag)=>({
+  tag,children:[],setAttribute(k,v){this[k]=v},append(...items){this.children.push(...items)}
  })}
+}
+
+test('南改札口からS8・S6bへ向かう図は広場を通る経路と正式名の道順を保つ',t=>{
+ mockSvg(t)
+ const routes=underground(data,guide).outdoor({name:'栄',code:'M05'},{},720)
+ for(const ref of ['S8','S6b']){
+  const {way}=routes.find(r=>r.way.exit.ref===ref)
+  assert.equal(way.gate,'南改札口')
+  assert(way.path.some(p=>p.id==='Phenix'))
+  const steps=way.steps.join(' → ')
+  assert.match(steps,/大同特殊鋼 Phenixスクエア/)
+  for(const large of [false,true]){
+   const svg=diagram(data,way,large),items=svg.children
+   assert.equal(svg['aria-label'],steps)
+   assert.equal(way.steps.join(' → '),steps)
+   const texts=items.filter(n=>n.tag==='text')
+   assert.doesNotMatch(texts.map(n=>n.textContent).join(''),/大同特殊鋼|Phenix|クリスタル/)
+   const labels=texts.filter(n=>n.textContent==='広場')
+   assert.equal(labels.length,1)
+   const index=cls=>items.findIndex(n=>n.class===cls)
+   const ring=items[index('plaza')]
+   assert.equal(ring.tag,'circle')
+   assert(index('roads')>=0&&index('branches')>=0)
+   assert(Math.max(index('roads'),index('branches'))<index('plaza'))
+   assert(index('plaza')<index('routeLine'))
+   const distance=(x,y)=>Math.hypot(x-ring.cx,y-ring.cy)
+   assert(distance(labels[0].x,labels[0].y)<ring.r&&+labels[0].y<+ring.cy-3)
+   for(const n of texts)if(n!==labels[0])assert(distance(n.x,n.y)>+ring.r+2.5,n.textContent)
+   const shops=items.filter(n=>n.class==='shopMark')
+   assert(shops.length)
+   assert.equal(items[index('leaders')].children.length,shops.length)
+   for(const n of shops)assert(distance(...n.transform.slice(10,-1).split(' '))>+ring.r+6)
+   for(const n of items.filter(n=>n.class==='mark'))assert(distance(n.cx,n.cy)>+ring.r)
+  }
+ }
+})
+
+test('広場のない名古屋駅の図では銀の時計を従来の丸印と名前で示す',t=>{
+ mockSvg(t)
+ const way={start:'JR中央',gate:'中央口',path:[{id:'銀の時計'},{id:'エスカ東'}],steps:[]}
+ for(const large of [false,true]){
+  const items=diagram(data,way,large).children
+  assert(!items.some(n=>['plaza','plazaLabel','branches'].includes(n.class)))
+  assert(items.some(n=>n.textContent==='銀の時計'))
+  assert.equal(items.filter(n=>n.class==='mark').length,3)
+ }
+})
+
+test('地下街の小図は経路の店だけ、拡大図では全店を表示',t=>{
+ mockSvg(t)
  const graph=underground(data,guide)
  const routes=graph.outdoor({name:'栄',code:'H10'},{},720)
  for(const {way,label} of routes){

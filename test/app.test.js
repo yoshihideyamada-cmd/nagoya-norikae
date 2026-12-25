@@ -47,7 +47,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   click(){return this.onclick()}
  }
  const $=id=>ids[id]??=new Element()
- let reads=0,locations=0
+ let reads=0,locations=0,scroll,reloads=0
+ location.reload=()=>reloads++
  const railExits={stations:[]}
  const guide=JSON.parse(fs.readFileSync('data/station-guide.json'))
  let railTimes
@@ -57,7 +58,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const point={name:'テスト地点',...mall.nodes['出口サカエチカS6b']}
  store.set('nagoya-fav',JSON.stringify([{home:true,place:home},{place:home},{place:point}]))
  for(const [name,value] of Object.entries({
-  location,window:{addEventListener(name,fn){events[name]=fn}},
+  location,window:{scrollTo(...args){scroll=args},addEventListener(name,fn){events[name]=fn}},
   history:{state,replaceState(s,title,url){assert.equal(s,state);location.href=url}},
   navigator:{userAgent:'Windows',geolocation:{getCurrentPosition(ok,fail){
    locations++
@@ -101,6 +102,28 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   t.after(()=>old?Object.defineProperty(globalThis,name,old):delete globalThis[name])
  }
  await import('../js/app.js?first')
+ function restart(canUndo){
+  scroll=undefined
+  $('restart').click()
+  assert.deepEqual(scroll,[0,0])
+  assert.equal($('goal').value,'')
+  assert.equal($('search').hidden,false)
+  assert.equal($('editor').hidden,false)
+  for(const id of ['segment','summary','result'])assert.equal($(id).hidden,true,id)
+  assert.equal($('undo').hidden,!canUndo)
+  assert.equal(JSON.parse(store.get('nagoya-last')),null)
+ }
+ restart(false)
+ $('goal').value='名古'
+ fire($('goal'),'input')
+ restart(true)
+ $('undo').click()
+ assert.equal($('goal').value,'名古')
+ restart(true)
+ $('goal').value='栄'
+ fire($('goal'),'input')
+ assert.equal($('undo').hidden,true)
+ restart(true)
  assert.equal($('shortcut').children.length,0)
  assert.equal($('search').hidden,false)
  for(const id of ['segment','navitime','summary','result'])assert.equal($(id).hidden,true,id)
@@ -109,6 +132,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  $('manage').close()
  assert.equal(reads,0)
  await $('paste').click()
+ assert.equal($('undo').hidden,true)
  assert.equal(reads,1)
  assert.match($('status').text,/許可.*長押し/)
  assert.equal($('manualPaste').hidden,false)
@@ -138,7 +162,14 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match($('result').text,/番ドア/)
  assert(!requests.some(url=>!url.startsWith('./data/')))
  assert.doesNotMatch(store.get('nagoya-last'),/11:|番線|private|東山線/)
+ const previousGuide=store.get('nagoya-last')
+ restart(true)
+ $('undo').click()
+ assert.equal(reloads,1)
+ assert.equal(store.get('nagoya-last'),previousGuide)
  await import('../js/app.js?second')
+ assert.equal($('result').hidden,false)
+ assert.match($('result').text,/東山線.*名古屋駅で乗る.*番ドア.*栄で降りる.*外に出ず/)
  assert.equal(reads,1)
  assert.equal($('station1').value,'栄')
  assert.match($('goal').value,/三越/)
@@ -570,7 +601,12 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('resume').hidden,false)
  assert.equal($('segment').hidden,false)
  assert.deepEqual(JSON.parse(store.get('nagoya-last')).destination,{slot:'home'})
- $('clear').click()
+ restart(true)
+ await $('home').click()
+ $('save').click()
+ assert.equal($('undo').hidden,true)
+ assert.equal($('goal').value,'')
+ $('restart').click()
  t.mock.timers.enable({apis:['setTimeout']})
  async function advance(){
   t.mock.timers.tick(350)

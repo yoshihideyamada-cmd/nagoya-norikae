@@ -17,6 +17,13 @@ body{max-width:480px;margin:auto;padding:max(16px,env(safe-area-inset-top)) 16px
 header,.row,#summary,.check,#installGuide,.searchBox,.meta{display:flex;align-items:center;gap:8px}
 header,#summary,.row,#installGuide{justify-content:space-between}
 header{margin-bottom:24px}
+body:has(>#appHeader){padding-top:0}
+#appHeader{position:sticky;top:0;z-index:3;background:var(--bg);padding-top:max(16px,env(safe-area-inset-top));display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+#appHeader h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#appHeader #updateBar{position:static;grid-column:1/-1;padding-top:8px}
+#restart,#undo{background:var(--card);gap:4px}
+#restart,#menu{white-space:nowrap}
+#steps,#summary,#from,#status,.walkingMap,#manualHelp{scroll-margin-top:var(--header-height,calc(64px + env(safe-area-inset-top)))}
 h1,h2,h3,p{margin:0}
 h1,h2,h3{line-height:1.25;font-weight:700}
 header h1,header strong{font-size:.9375rem;letter-spacing:.04em}
@@ -149,15 +156,18 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 #largeMap{width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding-top:max(16px,env(safe-area-inset-top))}
 #largeMap[open]{display:flex;flex-direction:column;align-items:center}
 #largeMap .close{align-self:flex-end;font-size:1rem}
-svg.diagram{display:block;width:100%;height:auto;stroke:none;overflow:hidden;--route:#0067ae;--road:#c9d4df}
+svg.diagram{display:block;width:100%;height:auto;stroke:none;overflow:hidden;--route:#0067ae;--road:#c9d4df;--plaza:#fff5c9}
 #largeMap .diagram{height:100%;flex:1;min-height:0}
-@media(prefers-color-scheme:dark){svg.diagram{--route:#60ccff;--road:#485565}}
+@media(prefers-color-scheme:dark){svg.diagram{--route:#60ccff;--road:#485565;--plaza:#716344}}
 .diagram .roads{stroke:var(--road);stroke-width:9}
+.diagram .branches{stroke:var(--road);stroke-width:4.5}
+.diagram .plaza{fill:var(--plaza);stroke:var(--road);stroke-width:5}
 .diagram .routeLine{stroke:var(--route);stroke-width:6}
 .diagram .arrow{stroke:var(--card);stroke-width:2.5}
 .diagram .mark{fill:var(--route);stroke:var(--card);stroke-width:2}
 .diagram text{text-anchor:middle;font:700 14px system-ui;fill:currentColor;stroke:var(--field);stroke-width:3;paint-order:stroke}
 .diagram .mapNumber{font-size:17px;fill:#000;stroke:none}
+.diagram .plazaLabel{font-size:11px;stroke:none}
 .diagram .shopName{font-size:9px;font-weight:500;stroke-width:2}
 .diagram .shopMark{fill:currentColor}
 .diagram .leaders{stroke:var(--muted);stroke-width:.8}

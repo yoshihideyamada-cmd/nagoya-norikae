@@ -132,7 +132,7 @@ const personal=personalPlaces({$,button,client,net,groups,favorites,restore,reme
   }
   favorites.splice(0,favorites.length,...next)
   if(keepRoute)return true
-  if(activeSlot===key)$('clear').click()
+  if(activeSlot===key)resetTrip()
   else if(get('nagoya-last')?.destination?.slot===key)put('nagoya-last',null)
   return true
  }
@@ -225,7 +225,11 @@ function launchButtons(complete){
  $('departureHint').textContent='出発も変える時は、戻って「'+from.name+'」をコピー'
  $('openDeparture').textContent='「'+from.name+'」をコピーして開く(出発の欄)'
 }
-let inline=false
+let inline=false,previousTrip
+function discardUndo(){
+ previousTrip=undefined
+ $('undo').hidden=true
+}
 function layout(){
  const hasGoal=!!(destination||activeSlot)
  const segment=hasGoal||pasted||$('manual').open
@@ -239,6 +243,7 @@ function layout(){
  $('afterTrip').hidden=!after
  $('goalTitle').textContent=after?'降りた後の行き先':'どこへ行く？'
  const step=viewing?3:segment||opened?2:1
+ if(step!==1||$('goal').value||nodes.some(n=>n.station))discardUndo()
  const labels=['行き先','乗換NAVITIME','案内']
  labels.forEach((name,i)=>{
   const item=$('step'+(i+1))
@@ -280,6 +285,17 @@ document.addEventListener('visibilitychange',()=>{
  saveSearch()
 })
 if('ResizeObserver' in window){
+ const header=$('appHeader')
+ // 更新の帯もヘッダーに収め、折り返しや文字サイズの変更に追従する。
+ function includeUpdateBar(){
+  const bar=document.querySelector('body > #updateBar')
+  if(bar)header.prepend(bar)
+ }
+ new MutationObserver(includeUpdateBar).observe(document.body,{childList:true})
+ includeUpdateBar()
+ new ResizeObserver(()=>{
+  document.documentElement.style.setProperty('--header-height',header.offsetHeight+'px')
+ }).observe(header)
  for(const row of document.querySelectorAll('.chips')){
   const updateEdge=()=>row.classList.toggle('moreRight',row.scrollWidth-row.clientWidth-row.scrollLeft>1)
   row.addEventListener('scroll',updateEdge,{passive:true})
@@ -315,7 +331,7 @@ function saved(){
 }
 function save(){
  manage.close()
- if(activeSlot)$('clear').click()
+ if(activeSlot)resetTrip()
  if(!destination){
   registering=true
   $('notice').textContent='登録する目的地を選んでください。'
@@ -387,6 +403,7 @@ async function chooseGoal(g,restoring=false){
  if(registering){registering=false;$('register').click()}
 }
 function searchGoal(composing){
+ discardUndo()
  if(!showing){
   opened=false
   if(!$('manualPaste').hidden){$('manualPaste').hidden=true;$('status').textContent=''}
@@ -660,6 +677,7 @@ function expireAt(time){
  clearTimeout(expiryTimer)
  expiryTimer=setTimeout(()=>{
   if(get('nagoya-last')?.expires===time)put('nagoya-last',null)
+  if(previousTrip?.saved?.expires===time)discardUndo()
  },Math.max(0,time-Date.now()))
  expiryTimer.unref?.()
 }
@@ -1104,6 +1122,7 @@ function pasteError(message,manual=!$('manualPaste').hidden){
  $('status').scrollIntoView({block:'center'})
 }
 async function parse(text){
+ discardUndo()
  if(!text?.trim())return pasteError('コピーされていません。検索結果をコピーしてください')
  const parsed=parseItinerary(text,net)
  if(parsed.missingRoute)return pasteError('経路の文字が入っていません。発の時刻から着の駅までを選んでコピーしてください')
@@ -1149,6 +1168,7 @@ async function guideRoute(parsed){
  if(showing&&!destination&&!activeSlot&&$('goal').value.trim()&&!$('suggestions').firstChild)searchGoal(false)
 }
 $('paste').onclick=async()=>{
+ discardUndo()
  let value
  try{value=await navigator.clipboard.readText()}
  catch{return pasteError('貼り付けが許可されませんでした。下の欄を長押しして貼り付けてください',true)}
@@ -1160,7 +1180,8 @@ $('source').onpaste=e=>{
 }
 $('read').onclick=()=>parse($('source').value)
 $('add').onclick=()=>insert(nodes.length-1)
-$('clear').onclick=()=>{
+function resetTrip(){
+ discardUndo()
  menu.close()
  showing=opened=registering=false
  pasted=false
@@ -1175,6 +1196,28 @@ $('clear').onclick=()=>{
  nodes=[{},{}]
  put('nagoya-last',null)
  draw()
+}
+$('clear').onclick=resetTrip
+$('restart').onclick=()=>{
+ const hasTrip=destination||activeSlot||showing||nodes.some(n=>n.station)
+ const saved=hasTrip?get('nagoya-last'):null
+ const draft=hasTrip?'':$('goal').value
+ resetTrip()
+ if(saved?.expires>Date.now()||draft.trim()){
+  previousTrip={saved,draft}
+  $('undo').hidden=false
+ }
+ window.scrollTo(0,0)
+}
+$('undo').onclick=()=>{
+ if(!previousTrip)return
+ const {saved,draft}=previousTrip
+ discardUndo()
+ if(draft){
+  $('goal').value=draft
+  goalField.reset()
+  searchGoal(false)
+ }else if(saved.expires>Date.now()&&put('nagoya-last',saved))location.reload()
 }
 $('lift').checked=get('nagoya-lift',0)===1
 $('lift').onchange=()=>{put('nagoya-lift',Number($('lift').checked));render()}

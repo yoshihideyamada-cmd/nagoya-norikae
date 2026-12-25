@@ -61,14 +61,24 @@ export function diagram({nodes,edges,shops={}},way,large=false){
  const points=route.map(point)
  const map=svg('svg',{class:'diagram',viewBox:'0 0 252 196',role:'img','aria-label':way.steps.join(' → ')})
  const line=(a,b)=>'M'+a+'L'+b
- const roads=[]
+ const plazas=route.filter(p=>p.plaza)
+ const radius=23,margin=radius+3
+ const roads=[],branches=[]
  for(const {a,b} of edges){
   const p=point(nodes[a]),q=point(nodes[b])
-  if(p.every((v,i)=>Math.max(v,q[i])>=-5&&Math.min(v,q[i])<=[257,201][i]))roads.push(line(p,q))
+  if(!p.every((v,i)=>Math.max(v,q[i])>=-5&&Math.min(v,q[i])<=[257,201][i]))continue
+  if(plazas.length&&(nodes[a].type==='exit'||nodes[b].type==='exit'))branches.push(line(p,q))
+  else roads.push(line(p,q))
  }
  const leaders=svg('g',{class:'leaders'})
- map.append(svg('path',{d:roads.join(''),class:'roads'}),leaders,
-  svg('path',{d:'M'+points.join('L'),class:'routeLine'}))
+ map.append(svg('path',{d:roads.join(''),class:'roads'}))
+ if(branches.length)map.append(svg('path',{d:branches.join(''),class:'branches'}))
+ map.append(leaders)
+ for(const p of plazas){
+  const [cx,cy]=point(p)
+  map.append(svg('circle',{cx,cy,r:radius,class:'plaza'}))
+ }
+ map.append(svg('path',{d:'M'+points.join('L'),class:'routeLine'}))
  for(let i=1;i<points.length;i++){
   const [x,y]=points[i-1],[u,v]=points[i]
   if(Math.hypot(u-x,v-y)<20)continue
@@ -94,6 +104,18 @@ export function diagram({nodes,edges,shops={}},way,large=false){
   map.append(svg('rect',{x:x-w/2,y:y-13,width:w,height:26,rx:5,fill:'#FFC400'}),
    svg('text',{x,y:y+6,class:'mapNumber'},ref))
  }
+ for(const p of plazas){
+  const [x,y]=point(p)
+  // 経路と出口札を避け、輪の上下に入らなければすぐ外に置く。
+  for(const [dx,dy] of [[0,-11],[0,11],[39,0],[-39,0],[0,-34],[0,34]]){
+   const cx=x+dx,cy=y+dy,rect=[cx-12,cy-6,cx+12,cy+6]
+   if(!fits(rect))continue
+   occupied.push(rect)
+   map.append(svg('text',{x:cx,y:cy+4,class:'plazaLabel'},p.mapLabel??p.label))
+   break
+  }
+  occupied.push([x-margin,y-margin,x+margin,y+margin])
+ }
  function mark([x,y],label){
   map.append(svg('circle',{cx:x,cy:y,r:5,class:'mark'}))
   if(!label)return
@@ -107,13 +129,13 @@ export function diagram({nodes,edges,shops={}},way,large=false){
    lines.forEach((s,i)=>map.append(svg('text',{x:cx,y:top+13+i*16},s)))
    return
   }
-  if(names.length)return
+  if(names.length||plazas.length)return
   const top=Math.max(3,Math.min(193-h,y-10-h))
   occupied.push([left-half,top,left+half,top+h])
   lines.forEach((s,i)=>map.append(svg('text',{x:left,y:top+13+i*16},s)))
  }
- mark(points[0],way.gate)
- route.forEach((p,i)=>{if(i&&p.label)mark(points[i],large&&names.length?null:p.label)})
+ if(!route[0].plaza)mark(points[0],way.gate)
+ route.forEach((p,i)=>{if(i&&p.label&&!p.plaza)mark(points[i],large&&names.length?null:p.mapLabel??p.label)})
  // 店名の近い側に店の印を置き、引き出し線は経路の下に描く。
  for(const name of names.toSorted((a,b)=>b.length-a.length)){
   const [x,y]=point(shops[name])
@@ -152,7 +174,7 @@ export function diagram({nodes,edges,shops={}},way,large=false){
    d:'M-4 -1L-3 -4H3L4 -1Z M-3 0V4H3V0H1V3H-1V0Z'}),
    ...lines.map((s,i)=>svg('text',{class:'shopName',x:cx+side*w/2,y:cy+3+(2*i+1-lines.length)*5},s)))
  }
- if(!way.exit&&!route.at(-1).label)mark(last)
+ if(!way.exit&&!route.at(-1).label&&!route.at(-1).plaza)mark(last)
  for(const p of Object.values(nodes)){
   if(p.type!=='exit'||p===way.exit)continue
   const [x,y]=point(p),half=p.ref.length*5+3,rect=[x-half,y-9,x+half,y+9]
