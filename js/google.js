@@ -7,12 +7,12 @@ const invalid='Google検索のキーや設定を確認してください。'
 const failure='Google検索を利用できません。'
 const fallback={lat:35.1709,lon:136.8815}
 const day=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10)
-async function reserve(key,limit,signal){
+async function reserve(key,limit){
  function increment(){
   const id=key+'-count',date=day()
   const saved=JSON.parse(localStorage.getItem(id)||'null')
   const count=saved?.date===date?saved.count:0
-  if(signal?.aborted||!Number.isInteger(count)||count<0||count>=limit)return false
+  if(!Number.isInteger(count)||count<0||count>=limit)return false
   localStorage.setItem(id,JSON.stringify({date,count:count+1}))
   return true
  }
@@ -70,9 +70,7 @@ export function googleClient(){
   const nearby=path===':searchNearby'
   const error=unavailable(!!body&&!nearby)
   if(error)return {error}
-  if(nearby){
-   if(!await reserve('nagoya-bus',10,signal)||signal?.aborted)return {}
-  }else if(body){usage.count++;save()}
+  if(body&&!nearby){usage.count++;save()}
   try{
    const headers={'X-Goog-Api-Key':secret,'X-Goog-FieldMask':mask}
    if(body)headers['Content-Type']='application/json'
