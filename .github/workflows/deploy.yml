@@ -28,6 +28,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pages: write
       id-token: write
@@ -49,7 +50,21 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: _site
-          include-hidden-files: true
+      - name: 公開用ファイルを取得できるまで待つ
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..8}; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+              --method GET -f "name=github-pages-$GITHUB_RUN_ATTEMPT" --jq .total_count) || count=0
+            if [ "$count" = 1 ]; then exit 0; fi
+            sleep 3
+          done
+          echo "::error::公開用ファイルをGitHub Actionsから取得できません"
+          exit 1
       - uses: actions/deploy-pages@v4
         id: publish
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
