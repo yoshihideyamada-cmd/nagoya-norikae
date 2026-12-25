@@ -58,8 +58,12 @@
 </section>
 <div id="actions">
 <button id="startStation" class="primary" hidden>乗る駅を選ぶ</button>
-<small id="hint" hidden>①駅名をコピー<br>②乗換NAVITIMEを開いて検索<br>③結果をコピーして戻る</small>
 <a id="navitime" hidden href="https://transferapp.go.link/" rel="noopener noreferrer">乗換NAVITIMEを開く</a>
+<small id="hint" hidden>開いたら、到着の欄に貼り付け → 検索</small>
+<button id="departureHint" hidden></button>
+<a id="openDeparture" hidden href="https://transferapp.go.link/" rel="noopener noreferrer"></a>
+<a id="navitimeWeb" hidden target="_blank" rel="noopener noreferrer">駅を入れたまま開く(ウェブ版)</a>
+<small id="webHint" hidden>すぐ結果が出ます。結果の文字をコピーして戻る</small>
 <button id="paste" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h4"/></svg>検索結果を貼り付け</button>
 </div>
 <p id="status" role="status">読み込み中…</p>
@@ -69,14 +73,18 @@
 <button id="read" class="primary">読み取る</button></div>
 <div id="result" tabindex="-1" aria-live="polite" hidden></div>
 <div id="afterTrip" hidden></div>
+<dialog id="routePicker" aria-labelledby="routeTitle">
+<button class="close" aria-label="閉じる">×</button>
+<h2 id="routeTitle">どの電車に乗る？</h2>
+<div id="routeList"></div>
+</dialog>
 <dialog id="options" aria-label="その他のメニュー">
 <button class="close" aria-label="閉じる">×</button>
 <details id="manual"><summary>自分で乗る順を選ぶ</summary>
 <p id="manualHelp" role="status"></p><div id="order"></div><button id="add">＋ 乗りかえる</button>
 <button id="go" class="primary">乗る位置を見る</button></details>
 <label class="check"><input id="lift" type="checkbox">階段がにがて</label>
-<details><summary>アプリがないとき</summary>
-<a id="navitimeWeb" target="_blank" rel="noopener noreferrer" aria-disabled="true">ナビタイムのWebページで調べる</a></details>
+
 <div id="shortcut"></div>
 <button id="clear">やり直す</button>
 <button id="checkUpdate" hidden>最新の版にする</button><p id="updateStatus" role="status"></p>

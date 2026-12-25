@@ -1,5 +1,5 @@
 const prefix='nagoya-norikae-'
-const version='2c3ca816b3cfa624'
+const version='dbb41c3d6588b724'
 const cacheName=prefix+version
 const assets=['./','./index.html','./about.html','./css/style.css','./manifest.webmanifest','./js/boot.js',
  './js/update.js','./js/shortcut.js','./js/diagram.js','./data/shortcut.json',

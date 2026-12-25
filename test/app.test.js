@@ -371,7 +371,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('segment').hidden,false)
  assert.equal($('search').hidden,true)
  assert.equal($('navitime').hidden,true)
- function start(name){
+ const launches=[]
+ navigator.clipboard.writeText=name=>{launches.push(name);return Promise.resolve()}
+ function start(name,same=false){
   $('from').value=name
   $('from').oninput()
   assert.equal($('navitimeWeb').href,undefined)
@@ -382,16 +384,29 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   assert.equal($('result').hidden,true)
   assert.equal($('navitime').className,'primary')
   assert.equal($('paste').className,'')
+  assert.equal($('departureHint').hidden,same)
+  assert.equal($('navitime').text,'「栄」をコピーして 乗換NAVITIMEを開く')
+  if(name==='金山'&&!same){
+   $('departureHint').click()
+   assert.equal(launches.at(-1),'金山（愛知県）')
+  }
   $('navitime').onpointerdown()
   const saved=store.get('nagoya-last')
   assert.equal(JSON.parse(saved).stations.length,2)
   store.delete('nagoya-last')
-  $('navitime').click()
+  const before=launches.length
+  assert.equal($('navitime').click(),undefined)
+  assert.deepEqual(launches.slice(before),['栄'])
+  assert.equal($('openDeparture').hidden,same)
   assert.equal($('paste').className,'primary')
   assert.equal($('navitime').className,'')
   assert.equal(JSON.parse(store.get('nagoya-last')).opened,true)
  }
  for(const name of ['伏見','名古屋','今池','金山'])start(name)
+ assert.equal($('openDeparture').text,'「金山」をコピーして開く(出発の欄)')
+ $('openDeparture').click()
+ assert.equal(launches.at(-1),'金山（愛知県）')
+ start('金山',true)
  assert.equal($('recent').children.length,3)
  assert.deepEqual([...new URL($('navitimeWeb').href).searchParams],[['orvStationName','金山（愛知県）'],['dnvStationName','栄']])
  assert.equal($('arrivalName').text,'栄')
@@ -406,7 +421,14 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal(arrival.text,'コピー')
  assert.equal(departure.text,'コピーしました')
  $('navitime').click()
- assert.equal(writes.length,2)
+ assert.deepEqual(writes,['栄','金山','栄'])
+ navigator.clipboard.writeText=()=>{throw Error()}
+ assert.equal($('navitime').click(),undefined)
+ assert.match($('status').text,/コピーできません/)
+ navigator.clipboard.writeText=async()=>{throw Error()}
+ assert.equal($('navitime').click(),undefined)
+ await Promise.resolve()
+ assert.match($('status').text,/コピーできません/)
  let reject
  navigator.clipboard.writeText=()=>new Promise((_,fail)=>{reject=fail})
  const pending=arrival.click()
@@ -830,4 +852,20 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  choices.children[1].click()
  assert.equal($('homeMore').hidden,true)
  assert.deepEqual(JSON.parse(store.get('nagoya-fav')),[])
+ $('source').value='NAVITIME 09:00 → 09:05 乗換なし'
+ await $('read').click()
+ assert.match($('status').text,/経路の文字が入っていません/)
+ const web='09:00 発 名古屋 名古屋市営東山線 １番ホーム ２番ホームに到着 | 右側のドアが開きます 09:05 着 栄'
+ $('source').value=web+' '+web.replaceAll('09:','10:')
+ await $('read').click()
+ assert.equal($('routePicker').open,true)
+ assert.equal($('routeList').children[1].text,'10:00 → 10:05 乗換なし')
+ await $('routeList').children[1].click()
+ assert.match($('status').text,/10:00.*10:05/)
+ assert.match(result.text,/1番のりば.*栄で降りる.*2番ホームに到着.*右のドアが開きます/s)
+ $('clear').click()
+ $('source').value=web
+ await $('read').click()
+ assert.equal($('routePicker').open,false)
+ assert.match($('status').text,/09:00.*09:05/)
 })

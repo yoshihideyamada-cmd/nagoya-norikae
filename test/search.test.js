@@ -16,10 +16,11 @@ test('ナビタイムは全角括弧を含む両駅だけをエンコードす�
  assert.equal(new URL(navitimeURL('栄','金山',data.navitimeNames)).searchParams.get('dnvStationName'),'金山（愛知県）')
 })
 
-test('乗換NAVITIMEは駅名なしの直接リンク、Web版だけ折りたたむ',()=>{
+test('乗換NAVITIMEは駅名なしの直接リンク、Web版も同じ操作欄に表示',()=>{
  const html=fs.readFileSync('index.html','utf8')
  assert.match(html,/<a id="navitime"[^>]*href="https:\/\/transferapp\.go\.link\/" rel="noopener noreferrer">乗換NAVITIMEを開く<\/a>/)
- assert.match(html,/<details><summary>アプリがないとき<\/summary>\s*<a id="navitimeWeb" target="_blank" rel="noopener noreferrer"/)
+ assert.match(html,/id="actions"[\s\S]*id="navitime"[\s\S]*id="navitimeWeb" hidden target="_blank"[^>]*>駅を入れたまま開く[\s\S]*id="paste"/)
+ assert.match(html,/<a id="openDeparture"[^>]*href="https:\/\/transferapp\.go\.link\/"/)
 })
 
 test('直線距離順で最大4駅、同じ地点の会社と別名の駅をまとめる',()=>{

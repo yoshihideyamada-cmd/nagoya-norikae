@@ -54,6 +54,69 @@ function navitime(text,net,names,lines){
  return resolve(nodes,errors,net)
 }
 
+// Web版は一覧にも時刻が並ぶ。詳細の「時刻 発 駅名」だけを起点にし、
+// 「着 時刻 発 駅名」は同じ乗換駅の到着と出発として扱う。
+function webRoutes(text,net,names,lines){
+ const body=text.normalize('NFKC').replace(/\s+/g,' ').trim()
+ const events=[...body.matchAll(/(?:^| )((?:[01]?\d|2\d):[0-5]\d) ?([発着])(?= |$)/g)]
+ const routes=[]
+ const lineNames=[...lines.keys()].sort((a,b)=>b.length-a.length)
+ let nodes=[]
+ function station(label,time,kind){
+  const pref=label.match(/\(([^()]+県)\)$/)?.[1]
+  const name=label.replace(/\([^()]+県\)$/,'').replace(/駅$/,'')
+  const candidates=(names.get(name)||[]).filter(g=>!pref||!g.pref||g.pref===pref)
+  return {name,candidates,time,kind}
+ }
+ for(const [i,start] of events.entries()){
+  const end=events[i+1],next=events[i+2]
+  if(start[2]!=='発'||end?.[2]!=='着')continue
+  const part=body.slice(start.index+start[0].length,end.index).trim()
+  const [label,...words]=part.split(' ')
+  const node=station(label,start[1],'発')
+  if(!words.length||!node.candidates.length&&!/番ホーム|時刻表|構内図|徒歩/.test(part)){
+   nodes=[]
+   continue
+  }
+  if(nodes.length)node.arrival=events[i-1][1]
+  const segment=words.join(' ')
+  const train=words.find(w=>w.includes('線'))||''
+  const op=train.includes('市営')?'地下鉄':train.match(/地下鉄|名鉄|近鉄|JR/)?.[0]
+  const line=lineNames.find(k=>train.includes(k))
+  const dir=/右回り/.test(segment)?'up':/左回り/.test(segment)?'down':undefined
+  node.hint={op,line:lines.get(line),dir,navitime:true}
+  node.service=train.match(/快速特急|快速急行|特別快速|新快速|区間快速|特急|準急|急行|普通|快速|各駅停車/)?.[0]
+  node.bound=words.find(w=>/(?:行き?|方面)$/.test(w)&&w!==train)
+  const first=segment.split(/直通\(/)[0]
+  node.platform=first.match(/\d+(?:・\d+)*番ホーム(?!に到着)/)?.[0]
+  node.arrivalPlatform=segment.match(/(\d+(?:・\d+)*番ホーム)に到着/)?.[1]
+  node.door=segment.match(/([左右])側?のドアが開きます/)?.[1]
+  if(/徒歩|バス|新幹線/.test(segment)||!op&&!line&&unsupported(train))node.raw=part
+  nodes.push(node)
+  const after=body.slice(end.index+end[0].length,next?.index)
+  const transfer=next?.[2]==='発'&&!after.trim()
+  const target=transfer?body.slice(next.index+next[0].length,events[i+3]?.index):after
+  const stop=station(target.trimStart().split(' ',1)[0],end[1],'着')
+  // 名城線の方向が省略された場合は詳細の駅数で判定する。
+  const steps=segment.match(/(?:^| )(\d+)駅(?: |$)/)?.[1]
+  if(!dir&&steps&&node.hint.line==='名城線'&&node.candidates.length===1&&stop.candidates.length===1){
+   const rides=net.direct(node.candidates[0],stop.candidates[0]).filter(r=>r.ring&&r.steps===Number(steps))
+   if(rides.length===1)node.hint.dir=rides[0].dir
+  }
+  if(transfer)continue
+  if(stop.name&&!/^\d+:\d+/.test(stop.name)){
+   nodes.push(stop)
+   const changes=nodes.slice(0,-1).filter(n=>!n.raw?.includes('徒歩')).length-1
+   routes.push({...resolve(nodes,[],net),label:nodes[0].time+' → '+stop.time+' '+(changes>0?'乗換'+changes+'回':'乗換なし')})
+  }
+  nodes=[]
+ }
+ if(routes.length>1)return {routes}
+ if(routes.length)return routes[0]
+ if(/NAVITIME|この乗換を|途中の停車駅|時刻表.*再検索|→ ?\d{1,2}:\d\d .*乗換(?:なし|\d+回)/i.test(body)||/\d:\d\d [発着](?: |$)/.test(body)||names.has(body.replace(/\([^()]+県\)$/,'')))
+  return {nodes:[],errors:[],missingRoute:true}
+}
+
 // 行番号と文字位置を残し、駅の間の記述だけをその区間の手掛かりにする。
 export function parseItinerary(text,net){
  const names=new Map(),lines=new Map()
@@ -65,6 +128,10 @@ export function parseItinerary(text,net){
  for(const r of net.routes)for(const key of r.name.split('・')){
   lines.set(key,r.name)
   if(r.op==='JR')lines.set(key.replace(/線$/,'本線'),r.name)
+ }
+ if(!/【乗換】|[発着]\s*【|【[^】]+】\s*\d{1,2}:\d{2}[発着]/.test(text)){
+  const web=webRoutes(text,net,names,lines)
+  if(web)return web
  }
  const copy=navitime(text,net,names,lines)
  if(copy)return copy

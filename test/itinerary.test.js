@@ -79,3 +79,48 @@ test('時刻や番線が別行で、縦線の途中駅がある場合',()=>{
  const {nodes}=parse('■名古屋\n08:02発 1番線\n└東山線 藤が丘行き\n│伏見\n08:08着 2番線\n■栄')
  assert.deepEqual(nodes.map(n=>[n.name,n.time,n.platform]),[['名古屋','08:02','1番線'],['栄','08:08','2番線']])
 })
+
+const localWeb=`08:12
+発
+金山
+名古屋市営名城線
+栄,大曽根方面
+３番ホーム
+途中の停車駅 東別院 上前津
+４番ホームに到着 | 左側のドアが開きます
+時刻表 4駅
+08:19
+着
+栄`
+test('ウェブ版の一覧と広告は数えず、詳細を時刻順に選べる',()=>{
+ const page=['NAVITIME 無料 途中の停車駅を確認','検索条件 08:10発 表示順',
+  '08:12 → 08:19 乗換なし 08:20 → 08:27 乗換なし','共有・保存',localWeb,
+  'このルートをアプリで見る',localWeb.replace('08:12','08:20').replace('08:19','08:27'),'駅時刻表'].join('\n')
+ for(const text of [page,page.replace(/\s+/g,' ')]){
+  const {routes}=parse(text)
+  assert.deepEqual(routes.map(r=>r.label),['08:12 → 08:19 乗換なし','08:20 → 08:27 乗換なし'])
+  assert.deepEqual(routes[0],parse(localWeb))
+ }
+ const {nodes:[a,b],errors}=parse(localWeb)
+ assert.deepEqual(errors,[])
+ assert.deepEqual([a.station.name,a.platform,a.arrivalPlatform,a.door,b.station.name],['金山','3番ホーム','4番ホーム','左','栄'])
+ assert.deepEqual(choices(net,a.station,b.station,a.hint).map(r=>r.steps),[4])
+ assert.equal(parse('金山（愛知県）').missingRoute,true)
+ assert.equal(parse('NAVITIME 名古屋 → 栄 08:12 → 08:19 乗換なし').missingRoute,true)
+})
+test('ウェブ版の直通と乗換、到着ホームだけの場合',()=>{
+ const route='07:50 発 太田川 名鉄常滑・空港線急行 新鵜沼行 直通(神宮前) 乗換不要 １・２番ホームに到着 08:06 着 '+localWeb
+ for(const text of [route,route.replace(/\s+/g,' ')]){
+  const {nodes,errors,label}=parse(text)
+  assert.deepEqual(errors,[])
+  assert.equal(label,'07:50 → 08:19 乗換1回')
+  assert.deepEqual(nodes.map(n=>n.station.name),['太田川','金山','栄'])
+  assert.deepEqual([nodes[0].platform,nodes[0].arrivalPlatform,nodes[1].arrival,nodes[1].time],[undefined,'1・2番ホーム','08:06','08:12'])
+ }
+})
+test('ウェブ版の駅間徒歩を乗換回数に加えない',()=>{
+ const {nodes,label}=parse('08:10 発 太田川 名鉄常滑・空港線特急 08:30 着 08:30 発 名鉄名古屋 構内図 徒歩 200m 08:36 着 08:38 発 名古屋 名古屋市営東山線 08:43 着 栄')
+ assert.equal(label,'08:10 → 08:43 乗換1回')
+ assert.match(nodes[1].raw,/徒歩/)
+ assert.deepEqual(nodes.map(n=>n.station.name),['太田川','名鉄名古屋','名古屋','栄'])
+})

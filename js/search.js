@@ -1,7 +1,11 @@
 import {distance} from './places.js'
 
+export function navitimeName(name,names={}){
+ return Object.hasOwn(names,name)?names[name]:name
+}
+
 export function navitimeURL(from,to,names={}){
- const encode=name=>encodeURIComponent(Object.hasOwn(names,name)?names[name]:name)
+ const encode=name=>encodeURIComponent(navitimeName(name,names))
  return 'https://www.navitime.co.jp/transfer/searchlist?orvStationName='+encode(from)+'&dnvStationName='+encode(to)
 }
 

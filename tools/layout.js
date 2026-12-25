@@ -2,6 +2,7 @@
 async function test(width,scale=100,dark=false){
 const mall=await (await fetch('../data/underground.json')).json()
 localStorage.setItem('nagoya-fav',JSON.stringify(['S8','S9'].map(name=>({place:{name,...mall.nodes['出口サカエチカ東西'+name]}}))))
+localStorage.removeItem('nagoya-app-start')
 const frame=document.createElement('iframe')
 frame.width=width;frame.height=760
 document.body.append(frame)
@@ -88,6 +89,22 @@ $('from').value='名古屋'
 $('from').dispatchEvent(new Event('input'))
 $('departure').querySelector('button').click()
 report()
+if(width===375){
+ if($('navitimeWeb').offsetHeight<44||$('hint').offsetTop<$('navitime').offsetTop)throw Error('Web版ボタンまたは説明の位置')
+ $('navitime').addEventListener('click',e=>e.preventDefault(),{once:true})
+ Object.defineProperty(frame.contentWindow.navigator,'clipboard',{value:{writeText:async()=>{}}})
+ $('navitime').click()
+ if($('openDeparture').hidden)throw Error('出発のコピー')
+ report()
+ const web='08:10 発 名古屋 名古屋市営東山線 １番ホーム ２番ホームに到着 08:15 着 栄'
+ $('source').value=web+' '+web.replaceAll('08:','09:')
+ $('read').click()
+ if(!$('routePicker').open)throw Error('経路選択')
+ report()
+ $('routeList').lastChild.click()
+ report()
+ $('clear').click()
+}
 $('menu').click()
 $('manual').open=true
 report()
@@ -115,7 +132,7 @@ if(!$('result').textContent.includes('改札口を出る'))throw Error('改札�
 report()
 frame.remove()
 }
-const keys=['nagoya-last','nagoya-recent','nagoya-fav']
+const keys=['nagoya-app-start','nagoya-last','nagoya-recent','nagoya-fav']
 const saved=keys.map(k=>localStorage.getItem(k))
 try{
  await test(320)

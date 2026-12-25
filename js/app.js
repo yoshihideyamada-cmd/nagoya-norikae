@@ -1,5 +1,5 @@
 import {personalPlaces,modes} from './personal.js'
-import {nearby,navitimeURL} from './search.js'
+import {nearby,navitimeName,navitimeURL} from './search.js'
 import {places,suggest,distance} from './places.js'
 import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes} from './itinerary.js'
@@ -176,7 +176,7 @@ let registering=false,showing=false,opened=false
 const menu=$('options'),manage=$('manage')
 $('menu').onclick=()=>menu.showModal()
 menu.onclose=()=>layout()
-for(const sheet of [menu,manage]){
+for(const sheet of [menu,manage,$('routePicker')]){
  sheet.querySelector('.close').onclick=()=>sheet.close()
 }
 $('plus').onclick=$('register').onclick=()=>{
@@ -211,6 +211,20 @@ $('summary').onclick=()=>{
  else $('destination').focus()
 }
 $('resume').onclick=()=>render(true)
+let pendingDeparture=false
+const appName=station=>navitimeName(station.name,data.navitimeNames)
+function launchButtons(complete){
+ const from=nodes[0].station,to=nodes.at(-1).station
+ for(const id of ['navitime','navitimeWeb','webHint'])$(id).hidden=!complete
+ $('hint').hidden=!complete||opened
+ $('departureHint').hidden=!complete||opened||get('nagoya-app-start')===appName(from)
+ $('openDeparture').hidden=!complete||!opened||!pendingDeparture
+ if(!opened)pendingDeparture=false
+ if(!complete)return
+ $('navitime').textContent='「'+to.name+'」をコピーして 乗換NAVITIMEを開く'
+ $('departureHint').textContent='出発も変える時は、戻って「'+from.name+'」をコピー'
+ $('openDeparture').textContent='「'+from.name+'」をコピーして開く(出発の欄)'
+}
 let inline=false
 function layout(){
  const hasGoal=!!(destination||activeSlot)
@@ -253,14 +267,13 @@ function layout(){
  $('actions').hidden=viewing||manual
  $('actions').className=complete&&!manual?'dock':''
  $('startStation').hidden=!hasGoal||!nodes.at(-1).station||!!nodes[0].station||opened
- $('navitime').hidden=!complete
- $('hint').hidden=!segment||opened
+ launchButtons(complete)
  $('navitime').className=complete&&!opened?'primary':''
  $('paste').className=opened?'primary':''
  $('findGoal').className=manual||(opened||complete)&&!viewing?'':'primary'
 }
 document.addEventListener('visibilitychange',()=>{
- if(document.visibilityState!=='visible'||showing||!$('manualPaste').hidden)return
+ if(document.visibilityState!=='visible'||showing||!$('manualPaste').hidden||$('routePicker').open)return
  if(!nodes.at(-1).station&&!$('goal').value.trim())return
  opened=true
  layout()
@@ -449,6 +462,8 @@ function invalidate(i){
   delete n.service
   delete n.bound
   delete n.platform
+  delete n.arrivalPlatform
+  delete n.door
  }
  $('status').textContent=''
 }
@@ -532,6 +547,8 @@ function lineField(i,n){
    delete n.service
    delete n.bound
    delete n.platform
+   delete n.arrivalPlatform
+   delete n.door
    draw()
   }
   box.append(select)
@@ -657,16 +674,33 @@ function saveSearch(launch=false){
   const ride=selected(i)
   return {id:n.station&&stationId(n.station),via:ride&&options(i).length>1?stationPair(ride):undefined}
  })
- const state={result:showing,opened:opened||launch,pasted,stations,destination:goal}
+ const state={result:showing,opened:opened||launch,pendingDeparture:pendingDeparture&&(opened||launch),pasted,stations,destination:goal}
  const {expires:old,...previous}=get('nagoya-last',{})
  if(old>Date.now()&&JSON.stringify(previous)===JSON.stringify(state))return
  const expires=Date.now()+lifetime
  put('nagoya-last',{expires,...state})
  expireAt(expires)
 }
-for(const id of ['navitime','navitimeWeb']){
+// iOS のユーザー操作中に書き込みを開始し、リンクの既定動作は待たせない。
+function copyForApp(station,notify=false){
+ const name=appName(station)
+ const failed=()=>{$('status').textContent='コピーできませんでした。「'+name+'」を入力してください'}
+ try{
+  const write=navigator.clipboard.writeText(name)
+  Promise.resolve(write).then(()=>{if(notify)$('copied').textContent='コピーしました'},failed)
+ }catch{failed()}
+}
+$('departureHint').onclick=()=>copyForApp(nodes[0].station,true)
+for(const id of ['navitime','openDeparture','navitimeWeb']){
  $(id).onpointerdown=()=>saveSearch(true)
  $(id).onclick=()=>{
+  const from=nodes[0].station
+  if(id!=='navitimeWeb'){
+   copyForApp(id==='navitime'?nodes.at(-1).station:from)
+   if(id==='navitime'&&!pendingDeparture)pendingDeparture=get('nagoya-app-start')!==appName(from)
+   if(id==='openDeparture')pendingDeparture=false
+   put('nagoya-app-start',appName(from))
+  }else pendingDeparture=false
   opened=true
   saveSearch()
   menu.close()
@@ -991,7 +1025,9 @@ function render(focus=false){
    box.append(el('strong','改札の案内板にしたがってください','unknown'))
    if(!r.symbol)box.append(el('small','この駅は乗る位置の情報がまだありません'))
   }
-  timeline(box,'stop',r.to.name+'で降りる')
+  const stopRow=timeline(box,'stop',r.to.name+'で降りる')
+  const arrivalNote=[n.arrivalPlatform&&n.arrivalPlatform+'に到着',n.door&&n.door+'のドアが開きます'].filter(Boolean)
+  if(arrivalNote.length)stopRow.children[1].append(el('small',arrivalNote.join(' ・ ')))
   if(b?.walk)timeline(box,'walk',b.walk)
   if(route){
    directions(box,route,r,guideNext,terminal,lift)
@@ -1072,6 +1108,20 @@ function pasteError(message,manual=!$('manualPaste').hidden){
 async function parse(text){
  if(!text?.trim())return pasteError('コピーされていません。検索結果をコピーしてください')
  const parsed=parseItinerary(text,net)
+ if(parsed.missingRoute)return pasteError('経路の文字が入っていません。発の時刻から着の駅までを選んでコピーしてください')
+ if(parsed.routes){
+  menu.close()
+  const picker=$('routePicker')
+  $('routeList').replaceChildren(...parsed.routes.map(route=>button(route.label,()=>{
+   picker.close()
+   return guideRoute(route)
+  })))
+  picker.showModal()
+  return
+ }
+ return guideRoute(parsed)
+}
+async function guideRoute(parsed){
  if(parsed.nodes.length<2||(!parsed.nodes.some(n=>n.candidates?.length)&&!parsed.nodes.every(n=>n.kind)))
   return pasteError('乗換の文章ではありません。検索結果をコピーしてください')
  const unknown=parsed.nodes.find((n,i)=>n.name&&!n.candidates?.length&&!n.terminal&&!parsed.nodes[i-1]?.terminal)
@@ -1149,6 +1199,7 @@ if(Array.isArray(last?.stations)&&last.stations.length>=2){
  if(!recent.length&&nodes[0].station)recent=[stationId(nodes[0].station)]
  const key=last.destination?.slot
  const g=restore(key?personal.entry(key)?.place:last.destination)
+ pendingDeparture=!!last.pendingDeparture
  opened=last.opened??(!!nodes[0].station&&!!nodes.at(-1).station)
  showing=last.result??(nodes.length>2||last.stations.some(n=>n.via))
  pasted=last.pasted??showing
