@@ -350,7 +350,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
    distanceMeters:118,
    startLocation:{latLng:{latitude:35.17021+i*.001,longitude:136.90799}},
    endLocation:{latLng:{latitude:35.17021+(i+1)*.001,longitude:136.90799}},
-   navigationInstruction:{instructions:text+i,maneuver:i?'TURN_RIGHT':'DEPART'}
+   navigationInstruction:{instructions:text+i+' 道路へ',maneuver:i?'TURN_RIGHT':'DEPART'}
   }))
  }]}]})
  directions[2].reply(response('右に曲がる'))
@@ -360,17 +360,21 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal(turns[0].firstChild.firstChild.text,'1')
  assert.equal(turns[1].firstChild.children[1].firstChild.d,'M5 21V9h16m-6-6 6 6-6 6')
  assert.deepEqual(turns.map(e=>e.firstChild.firstChild.text),['1','2','3','4','5','6'])
- assert.match(turns[0].text,/3番出口から歩き始める.*最初に進む道を地図で見る/)
- assert.match(turns[1].text,/前の地点から約120m進んだ所で進んできた向きから右に曲がる.*この曲がり角を地図で見る/)
+ assert.match(turns[0].text,/3番出口から歩き始める約120m.*地図で確認/)
+ assert.match(turns[1].text,/右に曲がる約120m.*地図で確認/)
+ assert.deepEqual(turns.map(e=>e.hidden),[false,true,true,true,true,true])
+ all(result).find(e=>e.text==='次の手順').click()
+ assert.deepEqual(turns.map(e=>e.hidden),[true,false,true,true,true,true])
+ all(result).find(e=>e.text==='全手順を見る').click()
+ assert(turns.every(e=>!e.hidden))
+ all(result).find(e=>e.text==='1手順ずつ見る').click()
+ assert.deepEqual(turns.map(e=>e.hidden),[true,false,true,true,true,true])
  const corner=new URL(all(turns[1]).find(e=>e.className==='walkPoint').href)
  assert.equal(corner.pathname,'/maps/search/')
  assert.equal(corner.searchParams.get('query'),(35.17021+.001)+',136.90799')
  assert.equal(frame().loading,'lazy')
  assert.match(frame().title,/3番出口.*徒歩経路/)
- const more=all(result).find(e=>e.className==='moreSteps')
- assert(!more.open)
- assert.deepEqual(all(more).filter(e=>e.className==='step turn'),turns.slice(4))
- assert.match(result.text,/右に曲がる0.*続きを見る.*歩いて約3分・約320mGoogle Maps歩道に注意/)
+ assert.match(result.text,/右に曲がる0.*歩いて約3分・約320mGoogle Maps歩道に注意/)
  directions[0].reply(response('古い道順'))
  directions[1].reply({})
  await new Promise(resolve=>setImmediate(resolve))
@@ -381,7 +385,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await new Promise(resolve=>setImmediate(resolve))
  directions[3].reply({})
  await new Promise(resolve=>setImmediate(resolve))
- assert.match(result.text,/Google マップで徒歩ルートを開く.*徒歩手順が見つかりませんでした/)
+ assert.match(result.text,/徒歩手順が見つかりませんでした.*Google マップで徒歩ルートを開く/)
+ assert(all(result).find(e=>e.className==='walkOverview').open)
  assert.equal(origin(),point.lat+','+point.lon)
  const fallback=all(result).find(e=>e.className==='walkingMapLink')
  assert.equal(new URL(fallback.href).searchParams.get('origin'),origin())
@@ -808,7 +813,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.deepEqual(directions.at(-1).body.destination,{placeId:'mock'})
  directions.at(-1).reply(response('自宅への道順'))
  await new Promise(resolve=>setImmediate(resolve))
- assert.match(result.text,/約120m進んだ所で進んできた向きから右に曲がる自宅への道順1/)
+ assert.match(result.text,/右に曲がる約120m進んで次の手順へ自宅への道順1/)
  assert.doesNotMatch(JSON.stringify([...store]),/自宅への道順/)
  $('clear').click()
  offline=true
@@ -1043,7 +1048,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const cityBus='▽08:15発【名古屋駅（バス停）】\n｜名古屋市営バス 基幹２\n｜３番のりば 猪高車庫行\n▼08:42着【光ヶ丘〔名古屋市営〕】'
  location.hash='#t='+encodeURIComponent(train+cityBus)
  await events.hashchange()
- assert.match(result.text,/金山駅で乗る.*名古屋で降りる.*バス乗り場へ.*桜通口.*基幹2 08:15発 猪高車庫行.*名古屋市営バス・3番のりば.*08:42.*光ケ丘で降りる.*愛知中学校.*バスを降りた → 地図/s)
+ assert.match(result.text,/金山駅で乗る.*名古屋で降りる.*バス乗り場へ.*桜通口.*基幹2 08:15発 猪高車庫行.*名古屋市営バス・3番のりば.*08:42.*光ケ丘で降りる.*愛知中学校.*徒歩ナビを開く/s)
  const walkingOrigin=()=>new URL(result.children.at(-1).children.at(-1).children.at(-1).href).searchParams.get('origin')
  assert.equal(walkingOrigin(),'35.17917,136.97646')
  await import('../js/app.js?busGuide')
@@ -1113,7 +1118,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.doesNotMatch(result.text,/歩く道/)
  $('source').value='▽08:00発【金山】\n｜地下鉄名城線左回り\n▼08:25着【自由ヶ丘】'
  await $('read').click()
- assert.match(result.text,/自由ヶ丘で降りる.*愛知中学校.*出口を出た → 地図/s)
+ assert.match(result.text,/自由ヶ丘で降りる.*愛知中学校.*徒歩ナビを開く/s)
  $('clear').click()
  await $('favorites').children[1].firstChild.click()
  assert.equal($('to').value,'栄')

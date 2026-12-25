@@ -171,7 +171,12 @@ export function googleClient(){
   return pending
  }
  return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,busStops,busDetails,compare,directions,
-  embed:(origin,target)=>embedUrl(key(),origin,target)}
+  embed:(origin,target)=>embedUrl(key(),origin,target),
+  streetView(origin,heading){
+   const secret=key()
+   if(secret&&validPoint(origin)&&Number.isFinite(heading))return 'https://www.google.com/maps/embed/v1/streetview?'+
+    new URLSearchParams({key:secret,location:origin.lat+','+origin.lon,heading,radius:25,language:'ja'})
+  }}
 }
 
 function walkingRoute(data){

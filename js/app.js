@@ -83,16 +83,14 @@ load('shortcut').then(config=>{
  }
  $('shortcut').append(link)
 }).catch(()=>{})
-function chooseMap(target,retry){
+function chooseMap(target){
  const dialog=el('dialog',null,'mapDialog')
  dialog.setAttribute('aria-label','ナビに使う地図アプリ')
  dialog.append(el('strong',target.name+'まで徒歩で道案内'))
- if(retry)dialog.append(el('p','Googleマップが開かなかった場合は、iPhoneのマップをお試しください。'))
  const select=app=>{dialog.close();maps.select(target,app)}
  const google=button('Googleマップでナビ',()=>select('google'))
- const apple=button(retry?'iPhoneのマップで開く':'iPhoneのマップでナビ',()=>select('apple'))
- if(retry)apple.className='walkPrimary'
- dialog.append(...(retry?[apple,google]:[google,apple]),button('やめる',()=>dialog.close()))
+ const apple=button('iPhoneのマップでナビ',()=>select('apple'))
+ dialog.append(google,apple,button('やめる',()=>dialog.close()))
  dialog.onclose=()=>dialog.remove()
  document.body.append(dialog)
  dialog.showModal()
@@ -974,13 +972,53 @@ function walkPointLink(step,first){
  const point=p=>p.lat+','+p.lon
  const edge=(first||step.maneuver==='DEPART')&&step.end&&distance(step.start,step.end)>1
  const params=edge?{api:1,travelmode:'walking',origin:point(step.start),destination:point(step.end)}:{api:1,query:point(step.start)}
- const title=edge?(first?'最初に進む道を地図で見る':'ここから進む道を地図で見る'):first?'出発地点を地図で見る':
-  /(?:LEFT|RIGHT)$/.test(step.maneuver)?'この曲がり角を地図で見る':'この地点を地図で見る'
- const link=el('a',title,'walkPoint')
+ const link=el('a','地図で確認','walkPoint')
  link.href='https://www.google.com/maps/'+(edge?'dir':'search')+'/?'+new URLSearchParams(params)
  link.target='_blank'
  link.rel='noopener noreferrer'
  return link
+}
+function walkPhoto(step){
+ if(!step.start||!step.end||distance(step.start,step.end)<2)return
+ const {start,end}=step
+ const dx=(end.lon-start.lon)*Math.cos(start.lat*Math.PI/180),dy=end.lat-start.lat
+ const heading=(Math.round(Math.atan2(dx,dy)*180/Math.PI)+360)%360
+ const url=client.streetView(start,heading)
+ if(!url)return
+ return button('近くの写真',()=>{
+  const dialog=$('largeMap')
+  const frame=el('iframe')
+  frame.title='徒歩ルート付近のストリートビュー'
+  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin')
+  frame.src=url
+  dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),el('p','案内地点付近の写真です。撮影場所は地図で確認できます。'),frame,walkPointLink(step,false))
+  dialog.addEventListener('close',()=>frame.remove(),{once:true})
+  dialog.showModal()
+ },'walkPoint')
+}
+function walkPages(holder,steps){
+ const header=el('div',null,'walkProgress'),counter=el('strong')
+ const toggle=button('全手順を見る',()=>{expanded=!expanded;display()})
+ const pages=el('div',null,'walkCards')
+ pages.setAttribute('aria-live','polite')
+ pages.append(...steps)
+ const controls=el('div',null,'walkControls')
+ const previous=button('前へ',()=>{index--;display()})
+ const next=button('次の手順',()=>{index++;display()})
+ let index=0,expanded=false
+ function display(){
+  counter.textContent=expanded?'全'+steps.length+'手順':(index+1)+' / '+steps.length
+  toggle.textContent=expanded?'1手順ずつ見る':'全手順を見る'
+  toggle.setAttribute('aria-pressed',String(expanded))
+  steps.forEach((row,i)=>{row.hidden=!expanded&&index!==i})
+  previous.disabled=index===0
+  next.disabled=index===steps.length-1
+  controls.hidden=expanded||steps.length===1
+ }
+ header.append(counter,toggle)
+ controls.append(previous,next)
+ display()
+ holder.append(header,pages,controls)
 }
 const meters=m=>'約'+(m?Math.max(10,Math.round(m/10)*10):0)+'m'
 const alightTime=stop=>stop.arrival||(stop.kind==='発'?undefined:stop.time)
@@ -1003,11 +1041,12 @@ function arrival(box,info,from){
   if(info.origin.cue)start.append(el('small',info.origin.cue))
   box.append(start)
  }
- box.append(preview,holder)
+ box.append(holder,preview)
  timeline(holder,'pin',(info.seconds!=null?'歩いて約'+Math.ceil(info.seconds/60)+'分　':'')+name)
  if(info.way?.direct||info.way?.center)return
  const walking={preview,pending:info.pending}
  if(!info.origin||info.pending||!client.enabled()||!(showing||pasted))return walking
+ walking.loading=true
  const status=el('p','徒歩の道順を取得中…','walkStatus')
  status.setAttribute('role','status')
  const retry=button('徒歩の道順を再取得',()=>loadSteps(),'walkRetry')
@@ -1023,35 +1062,35 @@ function arrival(box,info,from){
   if(!route){
    status.textContent=walkingErrors[error]||walkingErrors.unavailable
    retry.hidden=!['network','offline','busy','unavailable'].includes(error)
+   if(walking.overview)walking.overview.open=true
    return
   }
   holder.replaceChildren()
-  const more=el('details',null,'moreSteps')
-  more.append(el('summary','続きを見る'))
-  route.steps.forEach((step,i)=>{
+  const rows=route.steps.map((step,i)=>{
    const {text,maneuver}=step
    const row=el('div',null,'step turn'),visual=el('span',null,'turnVisual')
    const description=el('div',null,'turnDetail')
    const direction=i===0&&departureAction(info.origin,step)
    const action=i?(maneuver==='DEPART'?'この地点から次の道へ':walkAction(maneuver)):
     direction?'出口を背にして'+direction.action+'進む':startName+'から歩き始める'
-   const incoming=i?route.steps[i-1].m:0
-   const turning=/(?:LEFT|RIGHT)$/.test(maneuver)
    visual.append(el('span',String(i+1)),turnIcon(i?maneuver:'DEPART',direction?.relative))
-   if(i)description.append(el('small',incoming?'前の地点から'+meters(incoming)+'進んだ所で':'前の手順に続いて','turnFrom'))
-   description.append(el('strong',i&&turning&&action?'進んできた向きから'+action:action||text))
-   if(!i&&step.m)description.append(el('small','次の案内地点まで'+meters(step.m)))
-   if(action&&action!==text&&!/^[東西南北]{1,2}(?:方向)?に進む[。.]?$/.test(text))description.append(el('small',text))
+   description.append(el('strong',action||text))
+   if(step.m)description.append(el('small',meters(step.m)+(i===route.steps.length-1?'で到着':'進んで次の手順へ'),'turnFrom'))
+   if(action&&action!==text&&/(?:線|通り|道路|橋|交差点|入口|広場|側道)/.test(text)){
+    const road=text.replace(/^(?:[左右]折して|(?:斜め)?[左右]方向に曲がり|[左右]に曲がって)\s*/,'')
+    description.append(el('small',road))
+   }
+   const actions=el('div',null,'walkLook')
    const link=walkPointLink(step,i===0)
-   if(link)description.append(link)
+   if(link)actions.append(link)
+   const photo=walkPhoto(step)
+   if(photo)actions.append(photo)
+   if(link||photo)description.append(actions)
    row.append(visual,description)
-   const parent=i<4?holder:more
-   parent.append(row)
+   return row
   })
-  if(route.steps.length>4)holder.append(more)
+  walkPages(holder,rows)
   const pin=timeline(holder,'pin',name)
-  const lastDistance=route.steps.at(-1).m
-  if(lastDistance)pin.append(el('small','最後の案内地点から'+meters(lastDistance)+'で到着'))
   pin.append(el('small','歩いて約'+route.minutes+'分・'+meters(route.m)))
   holder.append(el('small','Google Maps','credit'))
   for(const warning of route.warnings)holder.append(el('small',warning,'credit'))
@@ -1132,16 +1171,24 @@ function routeMap(box,bar,origin,title,by,walking){
  }
  const holder=el('div',null,'walkingMap')
  if(walk.map||walking&&!walking.pending)show()
+ const overview=walking&&el('details',null,'walkOverview')
+ if(overview){
+  overview.open=!!walk.map||!walking.loading&&!walking.pending
+  overview.ontoggle=()=>{if(overview.open&&!holder.firstChild)show()}
+  overview.append(el('summary','徒歩ルート全体の地図'),holder)
+  if(fallback)overview.append(fallback)
+  walking.overview=overview
+ }
  const open=button('歩く道',()=>{
   walk.map=true
   if(!holder.firstChild)show()
+  if(overview)overview.open=true
   holder.scrollIntoView({block:'center'})
  })
  open.setAttribute('aria-label','歩く道を地図で見る')
  bar.append(open)
- const container=walking?.preview||box
- container.append(holder)
- if(fallback)container.append(fallback)
+ if(overview)walking.preview.append(overview)
+ else box.append(holder)
 }
 const platformName=value=>value?.replace(/\s*番.*$/,'番のりば')
 function ridePlatform(ride,node){
@@ -1390,7 +1437,8 @@ function render(focus=false){
   change.hidden=by!=='walking'||!maps.hasChoice()
   const direct=way?.direct||way?.center
   const bar=el('div',null,'dock maps')
-  if(by==='walking')bar.append(button(last.station?.bus?'バスを降りた → 地図':direct?'地図を開く':'出口を出た → 地図',()=>maps.open(target),'primary'))
+  if(by==='walking')bar.append(button(walkingPreview&&(rides.at(-1)||final?.origin)?'徒歩ナビを開く':
+   last.station?.bus?'バスを降りた → 地図':direct?'地図を開く':'出口を出た → 地図',()=>maps.open(target),'primary'))
   if((by!=='walking'||!direct)&&(rides.at(-1)||final?.origin)){
    const station=rides.at(-1)?.to||last.station
    walk??={}
