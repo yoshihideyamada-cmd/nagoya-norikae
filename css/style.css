@@ -228,6 +228,7 @@ summary,.check{padding:12px 8px}
 #status:not(:empty){white-space:pre-line;color:var(--ink);font-size:1rem;font-weight:600;padding:12px;background:var(--card);border-left:5px solid var(--accent);border-radius:10px}
 #actions.dock>*{flex:none;text-align:center}
 #actions.dock small{order:0;margin:3px 0;font-size:.8125rem}
+#hint{white-space:pre-line}
 #routeList button{width:100%;background:var(--field);color:var(--ink);margin-top:6px}
 #actions.dock #navitime.primary{text-wrap:balance}
 #routeTitle{font-size:1.25rem;margin:12px 0}

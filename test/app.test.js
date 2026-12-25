@@ -454,6 +454,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   assert.equal($('result').hidden,true)
   assert.equal($('navitime').className,'primary')
   assert.equal($('paste').className,'')
+  assert.match($('hint').text,/経路の詳細をコピー → ブラウザの「戻る」 → 検索結果を貼り付け/)
   const url=new URL($('navitime').href)
   assert.equal(url.pathname,'/transfer/searchlist')
   assert.equal(url.searchParams.get('orvStationCode'),code)
@@ -836,6 +837,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('from').value,'金山')
  await $('paste').click()
  assert.match($('status').text,/コピーされていません/)
+ $('source').value='https://www.navitime.co.jp/transfer/searchlist?orvStationCode=00001879&dnvStationCode=00005479'
+ await $('read').click()
+ assert.match($('status').text,/リンクがコピーされています.*経路の詳細/)
  $('source').value='こんにちは'
  await $('read').click()
  assert.match($('status').text,/乗換の文章ではありません/)

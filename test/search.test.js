@@ -51,7 +51,7 @@ test('バス停は駅徒歩12分、短縮8分、徒歩10分、本数20を含む'
 
 test('Web版の乗換NAVITIMEに識別コードで渡し、未登録なら入力画面を開く',()=>{
  const html=fs.readFileSync('index.html','utf8')
- assert.match(html,/<a id="navitime"[^>]*href="https:\/\/www\.navitime\.co\.jp\/transfer\/" target="_blank"/)
+ assert.match(html,/<a id="navitime"[^>]*href="https:\/\/www\.navitime\.co\.jp\/transfer\/" target="_self"/)
  assert.equal(navitimeURL('00001879','00191614'),'https://www.navitime.co.jp/transfer/searchlist?orvStationCode=00001879&dnvStationCode=00191614')
  assert.equal(navitimeURL('00001879','光ケ丘'),'https://www.navitime.co.jp/transfer/?orvStationCode=00001879')
  assert.equal(navitimeURL(undefined,'00191614'),'https://www.navitime.co.jp/transfer/?dnvStationCode=00191614')

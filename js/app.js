@@ -265,8 +265,11 @@ function launchButtons(complete){
  link.href=navitimeURL(fromCode,toCode,name(from),name(to))
  const missing=[!fromCode&&'出発「'+from.name+'」',!toCode&&'到着「'+to.name+'」'].filter(Boolean)
  link.textContent=missing.length?'乗換NAVITIMEのWeb版を開く':'乗換NAVITIMEのWeb版で検索'
- hint.textContent=opened?'Web版で経路の詳細を開き、出発から到着までの文字をコピーしてください。':
-  missing.length?'Web版で'+missing.join('・')+'を候補から選んでください。':'出発・到着を指定して、ブラウザに検索結果を開きます。'
+ const standalone=navigator.standalone||window.matchMedia?.('(display-mode: standalone)').matches
+ const back=standalone?'「完了」またはホーム画面のアイコンで戻る':(os==='ios'?'Safari':'ブラウザ')+'の「戻る」'
+ hint.textContent=opened?'NAVITIMEでコピーした経路の詳細を取り込みます。':
+  [missing.length&&'Web版で'+missing.join('・')+'を候補から選んでください。',
+   '経路の詳細をコピー → '+back+' → 検索結果を貼り付け'].filter(Boolean).join('\n')
 }
 let inline=false,previousTrip
 function discardUndo(){
@@ -1255,6 +1258,8 @@ function pasteError(message,manual=!$('manualPaste').hidden){
 async function parse(text){
  discardUndo()
  if(!text?.trim())return pasteError('コピーされていません。検索結果をコピーしてください')
+ if(/^https?:\/\/\S+$/i.test(text.trim()))
+  return pasteError('リンクがコピーされています。NAVITIMEで経路の詳細を開き、出発時刻から到着駅までの文字をコピーしてください。')
  const parsed=parseItinerary(text,{...net,busStops:stopsForTrip()})
  if(parsed.missingRoute)return pasteError('経路の文字が入っていません。発の時刻から着の駅までを選んでコピーしてください')
  if(parsed.routes){
