@@ -3,10 +3,10 @@ import {nearby,navitimeName,navitimeURL} from './search.js'
 import {places,suggest,distance} from './places.js'
 import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes} from './itinerary.js'
-import {subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,transferReason} from './guide.js'
+import {subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,transferReason,exitGate,gateApproach} from './guide.js'
 import {railGuide} from './positions.js'
 import {underground} from './underground.js'
-import {diagram} from './diagram.js'
+import {diagram,gateDiagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
 import {googleClient,session,outside,bindSearch} from './google.js'
 import {takeShare,shortcutURL} from './shortcut.js'
@@ -990,11 +990,11 @@ function render(focus=false){
   const exit=r.symbol&&number&&guide.exits[r.to.name]?.[number]
   const closed=exit&&!isOpen(exit,arrivalMinutes(stop.arrival||stop.time))
   const platform=r.symbol&&guide.platforms[r.to.code]
-  const gate=number&&platform?.gates?.find(g=>g.exits.includes(number))?.name
+  const gate=number&&exitGate(platform,r.dir,number,lift)?.name
   if(end&&(exit||gate)&&!closed){
    const steps=gate?[gate+'を出る']:[]
    steps.push('駅の'+number+'番出口から外へ出る')
-   info={number,board:boarding(platform,r.dir,{gateName:gate,exit:number,elevator:lift,target:destination||exit,exits:guide.exits[r.to.name]}),way:{steps}}
+   info={number,board:boarding(platform,r.dir,{gateName:gate,exit:number,elevator:lift,target:destination||exit,exits:guide.exits[r.to.name]}),way:{gate,steps}}
   }
   const b=info.board
   const onward=guideNext&&(guideNext.symbol||guideNext.op==='JR'?guideNext.line:guideNext.op+'線')
@@ -1028,7 +1028,11 @@ function render(focus=false){
   const stopRow=timeline(box,'stop',r.to.name+'で降りる')
   const arrivalNote=[n.arrivalPlatform&&n.arrivalPlatform+'に到着',n.door&&n.door+'のドアが開きます'].filter(Boolean)
   if(arrivalNote.length)stopRow.children[1].append(el('small',arrivalNote.join(' ・ ')))
-  if(b?.walk)timeline(box,'walk',b.walk)
+  const approach=(end||terminal)&&!guideNext&&gateApproach(platform,r.dir,route?.gate||info.way?.gate,b,n.door)
+  if(approach){
+   const row=timeline(box,'walk')
+   row.children[1].append(el('strong',approach.title),el('small',approach.detail),gateDiagram(b,approach))
+  }else if(b?.walk)timeline(box,'walk',b.walk)
   if(route){
    directions(box,route,r,guideNext,terminal,lift)
    if(end&&by!=='walking')timeline(box,'pin',onwardText)

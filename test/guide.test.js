@@ -36,10 +36,11 @@ test('出口の開閉時刻、日付またぎ、一部の座標、閉鎖時の�
  assert(nearestExit(guide.exits.丸の内,gates.丸の内,guide.exits.丸の内[1],600).partial)
 })
 test('改札なし、情報なし',()=>{
- assert.equal(boarding(p.H11,'up').door,12)
- assert.equal(boarding({...p.H11,up:[{door:1,by:['st']},{door:5,by:['es']}]},'up').door,5)
+ const noGates={...p.H11,gates:[]}
+ assert.equal(boarding(noGates,'up').door,12)
+ assert.equal(boarding({...noGates,up:[{door:1,by:['st']},{door:5,by:['es']}]},'up').door,5)
  assert(!boarding(undefined,'down'))
- assert(!boarding({...p.H11,up:[]},'up'))
+ assert(!boarding({...noGates,up:[]},'up'))
  assert(!boarding(p.H10,'up',{exit:'99'}))
 })
 test('元データと一致し、全ホームの乗り口と次候補は編成内',()=>{

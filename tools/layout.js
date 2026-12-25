@@ -23,6 +23,14 @@ function report(){
 }
 report()
 if(width===375){
+ for(const text of ['金山→名城線右回り→栄','栄→東山線→名古屋 6番出口']){
+  $('source').value=text
+  $('read').click()
+  const map=d.querySelector('.gateDiagram')
+  if(!map||!map.clientWidth||map.clientHeight>90||map.getBoundingClientRect().right>width)throw Error('改札の図 '+text)
+  report()
+ }
+ $('clear').click()
  for(const text of ['名古屋→東山線→栄→名城線右回り→大曽根','栄→東山線→名古屋→徒歩→名鉄バスセンター 4番のりば→名鉄バス 長島温泉行']){
   $('source').value=text
   $('read').click()

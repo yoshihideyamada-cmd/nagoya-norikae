@@ -1,5 +1,5 @@
 {
- "note": "乗車位置・構内図(名古屋市交通局 CC BY 4.0)を読み取り。出口の位置は © OpenStreetMap contributors (ODbL)。up/downは時刻表の上り/下り。by: es=エスカレーター ev=エレベーター st=階段 gate=改札",
+ "note": "乗車位置・構内図(名古屋市交通局 CC BY 4.0)を読み取り。出口の位置は © OpenStreetMap contributors (ODbL)。up/downは時刻表の上り/下り。by: es=エスカレーター ev=エレベーター st=階段 gate=改札。降りた後の向き・ホームの形は構内図を2026年12月に見て作成",
  "platforms": {
   "S01": {
    "doorsPerTrain": 20,
@@ -46,8 +46,37 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      8,
+      16
+     ],
+     "down": [
+      5,
+      13
+     ],
+     "out": {
+      "up": {
+       "8": "rear",
+       "16": "front"
+      },
+      "down": {
+       "5": "rear",
+       "13": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "move": "up"
   },
   "H08": {
    "doorsPerTrain": 18,
@@ -126,6 +155,15 @@
      ],
      "walk": {
       "down": true
+     },
+     "out": {
+      "up": {
+       "5": "front",
+       "7": "rear"
+      },
+      "down": {
+       "18": "rear"
+      }
      }
     },
     {
@@ -139,7 +177,12 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -156,6 +199,14 @@
      ],
      "walk": {
       "up": true
+     },
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
      }
     }
    ],
@@ -177,7 +228,9 @@
       18
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "S02": {
    "doorsPerTrain": 20,
@@ -257,7 +310,16 @@
      ],
      "down": [
       19
-     ]
+     ],
+     "out": {
+      "up": {
+       "4": "rear",
+       "10": "rear"
+      },
+      "down": {
+       "19": "front"
+      }
+     }
     },
     {
      "name": "西中改札口",
@@ -268,7 +330,16 @@
      ],
      "down": [
       10
-     ]
+     ],
+     "out": {
+      "up": {
+       "10": "rear",
+       "19": "front"
+      },
+      "down": {
+       "10": "rear"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -282,7 +353,15 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "20": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -302,7 +381,9 @@
       1
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "S03": {
    "doorsPerTrain": 20,
@@ -359,8 +440,42 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      1,
+      8,
+      18
+     ],
+     "down": [
+      3,
+      13,
+      20
+     ],
+     "out": {
+      "up": {
+       "1": "rear",
+       "8": "rear",
+       "18": "rear"
+      },
+      "down": {
+       "3": "front",
+       "13": "front",
+       "20": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S04": {
    "doorsPerTrain": 20,
@@ -447,7 +562,17 @@
       1,
       7,
       8
-     ]
+     ],
+     "out": {
+      "up": {
+       "9": "rear",
+       "18": "front"
+      },
+      "down": {
+       "1": "rear",
+       "7": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -467,7 +592,9 @@
       20
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "T06": {
    "doorsPerTrain": 24,
@@ -548,7 +675,17 @@
       12,
       16,
       20
-     ]
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "13": "front"
+      },
+      "down": {
+       "12": "rear",
+       "20": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -568,7 +705,9 @@
       1
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "M06": {
    "doorsPerTrain": 18,
@@ -651,7 +790,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -689,7 +836,9 @@
       15
      ]
     }
-   ]
+   ],
+   "doorSide": "left",
+   "move": "up"
   },
   "S05": {
    "doorsPerTrain": 20,
@@ -790,7 +939,15 @@
      ],
      "down": [
       20
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "20": "rear"
+      }
+     }
     }
    ],
    "transfers": [
@@ -830,7 +987,9 @@
       1
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "S06": {
    "doorsPerTrain": 20,
@@ -877,8 +1036,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      7,
+      15
+     ],
+     "down": [
+      6,
+      14
+     ],
+     "out": {
+      "up": {
+       "7": "rear",
+       "15": "front"
+      },
+      "down": {
+       "6": "rear",
+       "14": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S07": {
    "doorsPerTrain": 20,
@@ -925,8 +1114,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      9,
+      17
+     ],
+     "down": [
+      4,
+      12
+     ],
+     "out": {
+      "up": {
+       "9": "rear",
+       "17": "front"
+      },
+      "down": {
+       "4": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "H13": {
    "doorsPerTrain": 18,
@@ -1003,7 +1222,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -1017,7 +1244,16 @@
      "down": [
       6,
       7
-     ]
+     ],
+     "out": {
+      "up": {
+       "12": "rear"
+      },
+      "down": {
+       "6": "front",
+       "7": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -1037,7 +1273,9 @@
       18
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "S08": {
    "doorsPerTrain": 20,
@@ -1126,7 +1364,15 @@
      ],
      "down": [
       20
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "20": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -1141,7 +1387,17 @@
      "down": [
       1,
       8
-     ]
+     ],
+     "out": {
+      "up": {
+       "13": "rear",
+       "20": "front"
+      },
+      "down": {
+       "1": "rear",
+       "8": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -1161,7 +1417,9 @@
       20
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "S09": {
    "doorsPerTrain": 20,
@@ -1233,7 +1491,15 @@
      ],
      "down": [
       20
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "20": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -1250,10 +1516,21 @@
      ],
      "down": [
       3
-     ]
+     ],
+     "out": {
+      "up": {
+       "13": "rear",
+       "20": "front"
+      },
+      "down": {
+       "3": "rear"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S10": {
    "doorsPerTrain": 20,
@@ -1324,7 +1601,37 @@
      ]
     }
    ],
-   "gates": [],
+   "gates": [
+    {
+     "name": "北改札口",
+     "exits": [
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8"
+     ],
+     "up": [
+      6,
+      16
+     ],
+     "down": [
+      8,
+      18
+     ],
+     "out": {
+      "up": {
+       "6": "rear",
+       "16": "rear"
+      },
+      "down": {
+       "8": "front",
+       "18": "front"
+      }
+     }
+    }
+   ],
    "transfers": [
     {
      "dir": "up",
@@ -1363,7 +1670,9 @@
       3
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "T12": {
    "doorsPerTrain": 24,
@@ -1441,7 +1750,15 @@
      "down": [
       10,
       12
-     ]
+     ],
+     "out": {
+      "up": {
+       "15": "rear"
+      },
+      "down": {
+       "10": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -1461,7 +1778,9 @@
       24
      ]
     }
-   ]
+   ],
+   "doorSide": "left",
+   "move": "up"
   },
   "S11": {
    "doorsPerTrain": 20,
@@ -1508,8 +1827,42 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8"
+     ],
+     "up": [
+      8,
+      16
+     ],
+     "down": [
+      5,
+      13
+     ],
+     "out": {
+      "up": {
+       "8": "rear",
+       "16": "front"
+      },
+      "down": {
+       "5": "rear",
+       "13": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S12": {
    "doorsPerTrain": 20,
@@ -1556,8 +1909,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      5,
+      13
+     ],
+     "down": [
+      8,
+      16
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "13": "front"
+      },
+      "down": {
+       "8": "rear",
+       "16": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S13": {
    "doorsPerTrain": 20,
@@ -1626,8 +2009,43 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+     ],
+     "up": [
+      5,
+      12,
+      17
+     ],
+     "down": [
+      4,
+      9,
+      16
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "12": "front",
+       "17": "front"
+      },
+      "down": {
+       "4": "rear",
+       "9": "rear",
+       "16": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "M23": {
    "doorsPerTrain": 18,
@@ -1705,7 +2123,15 @@
      "down": [
       16,
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -1718,7 +2144,15 @@
      ],
      "down": [
       3
-     ]
+     ],
+     "out": {
+      "up": {
+       "16": "front"
+      },
+      "down": {
+       "3": "rear"
+      }
+     }
     }
    ],
    "transfers": [
@@ -1740,7 +2174,9 @@
       16
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "S14": {
    "doorsPerTrain": 20,
@@ -1817,7 +2253,17 @@
       9,
       12,
       20
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "rear",
+       "9": "front"
+      },
+      "down": {
+       "12": "rear",
+       "20": "front"
+      }
+     }
     },
     {
      "name": "西改札口",
@@ -1831,7 +2277,15 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "20": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -1853,7 +2307,9 @@
       9
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "S15": {
    "doorsPerTrain": 20,
@@ -1910,8 +2366,42 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      1,
+      8,
+      20
+     ],
+     "down": [
+      2,
+      17,
+      20
+     ],
+     "out": {
+      "up": {
+       "1": "rear",
+       "8": "rear",
+       "20": "front"
+      },
+      "down": {
+       "2": "rear",
+       "17": "front",
+       "20": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S16": {
    "doorsPerTrain": 20,
@@ -1958,8 +2448,36 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      5,
+      13
+     ],
+     "down": [
+      8,
+      16
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "13": "front"
+      },
+      "down": {
+       "8": "rear",
+       "16": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S17": {
    "doorsPerTrain": 20,
@@ -2028,8 +2546,42 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      4,
+      11,
+      16
+     ],
+     "down": [
+      5,
+      10,
+      17
+     ],
+     "out": {
+      "up": {
+       "4": "rear",
+       "11": "front",
+       "16": "front"
+      },
+      "down": {
+       "5": "rear",
+       "10": "rear",
+       "17": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S18": {
    "doorsPerTrain": 20,
@@ -2086,8 +2638,40 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      5,
+      16,
+      20
+     ],
+     "down": [
+      3,
+      9,
+      20
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "16": "front",
+       "20": "front"
+      },
+      "down": {
+       "3": "rear",
+       "9": "rear",
+       "20": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S19": {
    "doorsPerTrain": 20,
@@ -2144,8 +2728,36 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      19,
+      20
+     ],
+     "down": [
+      2,
+      6
+     ],
+     "out": {
+      "up": {
+       "19": "front",
+       "20": "front"
+      },
+      "down": {
+       "2": "rear",
+       "6": "rear"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S20": {
    "doorsPerTrain": 20,
@@ -2192,8 +2804,40 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      4,
+      9,
+      17
+     ],
+     "down": [
+      8,
+      16,
+      20
+     ],
+     "out": {
+      "up": {
+       "4": "rear",
+       "9": "rear",
+       "17": "front"
+      },
+      "down": {
+       "8": "rear",
+       "16": "front",
+       "20": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "S21": {
    "doorsPerTrain": 20,
@@ -2262,8 +2906,39 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      4,
+      12,
+      19
+     ],
+     "down": [
+      4,
+      11,
+      19
+     ],
+     "out": {
+      "up": {
+       "4": "rear",
+       "12": "rear",
+       "19": "rear"
+      },
+      "down": {
+       "4": "front",
+       "11": "front",
+       "19": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "move": "up"
   },
   "K01": {
    "doorsPerTrain": 16,
@@ -2310,8 +2985,36 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3"
+     ],
+     "up": [
+      6,
+      16
+     ],
+     "down": [
+      3,
+      13
+     ],
+     "out": {
+      "up": {
+       "6": "rear",
+       "16": "front"
+      },
+      "down": {
+       "3": "rear",
+       "13": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "move": "up"
   },
   "K02": {
    "doorsPerTrain": 16,
@@ -2379,7 +3082,8 @@
       1
      ]
     }
-   ]
+   ],
+   "move": "up"
   },
   "M11": {
    "doorsPerTrain": 18,
@@ -2435,7 +3139,31 @@
      ]
     }
    ],
-   "gates": [],
+   "gates": [
+    {
+     "name": "南改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      14
+     ],
+     "down": [
+      6
+     ],
+     "out": {
+      "up": {
+       "14": "front"
+      },
+      "down": {
+       "6": "rear"
+      }
+     }
+    }
+   ],
    "transfers": [
     {
      "dir": "up",
@@ -2454,7 +3182,9 @@
       13
      ]
     }
-   ]
+   ],
+   "doorSide": "left",
+   "move": "up"
   },
   "T01": {
    "doorsPerTrain": 24,
@@ -2508,8 +3238,46 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "北改札口",
+     "exits": [],
+     "up": [
+      5
+     ],
+     "down": [
+      20
+     ],
+     "out": {
+      "up": {
+       "5": "front"
+      },
+      "down": {
+       "20": "rear"
+      }
+     }
+    },
+    {
+     "name": "南改札口",
+     "exits": [],
+     "up": [
+      21
+     ],
+     "down": [
+      4
+     ],
+     "out": {
+      "up": {
+       "21": "rear"
+      },
+      "down": {
+       "4": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "move": "down"
   },
   "T02": {
    "doorsPerTrain": 24,
@@ -2557,8 +3325,37 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3"
+     ],
+     "up": [
+      8,
+      16
+     ],
+     "down": [
+      5,
+      13
+     ],
+     "out": {
+      "up": {
+       "8": "rear",
+       "16": "front"
+      },
+      "down": {
+       "5": "rear",
+       "13": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "T03": {
    "doorsPerTrain": 24,
@@ -2615,8 +3412,40 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      9,
+      15,
+      23
+     ],
+     "down": [
+      2,
+      10,
+      16
+     ],
+     "out": {
+      "up": {
+       "9": "rear",
+       "15": "rear",
+       "23": "front"
+      },
+      "down": {
+       "2": "rear",
+       "10": "front",
+       "16": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "T04": {
    "doorsPerTrain": 24,
@@ -2661,8 +3490,44 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "東改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [],
+     "down": [
+      14
+     ],
+     "out": {
+      "down": {
+       "14": "level"
+      }
+     }
+    },
+    {
+     "name": "西改札口",
+     "exits": [
+      "4",
+      "5",
+      "6"
+     ],
+     "up": [
+      7
+     ],
+     "down": [],
+     "out": {
+      "up": {
+       "7": "level"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "T05": {
    "doorsPerTrain": 24,
@@ -2709,8 +3574,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      4,
+      13
+     ],
+     "down": [
+      8,
+      17
+     ],
+     "out": {
+      "up": {
+       "4": "rear",
+       "13": "front"
+      },
+      "down": {
+       "8": "rear",
+       "17": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "H09": {
    "doorsPerTrain": 18,
@@ -2777,7 +3672,8 @@
       15
      ]
     }
-   ]
+   ],
+   "move": "up"
   },
   "T07": {
    "doorsPerTrain": 24,
@@ -2848,7 +3744,15 @@
      ],
      "down": [
       24
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "24": "rear"
+      }
+     }
     },
     {
      "name": "中改札口",
@@ -2863,7 +3767,15 @@
      ],
      "down": [
       20
-     ]
+     ],
+     "out": {
+      "up": {
+       "5": "front"
+      },
+      "down": {
+       "20": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -2878,7 +3790,15 @@
      ],
      "down": [
       5
-     ]
+     ],
+     "out": {
+      "up": {
+       "20": "rear"
+      },
+      "down": {
+       "5": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -2916,7 +3836,9 @@
       24
      ]
     }
-   ]
+   ],
+   "doorSide": "left",
+   "move": "up"
   },
   "T08": {
    "doorsPerTrain": 24,
@@ -2958,8 +3880,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      9,
+      16
+     ],
+     "down": [
+      9,
+      16
+     ],
+     "out": {
+      "up": {
+       "9": "rear",
+       "16": "front"
+      },
+      "down": {
+       "9": "rear",
+       "16": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M03": {
    "doorsPerTrain": 18,
@@ -3011,7 +3963,15 @@
      ],
      "down": [
       17
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "17": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -3026,7 +3986,12 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "17": "rear"
+      }
+     }
     }
    ],
    "transfers": [
@@ -3047,7 +4012,9 @@
       1
      ]
     }
-   ]
+   ],
+   "doorSide": "left",
+   "move": "up"
   },
   "T09": {
    "doorsPerTrain": 24,
@@ -3106,7 +4073,59 @@
      ]
     }
    ],
-   "gates": [],
+   "gates": [
+    {
+     "name": "西改札口",
+     "exits": [
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10"
+     ],
+     "up": [
+      6,
+      14
+     ],
+     "down": [
+      11,
+      19
+     ],
+     "out": {
+      "up": {
+       "6": "rear",
+       "14": "front"
+      },
+      "down": {
+       "11": "rear",
+       "19": "front"
+      }
+     }
+    },
+    {
+     "name": "南改札口",
+     "exits": [
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      24
+     ],
+     "down": [
+      1
+     ],
+     "out": {
+      "up": {
+       "24": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
+    }
+   ],
    "transfers": [
     {
      "dir": "up",
@@ -3142,7 +4161,9 @@
       1
      ]
     }
-   ]
+   ],
+   "doorSide": "left",
+   "move": "up"
   },
   "T10": {
    "doorsPerTrain": 24,
@@ -3175,8 +4196,36 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ],
+     "up": [
+      17
+     ],
+     "down": [
+      16
+     ],
+     "out": {
+      "up": {
+       "17": "front"
+      },
+      "down": {
+       "16": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "T11": {
    "doorsPerTrain": 24,
@@ -3209,8 +4258,34 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      16
+     ],
+     "down": [
+      12
+     ],
+     "out": {
+      "up": {
+       "16": "front"
+      },
+      "down": {
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "T13": {
    "doorsPerTrain": 24,
@@ -3243,8 +4318,34 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      10
+     ],
+     "down": [
+      8
+     ],
+     "out": {
+      "up": {
+       "10": "rear"
+      },
+      "down": {
+       "8": "rear"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "T14": {
    "doorsPerTrain": 24,
@@ -3297,8 +4398,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      11,
+      18
+     ],
+     "down": [
+      6,
+      7,
+      14
+     ],
+     "out": {
+      "up": {
+       "11": "rear",
+       "18": "front"
+      },
+      "down": {
+       "6": "rear",
+       "7": "rear",
+       "14": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M20": {
    "doorsPerTrain": 18,
@@ -3385,7 +4516,15 @@
      "down": [
       3,
       7
-     ]
+     ],
+     "out": {
+      "up": {
+       "12": "rear"
+      },
+      "down": {
+       "3": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -3400,6 +4539,11 @@
      ],
      "walk": {
       "up": true
+     },
+     "out": {
+      "down": {
+       "16": "rear"
+      }
      }
     }
    ],
@@ -3422,7 +4566,9 @@
       8
      ]
     }
-   ]
+   ],
+   "doorSide": "left",
+   "move": "up"
   },
   "T15": {
    "doorsPerTrain": 24,
@@ -3530,7 +4676,18 @@
      "down": [
       18,
       10
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "rear",
+       "2": "rear",
+       "9": "front"
+      },
+      "down": {
+       "10": "rear",
+       "18": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -3568,7 +4725,9 @@
       1
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "T16": {
    "doorsPerTrain": 24,
@@ -3615,8 +4774,37 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3"
+     ],
+     "up": [
+      5,
+      13
+     ],
+     "down": [
+      16,
+      24
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "13": "front"
+      },
+      "down": {
+       "16": "rear",
+       "24": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "T17": {
    "doorsPerTrain": 24,
@@ -3668,8 +4856,39 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3"
+     ],
+     "up": [
+      8,
+      9,
+      16
+     ],
+     "down": [
+      5,
+      12
+     ],
+     "out": {
+      "up": {
+       "8": "rear",
+       "9": "rear",
+       "16": "front"
+      },
+      "down": {
+       "5": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "T18": {
    "doorsPerTrain": 24,
@@ -3721,8 +4940,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      8,
+      9,
+      16
+     ],
+     "down": [
+      5,
+      12
+     ],
+     "out": {
+      "up": {
+       "8": "rear",
+       "9": "rear",
+       "16": "front"
+      },
+      "down": {
+       "5": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "T19": {
    "doorsPerTrain": 24,
@@ -3769,8 +5018,36 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      5,
+      12
+     ],
+     "down": [
+      9,
+      16
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "12": "front"
+      },
+      "down": {
+       "9": "rear",
+       "16": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "T20": {
    "doorsPerTrain": 24,
@@ -3844,7 +5121,17 @@
       12,
       15,
       20
-     ]
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "13": "front"
+      },
+      "down": {
+       "12": "rear",
+       "20": "front"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -3857,10 +5144,19 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "24": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "move": "up"
   },
   "H01": {
    "doorsPerTrain": 18,
@@ -3893,8 +5189,29 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+     ],
+     "up": [
+      13
+     ],
+     "down": [],
+     "out": {
+      "up": {
+       "13": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "move": "up"
   },
   "H02": {
    "doorsPerTrain": 18,
@@ -3941,8 +5258,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      4,
+      12
+     ],
+     "down": [
+      6,
+      14
+     ],
+     "out": {
+      "up": {
+       "4": "rear",
+       "12": "front"
+      },
+      "down": {
+       "6": "rear",
+       "14": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "H03": {
    "doorsPerTrain": 18,
@@ -3989,8 +5336,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      7,
+      15
+     ],
+     "down": [
+      4,
+      12
+     ],
+     "out": {
+      "up": {
+       "7": "rear",
+       "15": "front"
+      },
+      "down": {
+       "4": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "H04": {
    "doorsPerTrain": 18,
@@ -4038,8 +5415,55 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "西改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ],
+     "up": [],
+     "down": [
+      6,
+      13
+     ],
+     "out": {
+      "down": {
+       "6": "rear",
+       "13": "front"
+      }
+     }
+    },
+    {
+     "name": "東改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ],
+     "up": [
+      6,
+      13
+     ],
+     "down": [],
+     "out": {
+      "up": {
+       "6": "rear",
+       "13": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "H05": {
    "doorsPerTrain": 18,
@@ -4098,8 +5522,45 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "北改札口",
+     "exits": [
+      "1"
+     ],
+     "up": [],
+     "down": [
+      3,
+      10
+     ],
+     "out": {
+      "down": {
+       "3": "rear",
+       "10": "front"
+      }
+     }
+    },
+    {
+     "name": "南改札口",
+     "exits": [
+      "2"
+     ],
+     "up": [
+      5,
+      12
+     ],
+     "down": [],
+     "out": {
+      "up": {
+       "5": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "H06": {
    "doorsPerTrain": 18,
@@ -4132,8 +5593,47 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "北改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [],
+     "down": [
+      6
+     ],
+     "out": {
+      "down": {
+       "6": "rear"
+      }
+     }
+    },
+    {
+     "name": "南改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      6
+     ],
+     "down": [],
+     "out": {
+      "up": {
+       "6": "rear"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "H07": {
    "doorsPerTrain": 18,
@@ -4184,7 +5684,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -4197,10 +5705,20 @@
      ],
      "down": [
       2
-     ]
+     ],
+     "out": {
+      "up": {
+       "16": "rear"
+      },
+      "down": {
+       "2": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "H10": {
    "doorsPerTrain": 18,
@@ -4315,7 +5833,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "中改札口",
@@ -4336,7 +5862,15 @@
      ],
      "down": [
       7
-     ]
+     ],
+     "out": {
+      "up": {
+       "12": "rear"
+      },
+      "down": {
+       "7": "front"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -4350,7 +5884,15 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -4390,7 +5932,9 @@
       1
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "M05": {
    "doorsPerTrain": 18,
@@ -4486,7 +6030,15 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -4510,7 +6062,9 @@
       10
      ]
     }
-   ]
+   ],
+   "doorSide": "left",
+   "move": "up"
   },
   "H11": {
    "doorsPerTrain": 18,
@@ -4543,8 +6097,41 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "北改札口",
+     "exits": [
+      "1"
+     ],
+     "up": [],
+     "down": [
+      14
+     ],
+     "out": {
+      "down": {
+       "14": "level"
+      }
+     }
+    },
+    {
+     "name": "南改札口",
+     "exits": [
+      "2"
+     ],
+     "up": [
+      14
+     ],
+     "down": [],
+     "out": {
+      "up": {
+       "14": "level"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "H12": {
    "doorsPerTrain": 18,
@@ -4601,7 +6188,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -4617,10 +6212,20 @@
      "down": [
       3,
       6
-     ]
+     ],
+     "out": {
+      "up": {
+       "12": "rear"
+      },
+      "down": {
+       "6": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "H14": {
    "doorsPerTrain": 18,
@@ -4678,7 +6283,15 @@
      ],
      "down": [
       14
-     ]
+     ],
+     "out": {
+      "up": {
+       "5": "front"
+      },
+      "down": {
+       "14": "rear"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -4692,10 +6305,20 @@
      "down": [
       1,
       2
-     ]
+     ],
+     "out": {
+      "up": {
+       "16": "rear"
+      },
+      "down": {
+       "2": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "H15": {
    "doorsPerTrain": 18,
@@ -4744,7 +6367,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -4757,10 +6388,20 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "H16": {
    "doorsPerTrain": 18,
@@ -4829,7 +6470,17 @@
       10,
       14,
       17
-     ]
+     ],
+     "out": {
+      "up": {
+       "2": "rear",
+       "6": "front"
+      },
+      "down": {
+       "10": "rear",
+       "17": "front"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -4842,7 +6493,15 @@
      ],
      "down": [
       2
-     ]
+     ],
+     "out": {
+      "up": {
+       "17": "rear"
+      },
+      "down": {
+       "2": "front"
+      }
+     }
     }
    ],
    "transfers": [
@@ -4865,7 +6524,9 @@
       14
      ]
     }
-   ]
+   ],
+   "doorSide": "left",
+   "move": "up"
   },
   "M17": {
    "doorsPerTrain": 18,
@@ -4919,7 +6580,33 @@
      ]
     }
    ],
-   "gates": [],
+   "gates": [
+    {
+     "name": "南改札口",
+     "exits": [
+      "5",
+      "6"
+     ],
+     "up": [
+      5,
+      11
+     ],
+     "down": [
+      9,
+      15
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "11": "rear"
+      },
+      "down": {
+       "9": "front",
+       "15": "front"
+      }
+     }
+    }
+   ],
    "transfers": [
     {
      "dir": "up",
@@ -4937,7 +6624,9 @@
       1
      ]
     }
-   ]
+   ],
+   "doorSide": "right",
+   "move": "up"
   },
   "H17": {
    "doorsPerTrain": 18,
@@ -4998,7 +6687,15 @@
      ],
      "down": [
       12
-     ]
+     ],
+     "out": {
+      "up": {
+       "7": "rear"
+      },
+      "down": {
+       "12": "front"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -5011,10 +6708,20 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "H18": {
    "doorsPerTrain": 18,
@@ -5076,7 +6783,15 @@
      "down": [
       6,
       11
-     ]
+     ],
+     "out": {
+      "up": {
+       "8": "rear"
+      },
+      "down": {
+       "11": "front"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -5090,10 +6805,20 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "H19": {
    "doorsPerTrain": 18,
@@ -5130,7 +6855,8 @@
     }
    ],
    "gates": [],
-   "transfers": []
+   "transfers": [],
+   "move": "up"
   },
   "H20": {
    "doorsPerTrain": 18,
@@ -5189,7 +6915,15 @@
      ],
      "down": [
       13
-     ]
+     ],
+     "out": {
+      "up": {
+       "7": "rear"
+      },
+      "down": {
+       "13": "front"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -5202,10 +6936,20 @@
      ],
      "down": [
       4
-     ]
+     ],
+     "out": {
+      "up": {
+       "16": "front"
+      },
+      "down": {
+       "4": "rear"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "left",
+   "move": "down"
   },
   "H21": {
    "doorsPerTrain": 18,
@@ -5265,7 +7009,15 @@
      ],
      "down": [
       16
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "16": "rear"
+      }
+     }
     },
     {
      "name": "東改札口",
@@ -5279,10 +7031,22 @@
      "down": [
       2,
       10
-     ]
+     ],
+     "out": {
+      "up": {
+       "7": "rear",
+       "15": "front"
+      },
+      "down": {
+       "2": "rear",
+       "10": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "left",
+   "move": "down"
   },
   "H22": {
    "doorsPerTrain": 18,
@@ -5329,8 +7093,51 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "南改札口",
+     "exits": [
+      "1",
+      "3"
+     ],
+     "up": [
+      3
+     ],
+     "down": [
+      16
+     ],
+     "out": {
+      "up": {
+       "3": "rear"
+      },
+      "down": {
+       "16": "front"
+      }
+     }
+    },
+    {
+     "name": "北改札口",
+     "exits": [
+      "2"
+     ],
+     "up": [
+      11
+     ],
+     "down": [
+      8
+     ],
+     "out": {
+      "up": {
+       "11": "front"
+      },
+      "down": {
+       "8": "rear"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "move": "down"
   },
   "M01": {
    "doorsPerTrain": 18,
@@ -5434,7 +7241,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "中改札口",
@@ -5449,7 +7264,17 @@
      "down": [
       11,
       12
-     ]
+     ],
+     "out": {
+      "up": {
+       "7": "rear",
+       "8": "rear"
+      },
+      "down": {
+       "11": "front",
+       "12": "front"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -5463,10 +7288,21 @@
      "down": [
       4,
       5
-     ]
+     ],
+     "out": {
+      "up": {
+       "14": "front",
+       "15": "front"
+      },
+      "down": {
+       "4": "rear",
+       "5": "rear"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "move": "up"
   },
   "M02": {
    "doorsPerTrain": 18,
@@ -5513,8 +7349,51 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "北改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [],
+     "down": [
+      4,
+      14
+     ],
+     "out": {
+      "down": {
+       "4": "rear",
+       "14": "front"
+      }
+     }
+    },
+    {
+     "name": "南改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      4,
+      14
+     ],
+     "down": [],
+     "out": {
+      "up": {
+       "4": "rear",
+       "14": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M04": {
    "doorsPerTrain": 18,
@@ -5564,7 +7443,15 @@
      ],
      "down": [
       16
-     ]
+     ],
+     "out": {
+      "up": {
+       "2": "front"
+      },
+      "down": {
+       "16": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -5578,10 +7465,20 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "17": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M07": {
    "doorsPerTrain": 18,
@@ -5642,7 +7539,15 @@
      "down": [
       14,
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -5656,10 +7561,20 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "M08": {
    "doorsPerTrain": 18,
@@ -5708,8 +7623,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      6,
+      13
+     ],
+     "down": [
+      6,
+      13
+     ],
+     "out": {
+      "up": {
+       "6": "rear",
+       "13": "front"
+      },
+      "down": {
+       "6": "rear",
+       "13": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "M09": {
    "doorsPerTrain": 18,
@@ -5770,7 +7715,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "西改札口",
@@ -5785,10 +7738,20 @@
      "down": [
       1,
       2
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "M10": {
    "doorsPerTrain": 18,
@@ -5839,7 +7802,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "西改札口",
@@ -5852,10 +7823,20 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M12": {
    "doorsPerTrain": 18,
@@ -5917,7 +7898,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "西改札口",
@@ -5933,10 +7922,20 @@
      "down": [
       6,
       11
-     ]
+     ],
+     "out": {
+      "up": {
+       "12": "front"
+      },
+      "down": {
+       "6": "rear"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "M13": {
    "doorsPerTrain": 18,
@@ -6006,7 +8005,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "西改札口",
@@ -6022,10 +8029,22 @@
       4,
       8,
       11
-     ]
+     ],
+     "out": {
+      "up": {
+       "8": "rear",
+       "15": "front"
+      },
+      "down": {
+       "4": "rear",
+       "11": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "M14": {
    "doorsPerTrain": 18,
@@ -6082,8 +8101,41 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3"
+     ],
+     "up": [
+      5,
+      6,
+      13
+     ],
+     "down": [
+      6,
+      13,
+      14
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "6": "rear",
+       "13": "front"
+      },
+      "down": {
+       "6": "rear",
+       "13": "front",
+       "14": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M15": {
    "doorsPerTrain": 18,
@@ -6130,8 +8182,36 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      7,
+      14
+     ],
+     "down": [
+      5,
+      12
+     ],
+     "out": {
+      "up": {
+       "7": "rear",
+       "14": "front"
+      },
+      "down": {
+       "5": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M16": {
    "doorsPerTrain": 18,
@@ -6178,8 +8258,36 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      6,
+      14
+     ],
+     "down": [
+      5,
+      13
+     ],
+     "out": {
+      "up": {
+       "6": "rear",
+       "14": "front"
+      },
+      "down": {
+       "5": "rear",
+       "13": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M18": {
    "doorsPerTrain": 18,
@@ -6236,8 +8344,41 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3"
+     ],
+     "up": [
+      1,
+      11,
+      17
+     ],
+     "down": [
+      2,
+      8,
+      18
+     ],
+     "out": {
+      "up": {
+       "1": "front",
+       "11": "front",
+       "17": "front"
+      },
+      "down": {
+       "2": "rear",
+       "8": "rear",
+       "18": "rear"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "M19": {
    "doorsPerTrain": 18,
@@ -6294,8 +8435,40 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      3,
+      6,
+      14
+     ],
+     "down": [
+      5,
+      13,
+      16
+     ],
+     "out": {
+      "up": {
+       "3": "rear",
+       "6": "rear",
+       "14": "front"
+      },
+      "down": {
+       "5": "rear",
+       "13": "front",
+       "16": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M21": {
    "doorsPerTrain": 18,
@@ -6342,8 +8515,36 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      7,
+      15
+     ],
+     "down": [
+      4,
+      12
+     ],
+     "out": {
+      "up": {
+       "7": "rear",
+       "15": "front"
+      },
+      "down": {
+       "4": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "M22": {
    "doorsPerTrain": 18,
@@ -6390,8 +8591,37 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3"
+     ],
+     "up": [
+      7,
+      16
+     ],
+     "down": [
+      4,
+      12
+     ],
+     "out": {
+      "up": {
+       "7": "rear",
+       "16": "front"
+      },
+      "down": {
+       "4": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "M24": {
    "doorsPerTrain": 18,
@@ -6438,8 +8668,36 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      6,
+      12
+     ],
+     "down": [
+      6,
+      12
+     ],
+     "out": {
+      "up": {
+       "6": "rear",
+       "12": "front"
+      },
+      "down": {
+       "6": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M25": {
    "doorsPerTrain": 18,
@@ -6486,8 +8744,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      6,
+      12
+     ],
+     "down": [
+      6,
+      12
+     ],
+     "out": {
+      "up": {
+       "6": "rear",
+       "12": "front"
+      },
+      "down": {
+       "6": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "M26": {
    "doorsPerTrain": 18,
@@ -6538,8 +8826,34 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      10
+     ],
+     "down": [
+      12
+     ],
+     "out": {
+      "up": {
+       "10": "rear"
+      },
+      "down": {
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M27": {
    "doorsPerTrain": 18,
@@ -6586,8 +8900,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      5,
+      12
+     ],
+     "down": [
+      6,
+      13
+     ],
+     "out": {
+      "up": {
+       "5": "rear",
+       "12": "front"
+      },
+      "down": {
+       "6": "rear",
+       "13": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "M28": {
    "doorsPerTrain": 18,
@@ -6644,8 +8988,38 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      6,
+      13
+     ],
+     "down": [
+      7,
+      13,
+      14
+     ],
+     "out": {
+      "up": {
+       "6": "rear",
+       "13": "front"
+      },
+      "down": {
+       "7": "rear",
+       "13": "front",
+       "14": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "E02": {
    "doorsPerTrain": 18,
@@ -6696,8 +9070,43 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+     ],
+     "up": [
+      2,
+      5,
+      10
+     ],
+     "down": [
+      9,
+      13,
+      16
+     ],
+     "out": {
+      "up": {
+       "2": "rear",
+       "5": "front",
+       "10": "front"
+      },
+      "down": {
+       "9": "rear",
+       "13": "rear",
+       "16": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "right",
+   "move": "up"
   },
   "E03": {
    "doorsPerTrain": 18,
@@ -6748,7 +9157,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -6761,10 +9178,20 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "E04": {
    "doorsPerTrain": 18,
@@ -6811,7 +9238,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -6824,10 +9259,20 @@
      ],
      "down": [
       1
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "E05": {
    "doorsPerTrain": 18,
@@ -6874,8 +9319,36 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2"
+     ],
+     "up": [
+      7,
+      14
+     ],
+     "down": [
+      5,
+      12
+     ],
+     "out": {
+      "up": {
+       "7": "rear",
+       "14": "front"
+      },
+      "down": {
+       "5": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "E06": {
    "doorsPerTrain": 18,
@@ -6927,8 +9400,40 @@
      ]
     }
    ],
-   "gates": [],
-   "transfers": []
+   "gates": [
+    {
+     "name": "改札口",
+     "exits": [
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "up": [
+      6,
+      13
+     ],
+     "down": [
+      4,
+      5,
+      12
+     ],
+     "out": {
+      "up": {
+       "6": "rear",
+       "13": "front"
+      },
+      "down": {
+       "4": "rear",
+       "5": "rear",
+       "12": "front"
+      }
+     }
+    }
+   ],
+   "transfers": [],
+   "doorSide": "left",
+   "move": "up"
   },
   "E07": {
    "doorsPerTrain": 18,
@@ -6988,7 +9493,15 @@
      ],
      "down": [
       18
-     ]
+     ],
+     "out": {
+      "up": {
+       "1": "front"
+      },
+      "down": {
+       "18": "rear"
+      }
+     }
     },
     {
      "name": "南改札口",
@@ -7003,10 +9516,19 @@
      "down": [
       1,
       3
-     ]
+     ],
+     "out": {
+      "up": {
+       "18": "rear"
+      },
+      "down": {
+       "1": "front"
+      }
+     }
     }
    ],
-   "transfers": []
+   "transfers": [],
+   "move": "up"
   }
  },
  "exits": {

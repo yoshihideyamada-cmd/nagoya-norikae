@@ -5,6 +5,36 @@ function svg(tag,attrs,text){
  return node
 }
 
+export function gateDiagram(board,{side,out,title,detail}){
+ const {door,car,doorsPerTrain,doorsPerCar}=board
+ const above=side==='right',level=out==='level'
+ const trainY=above?66:18,platformY=above?21:63
+ const x=52+216*(door-.5)/doorsPerTrain
+ const y=trainY+(above?-12:12)
+ const gateX=level?x:out==='front'?21:299
+ const map=svg('svg',{class:'gateDiagram',viewBox:'0 0 320 84',role:'img',
+  'aria-label':'前が左の電車。前から'+car+'両目の'+door+'番ドアから改札へ。'+title+'。'+detail})
+ const label=(x,y,text,fill='currentColor')=>svg('text',{x,y:y+5,fill},text)
+ map.append(svg('rect',{x:0,y:platformY-20,width:320,height:40,rx:8,fill:'var(--field)'}),
+  label(21,trainY,'前'),label(299,trainY,'後ろ'))
+ const width=216*doorsPerCar/doorsPerTrain
+ for(let i=0;i<doorsPerTrain/doorsPerCar;i++){
+  const left=52+i*width
+  map.append(svg('path',{fill:i+1===car?'var(--accent)':'var(--line)',
+   d:'M'+(left+1)+' '+(trainY+9)+'v-6q0 -15 '+(i?4:14)+' -15H'+(left+width-4)+'q3 0 3 3v18q0 3 -3 3H'+(left+4)+'q-3 0 -3 -3Z'}))
+ }
+ const sign=Math.sign(gateX-x)
+ const tip=gateX-sign*24
+ const dy=above?-1:1
+ const arrow=level?'M'+x+' '+y+'v'+(16*dy)+'m-5 '+(-5*dy)+'l5 '+(5*dy)+'l5 '+(-5*dy):
+  'M'+x+' '+y+'V'+platformY+'H'+tip+'m'+(-6*sign)+' -6l'+(6*sign)+' 6l'+(-6*sign)+' 6'
+ map.append(svg('path',{d:arrow,stroke:'currentColor','stroke-width':3}),
+  svg('circle',{cx:x,cy:y,r:5,fill:'var(--accent)',stroke:'#111418','stroke-width':2}),
+  svg('rect',{x:gateX-19,y:platformY-13,width:38,height:26,rx:5,fill:'var(--button)'}),
+  label(gateX,platformY,'改札','var(--on)'))
+ return map
+}
+
 export function diagram({nodes,edges,shops={}},way,large=false){
  const ids=[way.start,...way.path.map(p=>p.id)]
  const route=ids.map(id=>nodes[id])

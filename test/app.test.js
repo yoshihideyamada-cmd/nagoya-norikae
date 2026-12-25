@@ -49,6 +49,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const $=id=>ids[id]??=new Element()
  let reads=0,locations=0
  const railExits={stations:[]}
+ const guide=JSON.parse(fs.readFileSync('data/station-guide.json'))
  let railTimes
  const directions=[]
  const mall=JSON.parse(fs.readFileSync('data/underground.json'))
@@ -81,6 +82,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
    }}]})}
    if(offline&&url.startsWith('https://places.'))throw Error()
    if(url==='./data/rail-exits.json')return {json:async()=>railExits}
+   if(url==='./data/station-guide.json')return {json:async()=>guide}
    if(url==='./data/shortcut.json')return {json:async()=>({url:shortcut})}
    if(url.startsWith('https://places.googleapis.com/v1/places/mock?'))return {
     ok:true,json:async()=>({location:{latitude:point.lat,longitude:point.lon}})
@@ -154,11 +156,20 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('station1').value,'伏見')
  assert.match($('result').text,/鶴舞線への階段の近く/)
  $('source').value='栄→東山線→名古屋 6番出口'
+ const south=guide.platforms.H08.gates.find(g=>g.name==='南改札口')
+ const out=south.out
+ delete south.out
  $('read').click()
  assert.match($('result').text,/高畑.*前から6両目18番ドア.*名古屋で降りるホームを、電車の後ろの方向へ進む南改札口を出る/)
+ south.out=out
+ $('source').value='栄→東山線→名古屋 6番出口'
+ $('read').click()
+ assert.match($('result').text,/名古屋で降りる降りたら右へ電車の後ろのほうへ、ホームの端まで歩く。階段を上がる.*南改札口を出る/)
+ assert.doesNotMatch($('result').text,/ホームを、/)
  $('source').value='栄→東山線→名古屋→桜通線→太閤通'
  $('read').click()
  assert.match($('result').text,/桜通線への階段の近く.*名古屋で乗り換え東山線→桜通線①階段で中改札口の階へ.*③続けて階段で、桜通線のホームへ改札は出ません駅の案内板も見てください桜通線/)
+ assert.doesNotMatch($('result').firstChild.text,/降りたら|ホームの端まで歩く/)
  $('source').value='栄→東山線→名古屋→名鉄名古屋本線→名鉄岐阜'
  $('read').click()
  assert.match($('result').text,/前から6両目18番ドア.*南改札口の近く.*後ろの方向へ進む名古屋で乗り換え東山線→名鉄線①南改札口を出る②「名鉄線」の案内板のほうへ進む③名鉄名古屋駅の北改札口に入り.*名鉄 名古屋本線/)
@@ -167,6 +178,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   $('read').click()
   return $('result').text
  }
+ assert.match(readRoute('金山→名城線右回り→栄'),/前から6両目18番ドア.*栄で降りる降りたら左へ電車の後ろのほう。エスカレーターか階段を上がる.*南改札口を出る/)
+ assert.match(readRoute('08:10 発 金山 名古屋市営名城線右回り 3番ホーム 右側のドアが開きます 時刻表 4駅 08:19 着 栄'),/右のドアが開きます降りたら右へ/)
+ assert.match(readRoute('高岳→桜通線→車道 1番出口'),/改札口を出る.*1番出口から外へ/)
  for(const [dir,door,ev,where] of [['右',10,11,'中央'],['左',1,1,'いちばん前']]){
   const text='名古屋→東山線→栄→名城線'+dir+'回り→大曽根'
   const result=readRoute(text)
@@ -812,7 +826,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(choices.text,/栄　徒歩前回太田川　車・送迎/)
  await choices.children[1].click()
  $('clear').click()
- for(const [i,by,text] of [[1,'bicycling','自転車'],[3,'transit','バス。のりばは駅の案内板で確認']]){
+ for(const [i,by,text] of [[1,'bicycling','自転車'],[2,'driving','車・送迎'],[3,'transit','バス。のりばは駅の案内板で確認']]){
   edit().children[1].children[i].click()
   savePlace()
   $('home').click()
@@ -820,7 +834,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   $('source').value='名古屋 11:00 →東山線→ 栄 11:05'
   await $('read').click()
   assert(result.text.includes('ここから'+text))
-  if(i===3)assert.match(result.text,/栄バスターミナル/)
+  assert.match(result.text,/栄で降りる降りたら[左右]へ/)
+  if(i===3)assert.match(result.text,/降りたら[左右]へ.*栄バスターミナル/)
   assert.doesNotMatch(result.text,/歩く道|歩いて約/)
   map()
   assert.equal(url.searchParams.get('travelmode'),by)

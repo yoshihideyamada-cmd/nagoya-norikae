@@ -18,11 +18,35 @@ export function nearestExit(exits,gates,target,arrival){
   .map(([number,p])=>({number,...p,m:distance(p,target)})).sort((a,b)=>a.m-b.m)
  const first=sorted[0],best=sorted.find(p=>isOpen(p,arrival))
  const closed=first&&first!==best?first:null
- const partial=!gates.length||gates.some(g=>g.exits.some(n=>!sorted.some(p=>p.number===n)))
+ const partial=!gates.length||gates.some(g=>!g.exits.length||g.exits.some(n=>!sorted.some(p=>p.number===n)))
  return {best,closed,partial}
 }
 
 const centerFirst=count=>(a,b)=>Math.abs(2*a-count-1)-Math.abs(2*b-count-1)
+export function exitGate(platform,dir,number,elevator=false){
+ const matches=platform?.gates.filter(g=>g.exits.includes(number))||[]
+ return matches.find(g=>elevator&&g[dir].some(n=>platform[dir].some(x=>x.door===n&&x.by.includes('ev'))))
+  ||matches.find(g=>g[dir].length)||matches[0]
+}
+
+export function gateApproach(platform,dir,gateName,board,reportedSide){
+ if(!board?.door||board.approximate)return
+ const gate=platform?.gates.find(g=>g.name===gateName)
+ const out=gate?.out?.[dir]?.[board.door]
+ if(!out)return
+ const side=({'左':'left','右':'right'})[reportedSide]||platform.doorSide
+ if(out==='level')return {side,out,title:'すぐ横に改札',detail:'階段は使いません'}
+ const by=platform[dir].find(x=>x.door===board.door)?.by
+ const equipment=[by?.includes('es')&&'エスカレーター',by?.includes('st')&&'階段'].filter(Boolean)
+ if(!equipment.length||!platform.move)return
+ const stairs=equipment.join('か')+'を'+(platform.move==='up'?'上がる':'下りる')
+ const toward='電車の'+(out==='front'?'前':'後ろ')+'のほう'
+ const right=(side==='left')===(out==='front')
+ const title=side?'降りたら'+(right?'右':'左')+'へ':toward+'へ'
+ const walk=gate.walk?.[dir]
+ const detail=(side?toward+(walk?'へ、':'。'):'')+(walk?'ホームの端まで歩く。':'')+stairs
+ return {side,out,title,detail}
+}
 function platformWalk(platform,dir,gate,door){
  if(!gate?.walk?.[dir])return {}
  const offset=door-(platform.doorsPerTrain+1)/2
@@ -52,7 +76,7 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,ex
   doors=gate?.[dir]
   reason=(exit?'駅の'+exit+'番出口に通じる':'')+gateName+'が近い'
  }else if(exit){
-  gate=gates.find(g=>g.exits.includes(exit))
+  gate=exitGate(platform,dir,exit)
   if(gate){doors=gate[dir];reason='駅の'+exit+'番出口に通じる'+gate.name+'が近い'}
  }
  if(!doors?.length&&(gateName||gate||target)){
@@ -135,7 +159,7 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator,route){
  const boardFor=options=>boarding(platform,dir,{target,exits:guide.exits[to.name],elevator,...options})
  const single=gates.length===1?gates[0].name:undefined
  function soleGate(){
-  return {board:boardFor({gateName:single}),way:{steps:[single+'を出る']}}
+  return {board:boardFor({gateName:single}),way:{gate:single,steps:[single+'を出る']}}
  }
  if(next){
   const board=transfer&&boardFor({transfer,elevator:route?elevator&&!!route.lift:elevator,liftRoute:elevator&&route?.lift})
@@ -145,16 +169,16 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator,route){
   return {board:boardFor({target:next.from})}
  }
  if(!target)return single?soleGate():{needsGoal:true}
+ const numbered=gates.some(g=>g.exits.length)
  const local=Object.fromEntries(Object.entries(guide.exits[to.name]||{}).filter(([n])=>
-  !gates.length||gates.some(g=>g.exits.includes(n))))
+  !numbered||gates.some(g=>g.exits.includes(n))))
  const near=nearestExit(local,gates,target,time)
  const way=graph.lookup(to,target,time)
  if(way?.direct||way?.center)return {way,board:boardFor({gateName:way.gate})}
  const exits=graph.outdoor(to,target,time)
  for(const [number,origin] of Object.entries(local)){
   if(!isOpen(origin,time)||!Number.isFinite(distance(origin,target)))continue
-  const matches=gates.filter(g=>g.exits.includes(number))
-  const gate=matches.find(g=>elevator&&hasLift(g))||matches.find(g=>g[dir].length)||matches[0]
+  const gate=exitGate(platform,dir,number,elevator)
   const steps=gate?[gate.name+'を出る']:[]
   steps.push('駅の'+number+'番出口から外へ出る')
   exits.push({number,origin,label:number+'番出口',way:{gate:gate?.name,steps}})
