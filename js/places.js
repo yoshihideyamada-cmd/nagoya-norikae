@@ -1,6 +1,34 @@
 export function distance(a,b){
  return Math.hypot((a.lat-b.lat)*111195,(a.lon-b.lon)*111195*Math.cos((a.lat+b.lat)*Math.PI/360))
 }
+const minutes=meters=>meters*1.3/67
+export const busKey=name=>norm(name).replace(/\((?:[^()]*県|名古屋市営[^()]*|ばす停)\)|〔[^〕]*〕/g,'').replace(/[ゖけ]/g,'が')
+export function busCandidates(goal,nearest,stops){
+ if(!goal||goal.stationKeys||goal.center||goal.ways||goal.exitNumber||
+    !Number.isFinite(goal.lat)||!Number.isFinite(goal.lon))return []
+ const train=minutes(nearest??Infinity)
+ if(train<12)return []
+ const rows=[]
+ for(const station of stops){
+  if(station.count<20)continue
+  const meters=distance(goal,station),walk=minutes(meters)
+  if(walk<=10&&train-walk>=8)rows.push({station,meters,score:walk+Math.min(20,500/station.count)})
+ }
+ rows.sort((a,b)=>a.score-b.score)
+ const seen=new Set()
+ return rows.filter(({station})=>{
+  const key=busKey(station.name)
+  if(seen.has(key))return false
+  seen.add(key)
+  return true
+ }).slice(0,3)
+}
+export function busArrival(name,selected,goal,stops){
+ const key=busKey(name)
+ if(selected?.bus&&key===busKey(selected.name)&&Number.isFinite(selected.lat))return selected
+ return stops.filter(s=>busKey(s.name)===key&&goal&&minutes(distance(s,goal))<=10)
+  .sort((a,b)=>distance(a,goal)-distance(b,goal))[0]||{name,bus:true}
+}
 const facilities={
  大須観音:'大須商店街 おおすしょうてんがい',
  東山公園:'東山動植物園 ひがしやまどうしょくぶつえん',名古屋港:'名古屋港水族館 なごやこうすいぞくかん',

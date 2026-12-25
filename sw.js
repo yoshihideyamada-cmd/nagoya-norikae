@@ -1,8 +1,8 @@
 const prefix='nagoya-norikae-'
-const version='fb7df8fcace8db6d'
+const version='888ff5ecb61e8a45'
 const cacheName=prefix+version
 const assets=['./','./index.html','./about.html','./setup.html','./js/setup.js','./css/style.css','./manifest.webmanifest','./js/boot.js',
- './js/update.js','./js/shortcut.js','./js/diagram.js','./data/shortcut.json',
+ './js/update.js','./js/shortcut.js','./js/diagram.js','./data/shortcut.json','./data/bus-stops.json',
  './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/lines.js','./js/guide.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/google.js','./js/settings.js','./js/install.js',
  './data/transfers.json','./data/stations.json','./data/rail-exits.json','./data/station-guide.json','./data/underground.json','./icons/sign.svg','./icons/sign-180.png','./icons/sign-192.png','./icons/sign-512.png']
 self.addEventListener('install',e=>e.waitUntil((async()=>{

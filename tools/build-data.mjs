@@ -67,7 +67,15 @@ for(const t of transfers.terminals){
   for(const k of ['board','exit'])assert(!(k in w)||string(w[k]),t.name)
  }
 }
-const files={transfers,'rail-exits':railExits,stations:{stops,lines,through,railStations,positions,links,navitimeNames:read('navitime-names')},
+const busStops=read('bus-stops')
+assert(list(busStops.stops))
+for(const row of busStops.stops){
+ assert(Array.isArray(row)&&row.length===5)
+ const [name,lat,lon,count,routes]=row
+ assert(string(name)&&Number.isFinite(lat)&&Math.abs(lat)<=90&&Number.isFinite(lon)&&Math.abs(lon)<=180)
+ assert(Number.isInteger(count)&&count>=0&&strings(routes),name)
+}
+const files={'bus-stops':busStops,transfers,'rail-exits':railExits,stations:{stops,lines,through,railStations,positions,links,navitimeNames:read('navitime-names')},
  'station-guide':guide,underground:read('underground'),shortcut:read('shortcut'),google:{key:''}}
 let size=0
 for(const [name,value] of Object.entries(files)){

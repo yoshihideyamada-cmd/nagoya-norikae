@@ -1,13 +1,36 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {places} from '../js/places.js'
+import {places,busCandidates,busArrival} from '../js/places.js'
 import {network} from '../js/lines.js'
 import {nearby} from '../js/search.js'
 
 const data=JSON.parse(fs.readFileSync('data/stations.json'))
 const net=network(data,places(data))
 const station=name=>net.stations.find(g=>g.name===name)
+
+test('バス停は駅徒歩12分、短縮8分、徒歩10分、本数20を含む',()=>{
+ const goal={lat:0,lon:0}
+ const meters=min=>min*67/1.3
+ const stop=(min,count=20,name='光ケ丘')=>({name,bus:true,lat:meters(min)/111195,lon:0,count})
+ const eligible=(rail,walk,count)=>busCandidates(goal,meters(rail),[stop(walk,count)]).length
+ assert.equal(eligible(12,4),1)
+ assert.equal(eligible(11.99,1),0)
+ assert.equal(eligible(12,4.01),0)
+ assert.equal(eligible(18,10),1)
+ assert.equal(eligible(19,10.01),0)
+ assert.equal(eligible(20,1,19),0)
+ const stops=[stop(1),stop(2,100,'東'),stop(3,100,'東'),stop(1,50,'西'),stop(2,20,'北')]
+ const rows=busCandidates(goal,undefined,stops)
+ assert.deepEqual(rows.map(r=>r.station.name),['東','西','光ケ丘'])
+ assert.equal(rows[2].score,21)
+ for(const extra of [{stationKeys:['駅']},{center:'地下街'},{ways:[]},{exitNumber:1},{lat:undefined}]){
+  assert.deepEqual(busCandidates({...goal,...extra},undefined,stops),[])
+ }
+ assert.equal(busArrival('光が丘（愛知県）(名古屋市営)',null,goal,stops),stops[0])
+ assert.equal(busArrival('光ヶ丘〔名古屋市営〕',stops[0],goal,[]),stops[0])
+ assert.equal(busArrival('光ヶ丘',null,goal,[stop(11)]).lat,undefined)
+})
 
 test('乗換NAVITIMEは駅名なしの直接リンク',()=>{
  const html=fs.readFileSync('index.html','utf8')

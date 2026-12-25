@@ -22,7 +22,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const ids={},store=new Map(),requests=[]
  const events={},location=new URL('https://example.org/nagoya/'),base=location.href
  const state={nagoyaMigrated:true}
- let shortcut='',offline=false
+ let shortcut='',offline=false,noBus=false
  const queries=[]
  const fire=(input,type,props={})=>input.dispatchEvent(Object.assign(new Event(type),props))
  class Element extends EventTarget{
@@ -70,6 +70,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   Option:class extends Element{constructor(text,value){super();this.textContent=text;this.value=value}},
   fetch:async (url,options)=>{
    requests.push(url)
+   if(noBus&&url==='./data/bus-stops.json')throw Error()
    if(url.endsWith(':computeRoutes'))return new Promise(resolve=>directions.push({
     body:JSON.parse(options.body),reply:data=>resolve({ok:true,json:async()=>data})
    }))
@@ -924,4 +925,78 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await $('read').click()
  assert.equal($('routePicker').open,false)
  assert.match($('status').text,/09:00.*09:05/)
+ $('clear').click()
+ const school={name:'愛知中学校',lat:35.17785,lon:136.97646}
+ ids.placeInput=new Element()
+ ids.goal=new Element()
+ const registeredStation=JSON.parse(fs.readFileSync('data/stations.json')).stops.find(s=>s.name==='自由ヶ丘')
+ const stationId=[registeredStation.name,registeredStation.lat,registeredStation.lon].join('/')
+ store.set('nagoya-fav',JSON.stringify([{place:school},{place:home},{home:true,place:school,stations:[{id:stationId,by:'walking'}]}]))
+ await import('../js/app.js?cityBus')
+ await $('home').click()
+ assert.equal($('to').value,'自由ヶ丘')
+ assert.match($('arrivals').text,/自由ヶ丘.*光ケ丘バス停/)
+ $('clear').click()
+ await $('favorites').firstChild.firstChild.click()
+ assert.equal($('to').value,'光ケ丘（バス停）')
+ assert.equal($('arrivalTitle').text,'降りる所')
+ assert.match($('arrivals').firstChild.text,/光ケ丘バス停・約147m/)
+ $('arrivals').children.find(b=>b.text.startsWith('自由ヶ丘駅・')).click()
+ assert.equal($('to').value,'自由ヶ丘')
+ assert.equal($('busReason').hidden,true)
+ await import('../js/app.js?manualRail')
+ assert.equal($('to').value,'自由ヶ丘')
+ $('arrivals').firstChild.click()
+ $('from').value='金山'
+ $('from').oninput()
+ $('departure').firstChild.children[1].firstChild.click()
+ $('navitime').click()
+ assert.equal(writes.at(-1),'光ケ丘')
+ assert.match($('busHint').text,/光ケ丘.*名古屋市営/)
+ await import('../js/app.js?busRestore')
+ assert.equal($('to').value,'光ケ丘（バス停）')
+ const train='▽08:00発【金山（愛知県）】\n｜ＪＲ東海道本線\n△08:05着【名古屋】\n｜徒歩\n'
+ const cityBus='▽08:15発【名古屋駅（バス停）】\n｜名古屋市営バス 基幹２\n｜３番のりば 猪高車庫行\n▼08:42着【光ヶ丘〔名古屋市営〕】'
+ location.hash='#t='+encodeURIComponent(train+cityBus)
+ await events.hashchange()
+ assert.match(result.text,/金山駅で乗る.*名古屋で降りる.*バス乗り場へ.*桜通口.*08:15.*基幹2.*3番のりば.*猪高車庫行.*08:42.*光ケ丘で降りる.*愛知中学校.*バスを降りた → 地図/s)
+ const walkingOrigin=()=>new URL(result.children.at(-1).children.at(-1).children.at(-1).href).searchParams.get('origin')
+ assert.equal(walkingOrigin(),'35.17917,136.97646')
+ await import('../js/app.js?busGuide')
+ assert.match(result.text,/桜通口.*光ケ丘で降りる/s)
+ assert.equal(walkingOrigin(),'35.17917,136.97646')
+ $('summary').click()
+ assert.equal($('to').value,'光ケ丘（バス停）')
+ $('source').value='▽08:00発【金山】\n｜地下鉄名城線左回り\n△08:25着【自由ヶ丘】\n｜徒歩\n▽08:29発【地下鉄自由ケ丘】\n｜名古屋市営バス 星丘11 星ケ丘行\n▼08:33着【光が丘（愛知県）】'
+ await $('read').click()
+ assert.match(result.text,/名城線.*自由ヶ丘で降りる.*バス乗り場は駅の案内板で確認.*地下鉄自由ケ丘.*星丘11 星ケ丘行.*光ケ丘で降りる/s)
+ assert.doesNotMatch(result.text,/番出口/)
+ store.set('nagoya-places-key','dummy')
+ $('source').value=cityBus.replace('名古屋駅（バス停）','名古屋駅')
+ await $('read').click()
+ assert.match(result.text,/名古屋駅.*基幹2.*光ケ丘で降りる.*歩く道/s)
+ assert.deepEqual(directions.at(-1).body.origin.location.latLng,{latitude:35.17917,longitude:136.97646})
+ directions.at(-1).reply(response('バス停からの道順'))
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.match(result.text,/光ケ丘で降りる.*バス停からの道順.*愛知中学校/s)
+ store.delete('nagoya-places-key')
+ $('source').value=cityBus.replace('光ヶ丘','希望ケ丘四丁目')
+ await $('read').click()
+ assert.equal(walkingOrigin(),'35.17899,136.97419')
+ $('source').value=cityBus.replace('光ヶ丘','不明な停留所')
+ await $('read').click()
+ assert.match(result.text,/不明な停留所.*で降りる.*バスを降りた → 地図/s)
+ assert.doesNotMatch(result.text,/歩く道/)
+ $('source').value='▽08:00発【金山】\n｜地下鉄名城線左回り\n▼08:25着【自由ヶ丘】'
+ await $('read').click()
+ assert.match(result.text,/自由ヶ丘で降りる.*愛知中学校.*出口を出た → 地図/s)
+ $('clear').click()
+ await $('favorites').children[1].firstChild.click()
+ assert.equal($('to').value,'栄')
+ assert.doesNotMatch($('arrivals').text,/バス停/)
+ $('clear').click()
+ noBus=true
+ await import('../js/app.js?withoutBus')
+ await $('favorites').firstChild.firstChild.click()
+ assert.equal($('to').value,'自由ヶ丘')
 })

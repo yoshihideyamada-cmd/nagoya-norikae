@@ -1,5 +1,5 @@
 import {choices} from './lines.js'
-import {norm} from './places.js'
+import {norm,busKey} from './places.js'
 
 const terminalAt=(net,name)=>name&&net.terminals?.find(t=>[t.name,...t.aliases].some(s=>norm(name).startsWith(norm(s))))
 
@@ -10,6 +10,11 @@ const exit=/(?:([A-Z]?\d+[a-z]?)番?出口|出口\s*([A-Z]?\d+[a-z]?))/i
 const last=(s,re)=>[...s.matchAll(re)].at(-1)?.[0]
 const unsupported=s=>/バス|新幹線|リニモ|あおなみ線|ゆとりーとライン|[一-龥ぁ-んァ-ヶa-zA-Z]+線/.test(s.replace(platform,''))
 const warning='ここが読み取れませんでした'
+function busSegment(node,body){
+ if(!/名古屋市営バス|市バス/.test(body))return
+ node.busRide=body.trim().replace(/\s+/g,' ')
+ node.busFrom=node.label||node.name
+}
 
 // 乗換NAVITIME のコピーでは時刻付きの【駅名】だけが区間の境界。
 function navitime(text,net,names,lines){
@@ -27,7 +32,8 @@ function navitime(text,net,names,lines){
   const pref=station.match(/\(([^()]+県)\)$/)?.[1]
   const name=station.replace(/\([^()]+県\)$/,'').replace(/駅$/,'')
   const prior=nodes.at(-1)
-  if(prior?.name===name&&departure&&prior.kind==='着'){
+  if(prior?.name===name&&departure&&prior.kind==='着'&&!rows.slice(start+1,i).some(s=>s.includes('徒歩'))){
+   prior.label=station
    prior.arrival=prior.time
    prior.time=departure
    prior.kind='発'
@@ -43,13 +49,14 @@ function navitime(text,net,names,lines){
    prior.platform=rows[start].match(platform)?.[0]||body.match(platform)?.[0]
    prior.bound=body.split(/\s+/).find(s=>/行き?$/.test(s)&&!/急行$/.test(s))
    if(terminalAt(net,prior.name)||/徒歩|バス|新幹線/.test(body)||!op&&!line&&unsupported(body))prior.raw=raw.slice(start,i+1).join('\n')
+   busSegment(prior,body)
   }
-  nodes.push({name,candidates:(names.get(name)||[]).filter(g=>!pref||!g.pref||g.pref===pref),
+  nodes.push({name,label:station,candidates:(names.get(name)||[]).filter(g=>!pref||!g.pref||g.pref===pref),
    time:departure||arrival,arrival:departure?arrival:undefined,kind:departure?'発':'着'})
   start=i
  }
  if(!nodes.length)return
- if(count&&nodes.length-1!==(count==='なし'?1:parseInt(count,10)+1))errors.push('読み取りが合っているか確かめてください')
+ if(count&&nodes.slice(0,-1).filter(n=>!n.raw?.includes('徒歩')).length!==(count==='なし'?1:parseInt(count,10)+1))errors.push('読み取りが合っているか確かめてください')
  for(const [i,n] of nodes.entries())if(!n.candidates.length&&!n.raw&&!nodes[i-1]?.raw)errors.push(warning+'（'+n.name+'）')
  return resolve(nodes,errors,net)
 }
@@ -66,7 +73,7 @@ function webRoutes(text,net,names,lines){
   const pref=label.match(/\(([^()]+県)\)$/)?.[1]
   const name=label.replace(/\([^()]+県\)$/,'').replace(/駅$/,'')
   const candidates=(names.get(name)||[]).filter(g=>!pref||!g.pref||g.pref===pref)
-  return {name,candidates,time,kind}
+  return {name,label,candidates,time,kind}
  }
  for(const [i,start] of events.entries()){
   const end=events[i+1],next=events[i+2]
@@ -74,7 +81,7 @@ function webRoutes(text,net,names,lines){
   const part=body.slice(start.index+start[0].length,end.index).trim()
   const [label,...words]=part.split(' ')
   const node=station(label,start[1],'発')
-  if(!words.length||!node.candidates.length&&!/番ホーム|時刻表|構内図|徒歩/.test(part)){
+  if(!words.length||!node.candidates.length&&!/番ホーム|時刻表|構内図|徒歩|バス/.test(part)){
    nodes=[]
    continue
   }
@@ -92,6 +99,7 @@ function webRoutes(text,net,names,lines){
   node.arrivalPlatform=segment.match(/(\d+(?:・\d+)*番ホーム)に到着/)?.[1]
   node.door=segment.match(/([左右])側?のドアが開きます/)?.[1]
   if(/徒歩|バス|新幹線/.test(segment)||!op&&!line&&unsupported(train))node.raw=part
+  busSegment(node,segment)
   nodes.push(node)
   const after=body.slice(end.index+end[0].length,next?.index)
   const transfer=next?.[2]==='発'&&!after.trim()
@@ -240,7 +248,7 @@ function resolve(nodes,errors,net){
  for(const [i,n] of nodes.entries()){
   const next=nodes[i+1]
   if(!next)continue
-  const terminal=terminalAt(net,n.name)
+  const terminal=terminalAt(net,n.name)||(n.busFrom&&busKey(n.busFrom)==='名古屋駅'&&terminalAt(net,'名古屋駅 市バスターミナル'))
   if(terminal&&n.raw)n.terminal=terminal
   // 「名鉄名古屋→東山線」のように地下鉄側の駅名が省かれた場合。
   if(!n.raw&&n.candidates.some(a=>!a.rail)&&n.hint?.line&&net.routes.some(r=>r.symbol&&r.name===n.hint.line)){
