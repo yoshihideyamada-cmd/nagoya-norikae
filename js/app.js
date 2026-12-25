@@ -10,9 +10,12 @@ import {diagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
 import {googleClient,session,outside,bindSearch} from './google.js'
 import {takeShare,shortcutURL} from './shortcut.js'
+import {holdUpdate} from './update.js'
 
 // データ読み込み中も URL からすぐに消し、目的地の復元開始後に処理する。
 let pendingShare=takeShare(),ready=false
+const finishStartup=holdUpdate(()=>$('source').value||(!destination&&!activeSlot&&$('goal').value)||
+ nodes.some(n=>n.name&&!n.station))
 window.addEventListener('hashchange',()=>{
  const text=takeShare()
  if(text===undefined)return
@@ -75,7 +78,6 @@ load('shortcut').then(config=>{
  }
  $('shortcut').append(link)
 }).catch(()=>{})
-try{navigator.serviceWorker?.register('./sw.js').catch(()=>{})}catch{}
 function chooseMap(target,retry){
  const dialog=el('dialog',null,'mapDialog')
  dialog.setAttribute('aria-label','ナビに使う地図アプリ')
@@ -1132,14 +1134,14 @@ if(Array.isArray(last?.stations)&&last.stations.length>=2){
  else if(g)chooseGoal(g,true)
 }
 draw()
-function receive(text){
+async function receive(text){
  if(text===undefined)return
- if(!text){
-  $('status').textContent='共有された文章を読み取れません。20,000文字以内の検索結果を送ってください。'
-  return
- }
- return parse(text)
+ const finish=holdUpdate()
+ try{
+  if(text)await parse(text)
+  else $('status').textContent='共有された文章を読み取れません。20,000文字以内の検索結果を送ってください。'
+ }finally{finish()}
 }
 ready=true
-receive(pendingShare)
+try{await receive(pendingShare)}finally{finishStartup()}
 pendingShare=undefined

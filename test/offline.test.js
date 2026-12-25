@@ -21,9 +21,9 @@ test('新規保存、旧版の時刻表キャッシュ削除、オフライン�
    },match:r=>set.has(new URL(r.url||r,scope).href)}
   }
  }
- const self={location:{href:scope+'sw.js'},registration:{scope},clients:{claim(){}},skipWaiting(){},
+ const self={location:{href:scope+'sw.js'},registration:{scope},clients:{claim(){},matchAll:async()=>[]},skipWaiting(){},
   addEventListener:(name,fn)=>events[name]=fn}
- vm.runInNewContext(fs.readFileSync('sw.js','utf8'),{self,caches,URL,Request})
+ vm.runInNewContext(fs.readFileSync('sw.js','utf8'),{self,caches,URL,Request,setTimeout,clearTimeout})
  for(const name of ['install','activate'])await new Promise(resolve=>events[name]({waitUntil:resolve}))
  assert(!entries.has(old))
  assert(entries.has('other'))
@@ -113,11 +113,28 @@ test('公開版 a40c941 からの更新は新しい一式の保存後に切り�
    }
   }
  }
+ const navigated=[],page=newPage()
+ let claimed=false
+ const clients={
+  claim(){claimed=true},
+  async matchAll({type}){
+   assert(claimed)
+   assert.equal(type,'window')
+   return ['index.html','about.html','../other/'].map(path=>({
+    url:new URL(path,scope).href,
+    postMessage(data,ports){
+     if(path==='about.html')page.events.message({data,ports})
+     else navigated.push('確認 '+path)
+    },
+    async navigate(url){navigated.push(url);throw Error('closed')}
+   }))
+  }
+ }
  function worker(file){
   const events={}
-  const self={location:{href:scope+'sw.js'},registration:{scope},clients:{claim(){}},skipWaiting(){},
+  const self={location:{href:scope+'sw.js'},registration:{scope},clients,skipWaiting(){},
    addEventListener:(name,fn)=>events[name]=fn}
-  vm.runInNewContext(fs.readFileSync(file,'utf8'),{self,caches,URL,Request})
+  vm.runInNewContext(fs.readFileSync(file,'utf8'),{self,caches,URL,Request,MessageChannel,setTimeout,clearTimeout})
   return {
    run:name=>new Promise(resolve=>events[name]({waitUntil:resolve})),
    request:path=>new Promise(resolve=>events.fetch({request:{url:scope+path,method:'GET',
@@ -127,6 +144,7 @@ test('公開版 a40c941 からの更新は新しい一式の保存後に切り�
  const old=worker('test/fixtures/published-sw.txt')
  await old.run('install')
  await old.run('activate')
+ claimed=false
  release='新版'
  const next=worker('sw.js')
  await next.run('install')
@@ -134,6 +152,106 @@ test('公開版 a40c941 からの更新は新しい一式の保存後に切り�
  const paths=['index.html','about.html','css/style.css','js/boot.js','js/app.js','js/install.js','js/google.js']
  for(const path of paths)assert.equal(await old.request(path),'公開版')
  await next.run('activate')
+ assert.deepEqual(navigated,['確認 index.html',scope+'index.html'])
+ assert.equal(await next.request('js/update.js'),fs.readFileSync('js/update.js','utf8'))
  assert.equal(entries.size,1)
  for(const path of paths)assert.equal(await next.request(path),fs.readFileSync(path,'utf8'))
+})
+
+function newPage(controlled=true,storage=new Map()){
+ const events={},elements={checkUpdate:{},updateStatus:{},version:{}},bars=[]
+ const listen=(name,fn)=>events[name]=fn
+ const worker=version=>({state:'activated',postMessage(data,[port]){
+  assert.equal(data.type,'version')
+  port.postMessage(version)
+ }})
+ const sw={controller:controlled?worker('abcdef12'):null,addEventListener:listen,
+  async register(url,options){
+   assert.equal(url,'./sw.js')
+   assert.equal(options.updateViaCache,'none')
+   return reg
+  }}
+ const reg={active:sw.controller,async update(){page.checks++;throw Error('offline')}}
+ const document={visibilityState:'visible',addEventListener:listen,getElementById:id=>elements[id],
+  querySelector:()=>null,body:{prepend:bar=>bars.push(bar)},
+  createElement:()=>({setAttribute(){},append(...items){this.items=items}})}
+ const page={events,elements,document,bars,reg,checks:0,reloads:0,
+  change(version='12345678'){
+   sw.controller=reg.active=worker(version)
+   events.controllerchange()
+   return new Promise(resolve=>setTimeout(resolve,10))
+  }}
+ const context={navigator:{serviceWorker:sw},window:{addEventListener:listen},document,MessageChannel,
+  location:{hash:'',reload:()=>page.reloads++},
+  sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}}
+ vm.runInNewContext(fs.readFileSync('js/update.js','utf8').replace('export function','function'),context)
+ page.hold=context.holdUpdate
+ return page
+}
+
+test('初回は再読込せず、新版ごとに一度だけ自動で再読込',async()=>{
+ const first=newPage(false)
+ await first.change()
+ assert.equal(first.reloads,0)
+ assert.equal(first.elements.version.textContent,'版 123456')
+ const storage=new Map(),page=newPage(true,storage)
+ await page.change()
+ assert.equal(page.reloads,1)
+ const again=newPage(true,storage)
+ await again.change()
+ assert.equal(again.reloads,0)
+ await again.change('98765432')
+ assert.equal(again.reloads,1)
+})
+
+test('入力中は帯から更新、共有の解析中は復帰しても待つ',async()=>{
+ const page=newPage()
+ page.document.activeElement={matches:()=>true}
+ await page.change()
+ assert.equal(page.reloads,0)
+ const [text,button]=page.bars[0].items
+ assert.equal(text,'新しくなりました')
+ assert.equal(button.textContent,'更新')
+ button.onclick()
+ assert.equal(page.reloads,1)
+ const share=newPage(),finish=share.hold(()=>true)
+ await share.change()
+ share.events.visibilitychange()
+ assert.equal(share.reloads,0)
+ finish()
+ assert.equal(share.bars.length,1)
+ share.events.pageshow({persisted:true})
+ assert.equal(share.reloads,1)
+})
+
+test('復帰時の確認をまとめ、オフラインでも操作でき、手動更新で最新版を確認',async()=>{
+ const page=newPage(),{checkUpdate,updateStatus}=page.elements
+ page.events.visibilitychange()
+ page.events.pageshow({persisted:true})
+ await checkUpdate.onclick()
+ assert.equal(page.checks,2)
+ assert.match(updateStatus.textContent,/確認できません/)
+ assert.equal(page.reloads,0)
+ page.reg.update=async()=>{}
+ await checkUpdate.onclick()
+ assert.equal(updateStatus.textContent,'最新です')
+ const finish=page.hold(()=>true)
+ page.reg.update=()=>page.change()
+ await checkUpdate.onclick()
+ assert.equal(page.reloads,0)
+ finish()
+ assert.equal(page.reloads,1)
+})
+
+test('ダイアログ内で更新を案内し、閉じた後も復帰まで待つ',async()=>{
+ const page=newPage()
+ let close,bar
+ page.document.querySelector=()=>({prepend:b=>bar=b,addEventListener:(_,fn)=>close=fn})
+ await page.change()
+ assert.equal(bar.items[0],'新しくなりました')
+ close()
+ assert.equal(page.bars[0],bar)
+ assert.equal(page.reloads,0)
+ page.events.visibilitychange()
+ assert.equal(page.reloads,1)
 })
