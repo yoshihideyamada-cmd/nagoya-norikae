@@ -215,7 +215,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.doesNotMatch($('result').text,/ホームを、/)
  $('source').value='栄→東山線→名古屋→桜通線→太閤通'
  $('read').click()
- assert.match($('result').text,/桜通線への階段の近く.*名古屋で乗り換え東山線→桜通線①階段で中改札口の階へ.*③続けて階段で、桜通線のホームへ改札は出ません駅の案内板も見てください桜通線/)
+ assert.match($('result').text,/桜通線への階段の近く.*名古屋で乗り換え東山線→桜通線①階段で中改札口の階へ.*③続けて階段で、桜通線のホームへ④桜通線 太閤通方面に乗る改札は出ません駅の案内板も見てください桜通線/)
  assert.doesNotMatch($('result').firstChild.text,/降りたら|ホームの端まで歩く/)
  $('source').value='栄→東山線→名古屋→名鉄名古屋本線→名鉄岐阜'
  $('read').click()
@@ -230,6 +230,12 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(readRoute('栄→名城線右回り→久屋大通 3A番出口'),/正面の階段へ階段を上がる.*南改札口を出る/)
  assert.match(readRoute('金山→名城線左回り→自由ヶ丘'),/前から2両目5番ドア.*降りたら左へすぐ近くのエスカレーターか階段を、電車の後ろのほうへ上がる/)
  assert.match(readRoute('金山→名城線右回り→栄'),/前から6両目18番ドア.*栄で降りる降りたら左へすぐ近くのエスカレーターか階段を、電車の後ろのほうへ上がる.*南改札口を出る/)
+ const kanayama='20:12 発 聚楽園 名鉄常滑・空港線 2・3番ホーム 1・2番ホームに到着 20:28 着 20:34 発 金山(愛知県) 名古屋市営名城線右回り 栄,大曽根方面 4番ホーム 20:43 着 栄'
+ assert.match(readRoute(kanayama),/2・3番のりば聚楽園駅で乗る20:12発.*金山で降りる20:28着 ・ 1・2番ホームに到着.*「中央改札口」.*中央改札を出る.*右へ.*北口.*地下1階.*南改札口.*地下2階.*4番のりばから、20:34発 名城線 栄,大曽根方面に乗る.*栄で降りる20:43着/)
+ $('lift').checked=true
+ assert.match(readRoute(kanayama),/「西改札口」.*エレベーターで1階へ.*西改札を出る.*地下鉄行きエレベーターで地下1階.*南改札口.*エレベーターで地下2階.*4番のりばから/)
+ $('lift').checked=false
+ assert.match(readRoute('聚楽園→名鉄常滑線→金山→名城線左回り→新瑞橋'),/地下2階.*1番のりばから、名城線 左回り（新瑞橋方面）に乗る/)
  assert.match(readRoute('08:10 発 金山 名古屋市営名城線右回り 3番ホーム 右側のドアが開きます 時刻表 4駅 08:19 着 栄'),/右のドアが開きます降りたら右へ/)
  assert.match(readRoute('高岳→桜通線→車道 1番出口'),/改札口を出る.*1番出口から外へ/)
  for(const [dir,door,ev,where] of [['右',10,11,'中央'],['左',1,1,'いちばん前']]){
@@ -925,7 +931,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   $('source').value='名古屋 11:00 →東山線→ 栄 11:05'
   await $('read').click()
   assert(result.text.includes('ここから'+text))
-  assert.match(result.text,/栄で降りる降りたら[左右]へ/)
+  assert.match(result.text,/栄で降りる11:05着降りたら[左右]へ/)
   if(i===3)assert.match(result.text,/降りたら[左右]へ.*栄バスターミナル/)
   assert.doesNotMatch(result.text,/歩く道|歩いて約/)
   map()
@@ -1022,6 +1028,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const real=fs.readFileSync('test/fixtures/navitime-bus.txt','utf8').replaceAll('\r\n','\n')
  function checkReal(){
   assert.match(result.text,/金山駅で乗る.*前から2両目5番ドア.*自由ヶ丘で降りる.*階段.*改札.*2番出口を出て、バス停「地下鉄自由ケ丘」1番のりばへ（約70m）.*16:36発 猪高車庫行.*名古屋市営 出入庫\(猪\.名\)・1番のりば.*前乗り・先払い.*16:42 光ケ丘で降りる.*愛知中学校/s)
+  assert.match(result.text,/地下鉄自由ケ丘で乗る.*光ケ丘から目的地まで.*愛知中学校/s)
   assert.ok(all(result).some(e=>e.class==='gateDiagram'))
   assert.equal(all(result).find(e=>e.className==='exitSign').firstChild.text,'2')
   if(!store.has('nagoya-places-key'))assert.equal(walkingOrigin(),'35.17917,136.97646')

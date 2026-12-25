@@ -76,7 +76,8 @@ function navitime(text,net,names,lines){
    prior.hint={...trainHint(body,lines),navitime:true}
    const {op,line}=prior.hint
    prior.service=body.match(/快速特急|快速急行|特別快速|新快速|区間快速|特急|急行|準急|普通|快速|各駅停車/)?.[0]
-   prior.platform=rows[start].match(platform)?.[0]||body.match(platform)?.[0]
+   prior.arrivalPlatform=body.match(/(\d+(?:・\d+)*番ホーム)に到着/)?.[1]||(!departure&&row.match(platform)?.[0])
+   prior.platform=rows[start].match(platform)?.[0]||body.replace(/\d+(?:・\d+)*番ホームに到着/,'').match(platform)?.[0]
    prior.bound=body.split(/\s+/).find(s=>/行き?$/.test(s)&&!/急行$/.test(s))
    prior.original=raw.slice(start,i+1).join(text.includes('\r\n')?'\r\n':'\n')
    if(busSegment(prior,body,net)||terminalAt(net,prior.name)||otherMode.test(body)||!op&&!line&&unsupported(body))prior.raw=prior.original
@@ -124,7 +125,7 @@ function webRoutes(text,net,names,lines){
   node.service=train.match(/快速特急|快速急行|特別快速|新快速|区間快速|特急|準急|急行|普通|快速|各駅停車/)?.[0]
   node.bound=words.find(w=>/(?:行き?|方面)$/.test(w)&&w!==train)
   const first=segment.split(/直通\(/)[0]
-  node.platform=first.match(/\d+(?:・\d+)*番ホーム(?!に到着)/)?.[0]
+  node.platform=first.replace(/\d+(?:・\d+)*番ホームに到着/,'').match(/\d+(?:・\d+)*番ホーム/)?.[0]
   node.arrivalPlatform=segment.match(/(\d+(?:・\d+)*番ホーム)に到着/)?.[1]
   node.door=segment.match(/([左右])側?のドアが開きます/)?.[1]
   if(busSegment(node,segment,net)||otherMode.test(segment)||!op&&!line&&unsupported(train))node.raw=part

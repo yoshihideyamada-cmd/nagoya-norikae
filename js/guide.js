@@ -158,7 +158,7 @@ export function terminalWay(terminal,ride){
 }
 export function transferReason(board,route,next,lift){
  if(board.approximate||route.gate==null)return board.reason
- if(route.gate)return (route.board||route.gate)+'の近く'
+ if(route.gate)return (lift&&route.liftGate||route.board||route.gate)+'の近く'
  const kind=lift&&route.lift?'エレベーター':route.steps[0].match(/エスカレーター|階段|連絡通路/)?.[0]||'乗り換え口'
  const where=position((board.door-.5)/board.doorsPerTrain).replace('まん中あたり','中央').replace('のほう','')
  return next.name+'への'+kind+'の近く。電車の'+where+'で降りる'

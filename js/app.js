@@ -949,9 +949,11 @@ function turnIcon(maneuver){
  return svg
 }
 const meters=m=>'約'+(m?Math.max(10,Math.round(m/10)*10):0)+'m'
-function arrival(box,info){
+const alightTime=stop=>stop.arrival||(stop.kind==='発'?undefined:stop.time)
+function arrival(box,info,from){
  const name=destination.facility||destination.name
  const holder=el('div')
+ box.append(el('h3',from+'から目的地まで','transfer'))
  box.append(holder)
  timeline(holder,'pin',(info.seconds!=null?'歩いて約'+Math.ceil(info.seconds/60)+'分　':'')+name)
  if(!info.origin||info.pending||info.way?.direct||info.way?.center||!client.enabled()||!(showing||pasted))return
@@ -1050,7 +1052,23 @@ function routeMap(box,bar,origin,title,by){
  bar.append(open)
  box.append(holder)
 }
-function directions(box,route,ride,next,terminal,lift){
+const platformName=value=>value?.replace(/\s*番.*$/,'番のりば')
+function ridePlatform(ride,node){
+ if(node.platform)return platformName(node.platform)
+ if(ride.ring&&ride.from.name==='金山')return (ride.dir==='up'?4:1)+'番のりば'
+}
+function rideDirection(ride,node){
+ if(node.bound)return node.bound
+ if(ride.ring&&ride.from.name==='金山')return ride.dir==='up'?'右回り（栄・大曽根方面）':'左回り（新瑞橋方面）'
+ if(ride.ring)return (ride.dir==='up'?'右回り':'左回り')+'（'+ride.to.name+'方面）'
+ return ride.label.split('（').at(-1).replace('）','')
+}
+function nextBoarding(ride,node){
+ const platform=ridePlatform(ride,node)
+ const train=[node.time&&node.time+'発',node.service,ride.line,rideDirection(ride,node)].filter(Boolean).join(' ')
+ return (platform?platform+'から、':'')+train+'に乗る'
+}
+function directions(box,route,ride,next,nextLeg,terminal,lift){
  const heading=el('h3',terminal?'バス乗り場へ':ride.to.name+'で乗り換え','transfer')
  if(next){
   const badge=r=>{
@@ -1064,14 +1082,17 @@ function directions(box,route,ride,next,terminal,lift){
  }
  box.append(heading)
  if(terminal)box.append(el('strong',terminal.name),el('small',terminal.place))
- const steps=[...(lift&&route.lift||route.steps)]
- if(route.gate)steps.unshift(route.gate+'を出る')
+ const steps=[...(lift&&route.liftApproach||route.approach||[])]
+ const gate=lift&&route.liftGate||route.gate
+ if(gate)steps.push(gate+'を出る')
+ steps.push(...(lift&&route.lift||route.steps))
  if(route.enter&&!steps.some(s=>s.includes(route.enter))){
   const i=steps.findIndex(s=>s.includes('改札に入'))
   if(i<0)steps.push(route.enter+'に入る')
   else steps[i]=steps[i].replace('改札に入',route.enter+'に入')
  }
  if(terminal)steps.push(...terminal.after)
+ if(next)steps.push(nextBoarding(next,nextLeg))
  for(const [i,text] of steps.entries()){
   const row=el('div',null,'step')
   const label=text.replaceAll('ホームの前方','ホームの前方（電車の進む方向）')
@@ -1121,24 +1142,37 @@ function render(focus=false){
    const stop=nodes[i+1]
    const {code,bound,service,boarding}=leg.bus||{}
    const title=[code,leg.time&&leg.time+'発',bound].filter(Boolean).join(' ')
-   box.append(el('small',leg.busFrom))
+   box.append(el('small',leg.busFrom+'で乗る'))
    if(title)box.append(el('strong',title))
    const detail=[service,leg.platform].filter(Boolean).join('・')
    if(detail)box.append(el('small',detail))
    if(boarding)box.append(el('small',boarding))
-   timeline(box,'stop',[(stop.arrival||stop.time),(stop.station?.name||stop.name)+'で降りる'].filter(Boolean).join(' '))
+   timeline(box,'stop',[alightTime(stop),(stop.station?.name||stop.name)+'で降りる'].filter(Boolean).join(' '))
    if(stop.station?.placeId)box.append(el('small','Google Maps','credit'))
    if(stop===last&&destination){
     final={origin:Number.isFinite(last.station?.lat)?last.station:undefined}
-    arrival(box,final)
+    arrival(box,final,stop.station?.name||stop.name)
    }
+   if(stop.busFrom)timeline(box,'walk','次はバス停「'+stop.busFrom+'」'+(stop.platform||'')+'へ')
+   else if(rides[i+1])timeline(box,'walk',nextBoarding(rides[i+1],stop))
    continue
   }
-  if(!r){box.append(el('p',leg.raw,'raw'));continue}
+  if(!r){
+   const stop=nodes[i+1]
+   const from=leg.station?.name||leg.name,to=stop.station?.name||stop.name
+   if(leg.raw?.includes('徒歩')&&from&&to){
+    box.append(el('h3','徒歩で移動','transfer'))
+    timeline(box,'walk',from+'から'+to+'へ歩く')
+    if(stop.busFrom)timeline(box,'walk','バス停「'+stop.busFrom+'」'+(stop.platform||'')+'で待つ')
+    else if(rides[i+1])timeline(box,'walk',nextBoarding(rides[i+1],stop))
+   }else box.append(el('p',leg.raw,'raw'))
+   continue
+  }
   const end=i===rides.length-1
   const stop=nodes[i+1]
   const walking=stop.raw?.includes('徒歩')&&!stop.terminal
-  const guideNext=rides[i+1]||(walking?rides[i+2]:undefined)
+  const nextIndex=walking?i+2:i+1
+  const guideNext=rides[nextIndex],nextLeg=nodes[nextIndex]
   const bus=end&&by==='transit'&&terminals.find(t=>terminalWay(t,r))
   const terminal=bus||(end&&by==='walking'&&destination?.ways?destination:stop.terminal||(walking&&nodes[i+2]?.terminal))
   const route=terminal?terminalWay(terminal,r):guideNext&&transfers.find(t=>matchesTransfer(t,r,guideNext))
@@ -1152,7 +1186,7 @@ function render(focus=false){
   const at=toBus?arrivalMinutes(stop.arrival||stop.time):time
   const exact=end&&by==='walking'&&r.symbol&&destination?.exitStation===r.to.name&&destination?.exitNumber
   let info=r.symbol?subwayGuide(guide,graph,r,guideNext,exact?null:target,at,lift,route):
-   railGuide(data.positions,railExits,r,lift,guideNext,target,graph,at,route?.board||route?.gate)
+   railGuide(data.positions,railExits,r,lift,guideNext,target,graph,at,lift&&route?.liftGate||route?.board||route?.gate)
   if(end&&route)final={way:{direct:true}}
   else if(end&&destination&&!exact){
    final=exitGuide(info,r,by)
@@ -1174,11 +1208,12 @@ function render(focus=false){
   const meta=el('div',null,'meta')
   const line=el('span',(r.symbol?'':r.op+' ')+r.line,'badge')
   line.setAttribute('data-line',r.symbol||r.op)
-  const platformLabel=n.platform&&el('strong',n.platform.replace(/\s*番.*$/,'番のりば'))
-  const heading=i&&r.ring?(r.dir==='up'?'右回り':'左回り')+'（'+r.to.name+'方面）':r.label.split('（').at(-1).replace('）','')
-  meta.append(line,el('span',[n.service,n.bound||heading].filter(Boolean).join(' ')))
+  const departurePlatform=ridePlatform(r,n)
+  const platformLabel=departurePlatform&&el('strong',departurePlatform)
+  meta.append(line,el('span',[n.service,rideDirection(r,n)].filter(Boolean).join(' ')))
   if(platformLabel)meta.append(platformLabel)
   box.append(meta,el('small',r.from.name+'駅で乗る'))
+  if(n.time)box.append(el('small',n.time+'発'))
   if(lift)box.append(el('small','階段がにがて','tag'))
   if(r.op==='名鉄'&&['特急','快速特急'].includes(n.service))box.append(el('small','特別車は別料金です'))
   if(b?.door||b?.text){
@@ -1198,7 +1233,8 @@ function render(focus=false){
    if(!r.symbol)box.append(el('small','この駅は乗る位置の情報がまだありません'))
   }
   const stopRow=timeline(box,'stop',r.to.name+'で降りる')
-  const arrivalNote=[n.arrivalPlatform&&n.arrivalPlatform+'に到着',n.door&&n.door+'のドアが開きます'].filter(Boolean)
+  const arrived=alightTime(stop)
+  const arrivalNote=[arrived&&arrived+'着',n.arrivalPlatform&&n.arrivalPlatform+'に到着',n.door&&n.door+'のドアが開きます'].filter(Boolean)
   if(arrivalNote.length)stopRow.children[1].append(el('small',arrivalNote.join(' ・ ')))
   const approach=(end||terminal||toBus)&&!guideNext&&gateApproach(platform,r.dir,route?.gate||info.way?.gate,b,n.door)
   if(approach){
@@ -1206,7 +1242,7 @@ function render(focus=false){
    row.children[1].append(el('strong',approach.title),el('small',approach.detail),gateDiagram(b,approach))
   }else if(b?.walk)timeline(box,'walk',b.walk)
   if(route){
-   directions(box,route,r,guideNext,terminal,lift)
+   directions(box,route,r,guideNext,nextLeg,terminal,lift)
    if(end&&by!=='walking')timeline(box,'pin',onwardText)
    continue
   }
@@ -1230,12 +1266,14 @@ function render(focus=false){
    timeline(box,'walk',(number?number+'番出口を出て、':'')+'バス停「'+nearby.name+'」'+(busLeg.platform||'')+'へ（'+walkDistance+'）')
    box.append(button('バス停まで → 地図',()=>maps.open(nearby)))
    if(nearby.placeId)box.append(el('small','Google Maps','credit'))
-  }else if(toBus)timeline(box,'walk','バス乗り場は駅の案内板で確認')
+  }else if(toBus){
+   timeline(box,'walk','バス停「'+toBus+'」'+(busLeg.platform||'')+'へ。バス乗り場は駅の案内板で確認')
+  }
   if(info.pending)box.append(el('small','歩く時間を比べています…'))
   if(b?.exit)exitSign(timeline(box,'exit'),{number:b.exit},'乗りかえ')
-  if(onward)timeline(box,'walk',onward+'の案内板のほうへ')
+  if(onward)timeline(box,'walk',onward+'の案内板に沿って進み、'+nextBoarding(guideNext,nextLeg))
   if(end&&by!=='walking')timeline(box,'pin',onwardText)
-  else if(end&&destination)arrival(box,info)
+  else if(end&&destination)arrival(box,info,r.to.name+'駅')
   if(closed)box.append(el('p',number+'番出口は閉まっている時間です。','warning'))
  }
  if(destination){

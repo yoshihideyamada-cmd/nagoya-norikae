@@ -52,6 +52,8 @@ const seen=new Set()
 for(const t of transfers.transfers){
  const key=[t.station,t.from,t.to].join('/')
  assert(string(t.station)&&strings(t.steps)&&(!('lift' in t)||strings(t.lift))&&!seen.has(key),key)
+ assert(!('approach' in t)||strings(t.approach),key)
+ assert(!('liftGate' in t)||(string(t.liftGate)&&string(t.gate)&&strings(t.lift)&&strings(t.liftApproach)),key)
  seen.add(key)
  if(t.gate===false)assert(directed(t.from)&&directed(t.to)&&!('enter' in t),key)
  else assert(string(t.gate)&&(!('enter' in t)||string(t.enter))&&
