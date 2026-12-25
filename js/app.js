@@ -967,11 +967,19 @@ function arrival(box,info,from){
  box.append(el('h3',from+'から目的地まで','transfer'))
  box.append(preview,holder)
  timeline(holder,'pin',(info.seconds!=null?'歩いて約'+Math.ceil(info.seconds/60)+'分　':'')+name)
- if(!info.origin||info.pending||info.way?.direct||info.way?.center||!client.enabled()||!(showing||pasted))return
+ if(info.way?.direct||info.way?.center)return
+ const walking={preview,pending:info.pending}
+ if(!info.origin||info.pending||!client.enabled()||!(showing||pasted))return walking
+ const status=el('p','徒歩の道順を取得中…','walkStatus')
+ status.setAttribute('role','status')
+ holder.append(status)
  // 各描画の専用領域だけを更新する。選び直すと以前の領域は画面から外れる。
- const ready=client.directions(info.origin,destination)
- ready.then(route=>{
-  if(!route||holder.isConnected===false)return
+ client.directions(info.origin,destination).then(route=>{
+  if(holder.isConnected===false)return
+  if(!route){
+   status.textContent='細かい道順を取得できませんでした。地図で徒歩ルートを確認できます。'
+   return
+  }
   holder.replaceChildren()
   const more=el('details',null,'moreSteps')
   more.append(el('summary','続きを見る'))
@@ -983,7 +991,7 @@ function arrival(box,info,from){
    const action=bearing>=0?direction+'へ':walkAction(maneuver)
    visual.append(el('span',String(i+1)),turnIcon(maneuver,bearing))
    description.append(el('strong',action||text),el('span',meters(m),'turnDistance'))
-   if(action&&action!==text)description.append(el('small',text))
+   if(action&&action!==text&&!(bearing>=0&&text===direction+'に進む'))description.append(el('small',text))
    row.append(visual,description)
    const parent=i<4?holder:more
    parent.append(row)
@@ -994,7 +1002,7 @@ function arrival(box,info,from){
   holder.append(el('small','Google Maps','credit'))
   for(const warning of route.warnings)holder.append(el('small',warning,'credit'))
  })
- return {preview,ready}
+ return walking
 }
 function train(board){
  const diagram=el('div',null,'train')
@@ -1038,18 +1046,24 @@ function exitGuide(info,ride,by){
  return {...info,...info.select(chosen),seconds,pending:state.pending&&!manual}
 }
 function routeMap(box,bar,origin,title,by,walking){
+ const params=new URLSearchParams({api:1,travelmode:by,origin:Number.isFinite(origin.lat)?origin.lat+','+origin.lon:title,
+  destination:destination.facility||(Number.isFinite(destination.lat)?destination.lat+','+destination.lon:destination.name)})
+ if(destination.placeId)params.set('destination_place_id',destination.placeId)
+ const directions='https://www.google.com/maps/dir/?'+params
+ const mapsLink=text=>{
+  const link=el('a',text)
+  link.href=directions
+  link.rel='noopener noreferrer'
+  link.target='_blank'
+  return link
+ }
  const url=by==='walking'&&client.embed(origin,destination)
+ const fallback=by==='walking'&&walking&&mapsLink('Google マップで徒歩ルートを開く')
+ if(fallback)fallback.className='walkingMapLink'
  if(!url){
-  const link=activeSlot?button(by==='walking'?'歩く道':'地図を開く',null,by==='walking'?'':'primary'):el('a','歩く道')
-  const params=new URLSearchParams({api:1,travelmode:by,origin:Number.isFinite(origin.lat)?origin.lat+','+origin.lon:title,
-   destination:destination.facility||(Number.isFinite(destination.lat)?destination.lat+','+destination.lon:destination.name)})
-  const directions='https://www.google.com/maps/dir/?'+params
-  if(activeSlot)link.onclick=()=>window.open(directions,'_blank','noopener,noreferrer')
-  else{
-   link.href=directions
-   link.rel='noreferrer'
-   link.target='_blank'
-  }
+  if(fallback)walking.preview.append(fallback)
+  const link=activeSlot?button(by==='walking'?'歩く道':'地図を開く',
+   ()=>window.open(directions,'_blank','noopener,noreferrer'),by==='walking'?'':'primary'):mapsLink('歩く道')
   bar.append(link)
   return
  }
@@ -1062,10 +1076,7 @@ function routeMap(box,bar,origin,title,by,walking){
   holder.replaceChildren(frame)
  }
  const holder=el('div',null,'walkingMap')
- if(walk.map)show()
- if(walking)walking.ready.then(route=>{
-  if(route&&holder.isConnected!==false&&!holder.firstChild)show()
- })
+ if(walk.map||walking&&!walking.pending)show()
  const open=button('歩く道',()=>{
   walk.map=true
   if(!holder.firstChild)show()
@@ -1075,6 +1086,7 @@ function routeMap(box,bar,origin,title,by,walking){
  bar.append(open)
  const container=walking?.preview||box
  container.append(holder)
+ if(fallback)container.append(fallback)
 }
 const platformName=value=>value?.replace(/\s*番.*$/,'番のりば')
 function ridePlatform(ride,node){
