@@ -59,6 +59,13 @@ export function places({stops,railStations=[],links=[],underground}){
  }
  if(underground){
   const malls=[['サカエチカ','Phenix'],['ユニモール','UM8862'],['セントラルパーク','CP中'],['サンロード','SR中'],['森の地下街','錦大津']]
+  for(const [area,info] of Object.entries(underground.areas||{})){
+   if(area==='中央コンコース'||malls.some(([name])=>name===area||name===info.name))continue
+   const ids=underground.edges.filter(e=>e.area===area).flatMap(e=>[e.a,e.b])
+    .filter(id=>!['gate','exit'].includes(underground.nodes[id].type))
+   const center=ids.find(id=>id.endsWith('中'))||ids[Math.floor(ids.length/2)]
+   if(center)malls.push([info.name||area,center])
+  }
   const centers=malls.map(([name,center])=>({name,center,kana:name==='森の地下街'?'もりのちかがい':name,...underground.nodes[center]}))
   for(const p of [...underground.landmarks,...centers]){
    const keys=[p.name,p.kana]

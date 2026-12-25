@@ -1,4 +1,4 @@
-import {norm,prefectures} from './places.js'
+import {distance,norm,prefectures} from './places.js'
 
 export const keyName='nagoya-places-key'
 const counter='nagoya-places-count',base='https://places.googleapis.com/v1/places'
@@ -83,10 +83,10 @@ export function googleClient(){
   if(!Number.isFinite(lat)||!Number.isFinite(lon))return {error:error||failure}
   return {place:{placeId:g.placeId,input:g.input,name:g.name||g.input,lat,lon,landmark:true}}
  }
- async function compare(origins,target){
+ async function routes(path,mask,body){
   await ready
   const secret=key()
-  if(!secret||navigator.onLine===false||!origins.length||origins.length>5)return
+  if(!secret||navigator.onLine===false)return
   try{
    const reserve=()=>{
     const id='nagoya-routes-count',date=day()
@@ -97,20 +97,60 @@ export function googleClient(){
     return true
    }
    if(!(await (navigator.locks?navigator.locks.request('nagoya-routes',reserve):reserve())))return
-   const point=({lat,lon})=>({waypoint:{location:{latLng:{latitude:lat,longitude:lon}}}})
-   const r=await fetch('https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix',{
+   const r=await fetch('https://routes.googleapis.com/'+path,{
     method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000),
     referrerPolicy:'strict-origin-when-cross-origin',
     headers:{'Content-Type':'application/json','X-Goog-Api-Key':secret,
-     'X-Goog-FieldMask':'originIndex,destinationIndex,status,condition,distanceMeters,duration'},
-    body:JSON.stringify({origins:origins.map(point),destinations:[point(target)],travelMode:'WALK'})
+     'X-Goog-FieldMask':mask},
+    body:JSON.stringify({...body,travelMode:'WALK'})
    })
    if(!r.ok)return
-   return fastest(await r.json(),origins.length)
+   return await r.json()
   }catch{}
  }
- return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,compare,
+ const point=({lat,lon})=>({location:{latLng:{latitude:lat,longitude:lon}}})
+ async function compare(origins,target){
+  if(!origins.length||origins.length>5)return
+  const wrap=p=>({waypoint:point(p)})
+  const rows=await routes('distanceMatrix/v2:computeRouteMatrix',
+   'originIndex,destinationIndex,status,condition,distanceMeters,duration',
+   {origins:origins.map(wrap),destinations:[wrap(target)]})
+  return fastest(rows,origins.length)
+ }
+ const walks=new Map()
+ async function directions(origin,target){
+  if(!origin||!target||!(distance(origin,target)<=2000))return
+  const body={origin:point(origin),destination:target.placeId?{placeId:target.placeId}:point(target),
+   languageCode:'ja',units:'METRIC'}
+  const id=JSON.stringify(body)
+  if(walks.has(id))return walks.get(id)
+  if(navigator.onLine===false)return
+  const pending=routes('directions/v2:computeRoutes',
+   'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction',
+   body).then(walkingRoute)
+  walks.set(id,pending)
+  return pending
+ }
+ return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,compare,directions,
   embed:(origin,target)=>embedUrl(key(),origin,target)}
+}
+
+function walkingRoute(data){
+ const r=Array.isArray(data?.routes)&&data.routes[0]
+ const validMeters=n=>Number.isInteger(n)&&n>=0&&n<=100000
+ const clean=s=>typeof s==='string'&&s.length<=500&&!/[\x00-\x1f\x7f]/.test(s)&&s.trim()
+ if(!validMeters(r?.distanceMeters)||typeof r.duration!=='string'||!/^\d{1,5}(?:\.\d{1,9})?s$/.test(r.duration)||
+  !Array.isArray(r.legs)||r.legs.length!==1||!Array.isArray(r.legs[0]?.steps)||r.legs[0].steps.length>200)return
+ const warnings=r.warnings??[]
+ if(!Array.isArray(warnings)||warnings.length>20||!warnings.every(clean))return
+ const steps=[]
+ for(const step of r.legs[0].steps){
+  const nav=step?.navigationInstruction,text=clean(nav?.instructions)
+  if(!text||!validMeters(step.distanceMeters))continue
+  const maneuver=typeof nav.maneuver==='string'&&/^[A-Z_]{1,48}$/.test(nav.maneuver)?nav.maneuver:''
+  steps.push({text,maneuver,m:step.distanceMeters})
+ }
+ if(steps.length)return {steps,warnings,m:r.distanceMeters,minutes:Math.ceil(parseFloat(r.duration)/60)}
 }
 
 function fastest(rows,count){

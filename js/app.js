@@ -6,6 +6,7 @@ import {parseItinerary,arrivalMinutes} from './itinerary.js'
 import {subwayGuide,isOpen,boarding} from './guide.js'
 import {railGuide} from './positions.js'
 import {underground} from './underground.js'
+import {diagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
 import {googleClient,session,outside} from './google.js'
 import {takeShare,shortcutURL} from './shortcut.js'
@@ -609,6 +610,75 @@ function timeline(box,type,text){
  box.append(row)
  return row
 }
+function exitSign(row,x,step){
+ const e=x.way?.exit,number=e?.ref||x.number
+ const name=number||x.label
+ const caption=e?e.mall+'の出口'+(x.way.side||'')+(e.toward?'・'+e.toward+'方面':''):
+  step?.includes('乗りかえ')?'乗りかえ':number?'駅の出口':step?'外へ出る':''
+ const sign=el('span',null,'exitSign')
+ sign.setAttribute('aria-hidden','true')
+ sign.append(el('strong',name),el('span',caption))
+ const spoken=(number?number+'番出口':name)+' '+caption
+ if(step)row.replaceChildren(icon('exit'),sign,el('span',
+  e?step.replace(number+'出口',number+'番出口'):step==='乗りかえ'?spoken:step,'sr'))
+ else{
+  row.setAttribute('aria-label',spoken)
+  row.append(sign)
+ }
+}
+function showDiagram(box,way){
+ const map=diagram(mall,way)
+ if(!map)return
+ const open=button(null,()=>{
+  const dialog=$('largeMap')
+  dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),diagram(mall,way))
+  dialog.showModal()
+ },'mapPreview')
+ open.append(map,el('small','案内図を拡大'))
+ box.append(open)
+}
+function turnIcon(maneuver){
+ const svg=icon('walk'),p=svg.firstChild
+ const turn=maneuver.endsWith('_RIGHT')||maneuver.endsWith('_LEFT')
+ if(!turn&&!['STRAIGHT','DEPART','NAME_CHANGE'].includes(maneuver))return svg
+ let d='M12 21V3m-6 6 6-6 6 6'
+ if(turn){
+  d='M5 21V9h16m-6-6 6 6-6 6'
+  if(maneuver.startsWith('UTURN'))d='M5 21V10a7 7 0 0 1 14 0v8m-5-5 5 5 4-5'
+  else if(maneuver.includes('SLIGHT')||/^(FORK|RAMP|KEEP)/.test(maneuver))d='M6 21v-6L18 3M9 3h9v9'
+  else if(maneuver.includes('SHARP'))d='M5 21V3l15 13m-9 0h9V7'
+  if(maneuver.endsWith('_LEFT'))p.setAttribute('transform','translate(24 0) scale(-1 1)')
+ }
+ p.setAttribute('d',d)
+ return svg
+}
+const meters=m=>'約'+(m?Math.max(10,Math.round(m/10)*10):0)+'m'
+function arrival(box,info){
+ const name=destination.facility||destination.name
+ const holder=el('div')
+ box.append(holder)
+ timeline(holder,'pin',(info.seconds!=null?'歩いて約'+Math.ceil(info.seconds/60)+'分　':'')+name)
+ if(!info.origin||info.pending||info.way?.direct||info.way?.center||!client.enabled()||!(showing||pasted))return
+ // 各描画の専用領域だけを更新する。選び直すと以前の領域は画面から外れる。
+ client.directions(info.origin,destination).then(route=>{
+  if(!route||holder.isConnected===false)return
+  holder.replaceChildren()
+  const more=el('details',null,'moreSteps')
+  more.append(el('summary','続きを見る'))
+  route.steps.forEach(({text,m,maneuver},i)=>{
+   const row=el('div',null,'step turn'),description=el('span',text)
+   description.append(el('small',meters(m)))
+   row.append(turnIcon(maneuver),description)
+   const parent=i<4?holder:more
+   parent.append(row)
+  })
+  if(route.steps.length>4)holder.append(more)
+  const pin=timeline(holder,'pin',name)
+  pin.append(el('small','歩いて約'+route.minutes+'分・'+meters(route.m)))
+  holder.append(el('small','Google Maps','credit'))
+  for(const warning of route.warnings)holder.append(el('small',warning,'credit'))
+ })
+}
 function train(board){
  const diagram=el('div',null,'train')
  diagram.setAttribute('aria-hidden','true')
@@ -631,13 +701,13 @@ function train(board){
  return diagram
 }
 function walkingGuide(info,ride){
- const candidates=info.candidates||[]
+ const candidates=(info.candidates||[]).filter(x=>distance(x.origin,destination)<=2000)
  const id=JSON.stringify([ride.op,ride.to.name,ride.to.code,destination.placeId,destination.lat,destination.lon,
   candidates.map(x=>[x.label,x.origin.lat,x.origin.lon])])
  if(walk?.id!==id)walk={id}
  const state=walk
- if(!candidates.length)return info
- if(!state.started&&client.enabled()&&(showing||pasted)){
+ if(!info.candidates?.length)return info
+ if(candidates.length&&!state.started&&client.enabled()&&(showing||pasted)){
   state.started=true
   state.pending=true
   client.compare(candidates.map(x=>x.origin),destination).then(comparison=>{
@@ -647,7 +717,7 @@ function walkingGuide(info,ride){
   })
  }
  const manual=info.exits.find(x=>x.label===state.manual)
- const chosen=manual||candidates[state.comparison?.index]||candidates[0]
+ const chosen=manual||candidates[state.comparison?.index]||info.candidates[0]
  const seconds=state.comparison?.seconds[candidates.indexOf(chosen)]
  return {...info,...info.select(chosen),seconds,pending:state.pending&&!manual}
 }
@@ -723,7 +793,7 @@ function render(focus=false){
   const guideNext=rides[i+1]||(nodes[i+1].raw?.includes('徒歩')?rides[i+2]:undefined)
   const exact=end&&r.symbol&&destination?.exitStation===r.to.name&&destination?.exitNumber
   let info=r.symbol?subwayGuide(guide,graph,r,guideNext,end&&!exact?destination:null,time,lift):
-   railGuide(data.positions,railExits,r,lift,guideNext,end&&destination)
+   railGuide(data.positions,railExits,r,lift,guideNext,end&&destination,graph,time)
   if(end&&destination&&!exact){
    final=walkingGuide(info,r)
    info=final
@@ -737,7 +807,7 @@ function render(focus=false){
    const gate=platform?.gates.find(g=>g.exits.includes(number))?.name
    const steps=gate?[gate+'を出る']:[]
    steps.push('駅の'+number+'番出口から外へ出る')
-   info={board:boarding(platform,r.dir,{gateName:gate,exit:number,elevator:lift}),way:{steps}}
+   info={number,board:boarding(platform,r.dir,{gateName:gate,exit:number,elevator:lift}),way:{steps}}
   }
   if(end&&!destination&&info.needsGoal){
    needsGoal=true
@@ -769,13 +839,16 @@ function render(focus=false){
    if(b.liftNote)box.append(el('p',b.liftNote))
   }else box.append(el('strong','まだ分かりません','unknown'))
   timeline(box,'stop',r.to.name+'で降りる')
-  for(const step of info.way?.steps||[]){
-   const row=timeline(box,step.includes('から外へ')?'exit':step.endsWith('を出る')?'gate':'walk',step)
+  for(const [i,step] of (info.way?.steps||[]).entries()){
+   const type=step.includes('から外へ')?'exit':step.endsWith('を出る')||info.way.center?'gate':'walk'
+   const row=timeline(box,type,step)
+   if(type==='exit')exitSign(row,info,step)
+   if(!i&&info.way.path?.length)showDiagram(box,info.way)
    if(end)exitRow=row
   }
   if(info.pending)box.append(el('small','歩く時間を比べています…'))
-  if(b?.exit)timeline(box,'exit',b.exit+'番出口から乗りかえ')
-  if(end&&destination)timeline(box,'pin',(info.seconds!=null?'歩いて約'+Math.ceil(info.seconds/60)+'分　':'')+(destination.facility||destination.name))
+  if(b?.exit)exitSign(timeline(box,'exit'),{number:b.exit},'乗りかえ')
+  if(end&&destination)arrival(box,info)
   if(closed)box.append(el('p',number+'番出口は閉まっている時間です。','warning'))
  }
  if(destination){
@@ -788,10 +861,11 @@ function render(focus=false){
    const toggle=el('summary','変更')
    toggle.setAttribute('aria-label','ほかの出口に変更')
    more.append(toggle,el('small','ほかの出口'))
-   for(const x of final.exits)if(x.label!==title)more.append(button(x.label,()=>{
-    walk.manual=x.label
-    render()
-   }))
+   for(const x of final.exits)if(x.label!==title){
+    const choice=button(null,()=>{walk.manual=x.label;render()})
+    exitSign(choice,x)
+    more.append(choice)
+   }
    const parent=exitRow||box
    parent.append(more)
   }

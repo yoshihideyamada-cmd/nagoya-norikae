@@ -121,6 +121,28 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .step summary::-webkit-details-marker{display:none}
 .step summary{color:var(--muted);font-size:.875rem}
 .step button{display:block;background:var(--field);margin:8px 0}
+.exitSign{display:flex;align-items:center;gap:8px;flex-wrap:wrap;text-align:left}
+.exitSign strong{display:inline-block;min-width:56px;padding:4px 8px;border-radius:7px;background:#FFC400;color:#000;font-size:1.75rem;line-height:1.3;font-weight:800;text-align:center}
+.exitSign span{flex:1 1 5em;font-size:.875rem}
+.step details button{width:100%}
+.step.pin small{grid-column:2}
+.turn small,.credit{display:block;color:var(--muted)}
+.moreSteps summary,.credit{padding-left:32px}
+.mapPreview{width:100%;display:block;padding:0 0 6px;background:var(--field);overflow:hidden}
+.mapPreview small{color:var(--muted)}
+#largeMap{width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding-top:max(16px,env(safe-area-inset-top))}
+#largeMap[open]{display:flex;flex-direction:column;align-items:center}
+#largeMap .close{align-self:flex-end;font-size:1rem}
+svg.diagram{display:block;width:100%;height:auto;stroke:none;overflow:hidden;--route:#0067ae;--road:#c9d4df}
+#largeMap .diagram{height:100%;flex:1;min-height:0}
+@media(prefers-color-scheme:dark){svg.diagram{--route:#60ccff;--road:#485565}}
+.diagram .roads{stroke:var(--road);stroke-width:9}
+.diagram .routeLine{stroke:var(--route);stroke-width:6}
+.diagram .arrow{stroke:var(--card);stroke-width:2.5}
+.diagram .mark{fill:var(--route);stroke:var(--card);stroke-width:2}
+.diagram text{text-anchor:middle;font:700 14px system-ui;fill:currentColor;stroke:var(--field);stroke-width:3;paint-order:stroke}
+.diagram .mapNumber{font-size:17px;fill:#000;stroke:none}
+.diagram .otherExit{fill:var(--muted);font-weight:500;opacity:.8}
 .warning{font-weight:700}
 iframe{width:100%;height:320px;border:0;border-radius:14px}
 footer{margin-top:auto;padding-top:48px;text-align:center;font-size:.8125rem}

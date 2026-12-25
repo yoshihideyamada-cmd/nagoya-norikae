@@ -40,8 +40,8 @@ export function underground({nodes,edges,areas},guide){
   if(trees.has(key))return trees.get(key)
   const found=new Map(),pending=new Set()
   for(const id of gates.get(station)){
-   if(nodes[id].line!==line)continue
-   found.set(id,{gate:nodes[id].gate,m:0,path:[]})
+   if((nodes[id].line||nodes[id].operator)!==line)continue
+   found.set(id,{gate:nodes[id].gate,start:id,m:0,path:[]})
    pending.add(id)
   }
   while(pending.size){
@@ -51,8 +51,8 @@ export function underground({nodes,edges,areas},guide){
    const p=found.get(id)
    for(const {to,area,m} of adj.get(id)){
     if(!open.includes(area)||found.has(to)&&found.get(to).m<=p.m+m)continue
-    const step={area:areas[area].name||area,label:nodes[to].label}
-    found.set(to,{gate:p.gate,m:p.m+m,path:[...p.path,step]})
+    const step={id:to,area:areas[area].name||area,label:nodes[to].label}
+    found.set(to,{gate:p.gate,start:p.start,m:p.m+m,path:[...p.path,step]})
     pending.add(to)
    }
   }
@@ -61,7 +61,8 @@ export function underground({nodes,edges,areas},guide){
  }
  function choose(station,target,time,code){
   if(!gates.has(station))return
-  const exits=guide.exits[station],line=code[0]
+  const line=code==='JR'?'JR':code[0]
+  const exits=line==='JR'?{}:guide.exits[station]
   const local=guide.platforms[code]?.gates||[]
   const better=(old,ground,cost)=>!old||cost<old.cost
   let normal,traditional
@@ -105,13 +106,15 @@ export function underground({nodes,edges,areas},guide){
   }
   return {...result,steps:instructions(result,target)}
  }
+ const service=stop=>stop.operator==='JR'?'JR':stop.code
  function lookup(stop,target,time){
-  if(gates.has(stop.name))return choose(stop.name,target,time,stop.code)
+  if(gates.has(stop.name))return choose(stop.name,target,time,service(stop))
  }
  function outdoor(stop,target,time){
   const options=[]
   if(!gates.has(stop.name))return options
-  for(const [id,path] of paths(stop.name,stop.code[0],time)){
+  const code=service(stop)
+  for(const [id,path] of paths(stop.name,code==='JR'?code:code[0],time)){
    const exit=nodes[id]
    if(exit.type!=='exit'||!isOpen(exit,time))continue
    const side=sides.get(exit)||''

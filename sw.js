@@ -1,8 +1,8 @@
 const prefix='nagoya-norikae-'
-const version='04555e9c970a221b'
+const version='bea26ffff5ca1286'
 const cacheName=prefix+version
 const assets=['./','./index.html','./about.html','./css/style.css','./manifest.webmanifest','./js/boot.js',
- './js/shortcut.js','./data/shortcut.json',
+ './js/shortcut.js','./js/diagram.js','./data/shortcut.json',
  './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/lines.js','./js/guide.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/google.js','./js/settings.js','./js/install.js',
  './data/stations.json','./data/rail-exits.json','./data/station-guide.json','./data/underground.json','./icons/sign.svg','./icons/sign-180.png','./icons/sign-192.png','./icons/sign-512.png']
 self.addEventListener('install',e=>e.waitUntil((async()=>{

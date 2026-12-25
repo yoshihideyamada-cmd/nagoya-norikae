@@ -6,7 +6,7 @@ const gateName=name=>name?.split('・')[0]
 const closest=(values,point=.5)=>values.filter(Number.isFinite)
  .sort((a,b)=>Math.abs(a-point)-Math.abs(b-point))[0]
 
-export function railGuide(data,coordinates,ride,lift,next,target){
+export function railGuide(data,coordinates,ride,lift,next,target,graph,time){
  const matches=s=>s.operator===ride.op&&s.name===ride.to.name
  const station=coordinates.stations.find(matches)
  const entry=data.stations.find(s=>matches(s)&&s.from===ride.previous&&!('hidden' in s))
@@ -19,10 +19,10 @@ export function railGuide(data,coordinates,ride,lift,next,target){
  }
  const single=names.size===1?[...names][0]:undefined
  function select(x){
-  const gate=x?.gate
+  const gate=x?.way?.gate||x?.gate
   const steps=gate?[gate+'を出る']:[]
   if(x?.outside)steps.push(x.label+'から外へ')
-  const way={gate,steps}
+  const way=x?.way||{gate,steps}
   const boardingGate=gate||single
   const result={...x,way,board:undefined}
   if(!entry||!boardingGate&&!next)return result
@@ -44,6 +44,13 @@ export function railGuide(data,coordinates,ride,lift,next,target){
   .sort((a,b)=>a.m-b.m)
  let choices=options(exits,true)
  if(!choices.length)choices=options(gates,false)
+ if(ride.op==='JR'&&graph?.has(ride.to.name)){
+  const stop={name:ride.to.name,operator:'JR'}
+  const way=graph.lookup(stop,target,time)
+  if(way?.direct||way?.center)return select({way})
+  for(const x of graph.outdoor(stop,target,time))choices.push({...x,m:distance(x.origin,target)})
+  choices.sort((a,b)=>a.m-b.m)
+ }
  const candidates=choices.slice(0,5)
  return {...select(candidates[0]||{gate:single}),exits:choices,candidates,select}
 }

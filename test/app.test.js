@@ -42,6 +42,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  let reads=0,locations=0
  const railExits={stations:[]}
  let railTimes
+ const directions=[]
  const mall=JSON.parse(fs.readFileSync('data/underground.json'))
  const home=mall.landmarks.find(g=>g.name.includes('三越'))
  const point={name:'テスト地点',...mall.nodes['出口サカエチカS6b']}
@@ -57,8 +58,11 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   document:{createElementNS:()=>new Element(),createElement:()=>new Element(),getElementById:$},
   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
   Option:class extends Element{constructor(text,value){super();this.textContent=text;this.value=value}},
-  fetch:async url=>{
+  fetch:async (url,options)=>{
    requests.push(url)
+   if(url.endsWith(':computeRoutes'))return new Promise(resolve=>directions.push({
+    body:JSON.parse(options.body),reply:data=>resolve({ok:true,json:async()=>data})
+   }))
    if(url.endsWith(':autocomplete'))return {ok:true,json:async()=>({suggestions:[{placePrediction:{
     placeId:'mock',structuredFormat:{mainText:{text:'秘密の住所'}}
    }}]})}
@@ -146,6 +150,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const result=$('result')
  const all=e=>[e,...e.children.flatMap(all)]
  const find=text=>all(result).find(e=>e.textContent===text)
+ const chooseExit=name=>all(result).find(e=>e.onclick&&e['aria-label']?.startsWith(name+' ')).click()
  const frame=()=>all(result).find(e=>e.src)
  assert.doesNotMatch(result.text,/歩いて約/)
  assert(!all(result).find(e=>e['aria-label']==='歩く道を地図で見る'))
@@ -165,7 +170,14 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await new Promise(resolve=>setImmediate(resolve))
  assert.match(result.firstChild.text,/7番ドア.*中改札口/)
  assert.match(result.text,/歩いて約1分/)
- assert.match(result.text,/サカエチカのS5出口.*から外へ出る/)
+ assert.match(result.text,/サカエチカのS5番出口.*から外へ出る/)
+ const preview=all(result).find(e=>e.className==='mapPreview')
+ assert.equal(preview.firstChild.role,'img')
+ assert.match(preview.firstChild['aria-label'],/中改札口を出る.*サカエチカのS5出口/)
+ preview.click()
+ assert($('largeMap').open)
+ $('largeMap').firstChild.click()
+ assert.equal(all(result).find(e=>e.className==='exitSign').firstChild.text,'S5')
  assert(!frame())
  all(result).find(e=>e['aria-label']==='歩く道を地図で見る').click()
  assert.equal(frame().referrerpolicy,'strict-origin-when-cross-origin')
@@ -173,15 +185,42 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const origin=()=>new URL(frame().src).searchParams.get('origin')
  const s5=mall.nodes['出口サカエチカ東西S5']
  assert.equal(origin(),s5.lat+','+s5.lon)
- find('サカエチカ S6b出口').click()
+ chooseExit('S6b番出口')
  assert.match(result.firstChild.text,/18番ドア.*西改札口/)
- assert.match(result.text,/サカエチカのS6b出口.*から外へ出る/)
+ assert.match(result.text,/サカエチカのS6b番出口.*から外へ出る/)
  assert.equal(origin(),point.lat+','+point.lon)
- find('3番出口').click()
+ chooseExit('3番出口')
  assert.match(result.firstChild.text,/7番ドア.*中改札口を出る.*3番出口/)
  assert(find('駅の3番出口から外へ出る'))
  assert.equal(origin(),'35.17021,136.90799')
- assert.equal(requests.filter(u=>u.startsWith('https:')).length,1)
+ assert(!all(result).some(e=>e.className==='mapPreview'))
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(requests.filter(u=>u.endsWith(':computeRouteMatrix')).length,1)
+ assert.equal(directions.length,3)
+ assert.equal(directions[2].body.origin.location.latLng.latitude,35.17021)
+ const response=text=>({routes:[{duration:'129s',distanceMeters:321,warnings:['歩道に注意'],legs:[{
+  steps:Array.from({length:6},(_,i)=>({distanceMeters:118,navigationInstruction:{instructions:text+i,maneuver:'TURN_RIGHT'}}))
+ }]}]})
+ directions[2].reply(response('右に曲がる'))
+ await new Promise(resolve=>setImmediate(resolve))
+ const turns=all(result).filter(e=>e.className==='step turn')
+ assert.equal(turns.length,6)
+ assert.equal(turns[0].firstChild.firstChild.d,'M5 21V9h16m-6-6 6 6-6 6')
+ const more=all(result).find(e=>e.className==='moreSteps')
+ assert(!more.open)
+ assert.deepEqual(all(more).filter(e=>e.className==='step turn'),turns.slice(4))
+ assert.match(result.text,/右に曲がる0約120m.*続きを見る.*歩いて約3分・約320mGoogle Maps歩道に注意/)
+ directions[0].reply(response('古い道順'))
+ directions[1].reply({})
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.doesNotMatch(result.text,/古い道順/)
+ chooseExit('S6b番出口')
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.doesNotMatch(result.text,/右に曲がる|Google Maps|エラー/)
+ chooseExit('3番出口')
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(directions.length,3)
+ assert.match(result.text,/右に曲がる/)
  $('source').value='名古屋→東山線→伏見'
  $('read').click()
  assert.equal($('goal').value,point.name)
@@ -226,18 +265,18 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal(band.text,'')
  assert(!all(result).some(e=>e.className?.startsWith('coach')))
  assert.match(band.firstChild.className,/front/)
- find('北口').click()
+ chooseExit('北口')
  assert.match(all(result).find(e=>e.className==='body').firstChild.className,/back/)
  assert.match(result.firstChild.text,/後ろより.*太田川で降りる.*北改札口を出る.*北口から外へ/)
  assert.doesNotMatch(result.text,/へ出るなら|前より|南改札口/)
- find('西口').click()
+ chooseExit('西口')
  assert.match(result.firstChild.text,/まだ分かりません.*西口から外へ/)
  assert.doesNotMatch(result.text,/改札|前より|後ろより/)
  railTimes=['360s','235s','420s']
  await goal.click()
  await new Promise(resolve=>setImmediate(resolve))
  assert.match(result.firstChild.text,/後ろより.*北改札口を出る.*北口から外へ.*歩いて約4分/)
- find('東口').click()
+ chooseExit('東口')
  assert.match(result.firstChild.text,/前より.*南改札口を出る.*東口から外へ.*歩いて約6分/)
  railTimes=undefined
 
@@ -471,6 +510,16 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('to').value,'栄')
  assert.equal($('goal').value,'自宅')
  assert.deepEqual(JSON.parse(store.get('nagoya-fav'))[0].place,{placeId:'mock',input:'旧登録'})
+ const beforeHome=directions.length
+ $('source').value='名古屋 11:00 →東山線→ 栄 11:05'
+ await $('read').click()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(directions.length,beforeHome+1)
+ assert.deepEqual(directions.at(-1).body.destination,{placeId:'mock'})
+ directions.at(-1).reply(response('自宅への道順'))
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.match(result.text,/自宅への道順0約120m/)
+ assert.doesNotMatch(JSON.stringify([...store]),/自宅への道順/)
  $('clear').click()
  offline=true
  await $('home').click()

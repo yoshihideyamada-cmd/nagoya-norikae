@@ -38,6 +38,46 @@ function mock(t,key=secret){
  return state
 }
 const points=[{lat:35,lon:136},{lat:35.1,lon:136}]
+test('出口から徒歩で向かう道順の指定、同時取得の共有、行列との合算と非保存',async t=>{
+ const state=mock(t),client=googleClient(),origin=points[0],target={...origin,placeId:'private'}
+ const step={distanceMeters:122,navigationInstruction:{instructions:'左に曲がる',maneuver:'TURN_LEFT'}}
+ state.matrix={routes:[{distanceMeters:122,duration:'60.5s',legs:[{steps:[null,step,
+  {...step,navigationInstruction:{instructions:'長'.repeat(501)}},{...step,distanceMeters:-1}]}]}]}
+ const get=()=>client.directions(origin,target)
+ state.online=false
+ assert.equal(await get(),undefined)
+ state.online=true
+ assert.equal(await client.directions(origin,points[1]),undefined)
+ assert.equal(await client.directions(origin),undefined)
+ const [a,b]=await Promise.all([get(),get()])
+ assert.equal(a,b)
+ assert.deepEqual(a,{minutes:2,m:122,warnings:[],steps:[{text:'左に曲がる',maneuver:'TURN_LEFT',m:122}]})
+ assert.equal(state.calls.length,1)
+ const {url,options}=state.calls[0]
+ assert.equal(url,'https://routes.googleapis.com/directions/v2:computeRoutes')
+ assert.equal(options.method,'POST')
+ assert.equal(options.headers['X-Goog-FieldMask'],'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction')
+ const p={location:{latLng:{latitude:35,longitude:136}}}
+ assert.deepEqual(JSON.parse(options.body),{origin:p,destination:{placeId:'private'},travelMode:'WALK',languageCode:'ja',units:'METRIC'})
+ await client.directions(origin,origin)
+ assert.deepEqual(JSON.parse(state.calls[1].options.body).destination,p)
+ for(let i=0;i<29;i++)await client.compare([origin],target)
+ assert.equal(await client.directions({...origin,lat:35.001},target),undefined)
+ assert.equal(state.calls.length,30)
+ assert.equal(await get(),a)
+ assert.doesNotMatch(JSON.stringify([...state.store]),/private|左に曲がる|136/)
+})
+test('徒歩の返事が壊れている場合や通信失敗では手順を返さない',async t=>{
+ const state=mock(t),p=points[0]
+ const r={distanceMeters:100,duration:'30s',legs:[{steps:[{distanceMeters:100,navigationInstruction:{instructions:'直進'}}]}]}
+ for(const bad of [null,{}, {...r,legs:[null]}, {...r,duration:[]},{...r,warnings:[{}]},
+  {...r,distanceMeters:-1},{...r,legs:[{steps:[{distanceMeters:1,navigationInstruction:{instructions:[]}}]}]}]){
+  state.matrix={routes:[bad]}
+  assert.equal(await googleClient().directions(p,p),undefined)
+ }
+ state.status=500
+ assert.equal(await googleClient().directions(p,p),undefined)
+})
 test('徒歩行列の列・行、部分失敗、通信不可、日次上限と保存内容',async t=>{
  const state=mock(t),client=googleClient()
  const compare=()=>client.compare(points,points[0])

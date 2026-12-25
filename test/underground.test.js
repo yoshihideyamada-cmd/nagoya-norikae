@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import {underground,passable} from '../js/underground.js'
 import {stationGates,subwayGuide} from '../js/guide.js'
 import {places,suggest} from '../js/places.js'
+import {railGuide} from '../js/positions.js'
+import rail from '../data/rail-exits.json' with {type:'json'}
 import data from '../data/underground.json' with {type:'json'}
 import stations from '../data/stations.json' with {type:'json'}
 import original from '../data/station-guide.json' with {type:'json'}
@@ -46,7 +48,7 @@ test('地下街の配布データと改札からの到達性（建物直結を�
   for(const {a,b} of data.edges)if(seen.has(a)||seen.has(b)){seen.add(a);seen.add(b)}
  }
  assert.deepEqual([...seen].sort(),Object.keys(data.nodes).sort())
- assert.equal(used.size,seen.size)
+ assert.deepEqual([...seen].filter(id=>!used.has(id)).sort(),['JR太閤南','JR広小路'])
 })
 test('施設・地下街の読み、表記ゆれと重複',()=>{
  for(const q of ['三越','みつこし','ＫＩＴＴＥ','きって','サカエチカ','ゆにもーる','セントラルパーク','びーの','まるえい','ちゅうにちびる']){
@@ -78,11 +80,25 @@ test('通行時間、直結と駅出口の選択、閉鎖時だけの注意',()=
  }
  assert(lookup('ミッドランド',720,nagoya).direct)
  assert(!lookup('ミッドランド',1330,nagoya).direct)
- assert.equal(lookup('ミッドランド',1330,nagoya).number,'4')
+ assert.equal(lookup('ミッドランド',1330,nagoya).exit.ref,'G2')
+ assert.equal(lookup('ミッドランド',1420,nagoya).number,'4')
  assert(!lookup('ミッドランド',1330,nagoya).steps.join().includes('undefined'))
  const point=data.nodes['出口サカエチカS6b']
  const way=graph.lookup(sakae,point,1330)
  assert.equal(way.gate,'西改札口')
  assert.match(way.steps.join(),/森の地下街.*Phenixスクエア.*サカエチカのS6b出口/)
  assert(graph.lookup(sakae,point,1430).closed)
+})
+test('JR名古屋では中央口の乗る位置からエスカへ、東山線では中改札口からゲートウォークへ',()=>{
+ const ride={op:'JR',previous:'金山',to:{name:'名古屋'}}
+ const plan=t=>railGuide(stations.positions,rail,ride,false,null,data.nodes['出口エスカE6'],graph,t)
+ const jr=plan(720)
+ assert.equal(jr.board.text,'おおよそ・後ろより')
+ assert.deepEqual(jr.way.steps,['中央口を出る','JR中央コンコースを通って「エスカ」の案内板のほうへ','銀の時計を通る','エスカのE6出口から外へ出る'])
+ assert(!plan(1400).exits.some(x=>x.origin.mall==='エスカ'))
+ const subway=subwayGuide(guide,graph,{to:nagoya,dir:'up'},null,data.nodes['出口ゲートウォークG9'],720,false)
+ assert.equal(subway.way.gate,'中改札口')
+ assert.equal(subway.way.exit.ref,'G9')
+ for(const name of ['エスカ','ゲートウォーク','メイチカ','ダイナード','ミヤコ地下街','イートイン・ストリート','ルーセントアベニュー'])assert(find(name)?.center,name)
+ assert(!find('中央コンコース'))
 })
