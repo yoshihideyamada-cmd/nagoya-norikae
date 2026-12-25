@@ -1,13 +1,17 @@
 const prefix='nagoya-norikae-'
-const version='7a315bdf59526fb2'
+const version='d330bc737a0ab2b1'
+const release=''
 const cacheName=prefix+version
 const assets=['./','./index.html','./about.html','./setup.html','./safari.html','./js/setup.js','./js/safari-setup.js','./js/navitime.user.js','./css/style.css','./manifest.webmanifest','./js/boot.js',
  './js/update.js','./js/shortcut.js','./js/diagram.js','./data/shortcut.json','./data/bus-stops.json',
  './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/lines.js','./js/guide.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/google.js','./js/settings.js','./js/install.js',
  './data/transfers.json','./data/stations.json','./data/navitime-codes.json','./data/rail-exits.json','./data/station-guide.json','./data/underground.json','./icons/sign.svg','./icons/sign-180.png','./icons/sign-192.png','./icons/sign-512.png']
+const releaseAsset=path=>release&&path==='./'?release+'index.html':
+ release&&/^\.\/(?:[^/]+\.html$|css\/|js\/|data\/)/.test(path)&&path!=='./js/navitime.user.js'?release+path.slice(2):path
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(cacheName)
- await cache.addAll(assets.map(path=>new Request(new URL(path,self.location.href),{cache:'reload'})))
+ const files=new Set(assets.map(releaseAsset))
+ await cache.addAll([...files].map(path=>new Request(new URL(path,self.location.href),{cache:'reload'})))
  await self.skipWaiting()
 })()))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
@@ -44,7 +48,7 @@ self.addEventListener('fetch',e=>{
   if(req.mode==='navigate'||new URL(req.url).pathname.endsWith('.html')){
    const page=req.url.slice(self.registration.scope.length).split('?')[0]||'index.html'
    if(!['index.html','about.html','setup.html','safari.html'].includes(page))return fetch(req)
-   return cache.match('./'+page)
+   return cache.match(releaseAsset('./'+page))
   }
   return await cache.match(req)||fetch(req)
  })())

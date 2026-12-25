@@ -79,8 +79,10 @@ test('キーがないときはバス停を問い合わせない',async t=>{
  assert.deepEqual(await client.busStops(points[0]),[])
  assert.equal(state.calls.length,0)
 })
-test('出口から徒歩で向かう道順の指定、同時取得の共有、行列との合算と非保存',async t=>{
+test('出口からの徒歩手順は旧版の利用回数に関係なく取得し、同じ経路の応答は再利用する',async t=>{
  const state=mock(t),client=googleClient(),origin=points[0],target={...origin,placeId:'private'}
+ const oldCounter=JSON.stringify({date:new Date(Date.now()+9*3600000).toISOString().slice(0,10),count:30})
+ state.store.set('nagoya-routes-count',oldCounter)
  const step={distanceMeters:122,navigationInstruction:{instructions:'左に曲がる',maneuver:'TURN_LEFT'}}
  state.matrix={routes:[{distanceMeters:122,duration:'60.5s',legs:[{steps:[null,step,
   {...step,navigationInstruction:{instructions:'長'.repeat(501)}},{...step,distanceMeters:-1}]}]}]}
@@ -103,11 +105,11 @@ test('出口から徒歩で向かう道順の指定、同時取得の共有、�
  await client.directions(origin,origin)
  assert.deepEqual(JSON.parse(state.calls[1].options.body).destination,p)
  for(let i=0;i<29;i++)await client.compare([origin],target)
- assert.equal(state.calls.length,20)
- for(let i=1;i<=10;i++)assert.ok((await client.directions({...origin,lat:35+i*.0001},target)).route)
- assert.deepEqual(await client.directions({...origin,lat:35.002},target),{error:'limit'})
- assert.equal(state.calls.length,30)
+ assert.equal(state.calls.length,31)
+ assert.ok((await client.directions({...origin,lat:35.002},target)).route)
+ assert.equal(state.calls.length,32)
  assert.equal(await get(),a)
+ assert.equal(state.store.get('nagoya-routes-count'),oldCounter)
  assert.doesNotMatch(JSON.stringify([...state.store]),/private|左に曲がる|136/)
 })
 test('不明な徒歩手順は出さず、一時的な障害の後は同じ条件で取得できる',async t=>{
@@ -129,19 +131,18 @@ test('不明な徒歩手順は出さず、一時的な障害の後は同じ条�
 test('個人のキーに権限がない場合は公開キーを使い、通信が戻っても応答は再利用する',async t=>{
  const state=mock(t),client=googleClient(),p=points[0]
  state.store.set(keyName,'personal')
- navigator.locks={request:()=>Promise.reject(Error('Storage access denied'))}
  state.matrix={routes:[{distanceMeters:100,duration:'30s',legs:[{steps:[{distanceMeters:100,navigationInstruction:{instructions:'直進'}}]}]}]}
  state.statuses=[403,200]
  const result=await client.directions(p,p)
  assert.equal(result.route.steps[0].text,'直進')
  assert.deepEqual(state.calls.map(c=>c.options.headers['X-Goog-Api-Key']),['personal',secret])
- assert.equal(JSON.parse(state.store.get('nagoya-routes-count')).count,2)
+ assert(!state.store.has('nagoya-routes-count'))
  assert.equal(await client.directions(p,p),result)
  state.statuses=[429]
  assert.deepEqual(await client.directions(p,{...p,placeId:'different'}),{error:'busy'})
  assert.equal(state.calls.length,3)
 })
-test('徒歩行列の列・行、部分失敗、通信不可、日次上限と保存内容',async t=>{
+test('徒歩行列の列・行、部分失敗、通信不可、提供元の混雑',async t=>{
  const state=mock(t),client=googleClient()
  const compare=()=>client.compare(points,points[0])
  const row=originIndex=>({originIndex,destinationIndex:0,status:{},condition:'ROUTE_EXISTS',
@@ -168,10 +169,9 @@ test('徒歩行列の列・行、部分失敗、通信不可、日次上限と�
  assert.equal(await compare(),undefined)
  state.status=200
  state.matrix=[row(1),row(0)]
- for(let i=8;i<20;i++)assert.deepEqual(await compare(),{index:1,seconds:[90,45.5]})
- assert.equal(await googleClient().compare(points,points[0]),undefined)
- assert.equal(state.calls.length,20)
- assert.deepEqual(Object.keys(JSON.parse(state.store.get('nagoya-routes-count'))),['date','count'])
+ assert.deepEqual(await compare(),{index:1,seconds:[90,45.5]})
+ assert.equal(state.calls.length,9)
+ assert(!state.store.has('nagoya-routes-count'))
 })
 test('キーなしの比較と埋め込み、徒歩地図の座標と場所ID',async t=>{
  const state=mock(t,''),client=googleClient()
@@ -246,7 +246,7 @@ test('CSP・公開対象・空の原本・公開用の複製だけにキーを�
  for(const key of ['',secret]){
   const dir=join(root,key?'shared':'empty')
   buildSite(dir,key)
-  assert.deepEqual(readdirSync(dir).sort(),['.nojekyll','about.html','css','data','icons','index.html','js','manifest.webmanifest','safari.html','setup.html','sw.js'])
+  assert.deepEqual(readdirSync(dir).sort(),['.nojekyll','about.html','css','data','icons','index.html','js','manifest.webmanifest','releases','safari.html','setup.html','sw.js'])
   assert.match(read(join(dir,'js/navitime.user.js')),/@grant\s+GM\.getTab/)
   assert.deepEqual(JSON.parse(read(join(dir,'data/google.json'))),{key})
  }

@@ -67,7 +67,8 @@ function get(key,fallback){
 function put(key,value){
  try{localStorage.setItem(key,JSON.stringify(value));return true}catch{$('notice').textContent='この端末では保存できません。'}
 }
-const load=async name=>(await fetch('./data/'+name+'.json')).json()
+const assetBase=document.documentElement?.getAttribute?.('data-assets')||'./'
+const load=async name=>(await fetch(assetBase+'data/'+name+'.json')).json()
 load('shortcut').then(config=>{
  const href=shortcutURL(config.url)
  if(!href)return
@@ -965,8 +966,6 @@ const walkingErrors={
  network:'徒歩案内の通信が一時的に途切れました。',
  offline:'インターネットに接続すると徒歩案内を取得できます。',
  busy:'地図サービスが混み合っています。時間をおいてお試しください。',
- limit:'この端末の徒歩検索は今日の上限に達しました。日本時間の午前0時以降に再開します。',
- storage:'端末で徒歩検索の利用回数を記録できません。',
  settings:'徒歩案内サービスに接続できません。地図サービスの設定をご確認ください。',
  range:'駅から目的地が離れているため、徒歩ルートは地図で確認できます。',
  unavailable:'この出発地点からの徒歩手順が見つかりませんでした。'

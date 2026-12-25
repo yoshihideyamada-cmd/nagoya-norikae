@@ -7,21 +7,6 @@ const invalid='Google検索のキーや設定を確認してください。'
 const failure='Google検索を利用できません。'
 const fallback={lat:35.1709,lon:136.8815}
 const day=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10)
-async function reserve(key,limit){
- function increment(){
-  const id=key+'-count',date=day()
-  let saved
-  try{saved=JSON.parse(localStorage.getItem(id)||'null')}catch{}
-  const count=saved?.date===date?saved.count:0
-  if(!Number.isInteger(count)||count<0||count>=limit)return false
-  localStorage.setItem(id,JSON.stringify({date,count:count+1}))
-  return true
- }
- try{
-  if(navigator.locks)return await navigator.locks.request(key,increment)
- }catch{}
- try{return increment()}catch{return null}
-}
 const validPoint=p=>Number.isFinite(p?.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180
 const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,512}$/.test(id)
 function busPlace(p){
@@ -123,13 +108,11 @@ export function googleClient(){
   const {data}=await request('/'+stop.placeId+'?languageCode=ja&regionCode=JP','id,location,displayName',signal)
   if(data?.id===stop.placeId)return busPlace(data)
  }
- async function routes(path,mask,body,limit,secret){
+ async function routes(path,mask,body,secret){
   await ready
   secret??=key()
   if(!secret)return {error:'settings'}
   if(navigator.onLine===false)return {error:'offline'}
-  const reserved=await reserve('nagoya-routes',limit)
-  if(reserved!==true)return {error:reserved===null?'storage':'limit'}
   const controller=new AbortController()
   const timer=setTimeout(()=>controller.abort(),8000)
   try{
@@ -154,7 +137,7 @@ export function googleClient(){
   const wrap=p=>({waypoint:point(p)})
   const {data}=await routes('distanceMatrix/v2:computeRouteMatrix',
    'originIndex,destinationIndex,status,condition,distanceMeters,duration',
-   {origins:origins.map(wrap),destinations:[wrap(target)]},20)
+   {origins:origins.map(wrap),destinations:[wrap(target)]})
   return fastest(data,origins.length)
  }
  const walks=new Map()
@@ -163,7 +146,7 @@ export function googleClient(){
   const secret=key()
   const request=apiKey=>routes('directions/v2:computeRoutes',
    'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction',
-   body,30,apiKey)
+   body,apiKey)
   let result=await request(secret)
   if(result.error==='settings'&&shared&&secret!==shared)result=await request(shared)
   else if(result.error==='network'){

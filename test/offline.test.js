@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {buildSite} from '../tools/site.mjs'
 
 test('新規保存、旧版の時刻表キャッシュ削除、オフライン再表示',async()=>{
  const scope='https://example.org/nagoya/',events={}
@@ -93,8 +96,13 @@ test('初版の SW で新 HTML と旧 CSS・JS が混在しても、再読み込
  assert.equal(actions.filter(x=>x==='./app.js').length,4)
 })
 
-test('公開版 a40c941 からの更新は新しい一式の保存後に切り替わり、オフラインでも揃う',async()=>{
+test('公開版からの更新は版付きのHTMLとコードを同時に保存し、オフラインでも揃う',async t=>{
  const scope='https://example.org/nagoya/',entries=new Map()
+ const built=fs.mkdtempSync(join(tmpdir(),'norikae-release-'))
+ t.after(()=>fs.rmSync(built,{recursive:true,force:true}))
+ buildSite(built)
+ const [version]=fs.readdirSync(join(built,'releases'))
+ const folder='releases/'+version+'/'
  let release='公開版'
  const caches={
   keys:async()=>[...entries.keys()],delete:async key=>entries.delete(key),
@@ -106,7 +114,7 @@ test('公開版 a40c941 からの更新は新しい一式の保存後に切り�
      for(const req of requests){
       assert.equal(req.cache,'reload')
       const file=req.url.slice(scope.length)||'index.html'
-      files.set(req.url,release==='公開版'?release:fs.readFileSync(file,'utf8'))
+      files.set(req.url,release==='公開版'?release:fs.readFileSync(join(built,file),'utf8'))
      }
     },
     match:async req=>files.get(new URL(req.url||req,scope).href)
@@ -146,17 +154,22 @@ test('公開版 a40c941 からの更新は新しい一式の保存後に切り�
  await old.run('activate')
  claimed=false
  release='新版'
- const next=worker('sw.js')
+ const next=worker(join(built,'sw.js'))
  await next.run('install')
  assert.equal(entries.size,2)
  const paths=['index.html','about.html','css/style.css','js/boot.js','js/app.js','js/install.js','js/google.js']
  for(const path of paths)assert.equal(await old.request(path),'公開版')
  await next.run('activate')
  assert.deepEqual(navigated,['確認 index.html',scope+'index.html'])
- assert.equal(await next.request('js/update.js'),fs.readFileSync('js/update.js','utf8'))
  assert.equal(entries.size,1)
- for(const path of [...paths,'setup.html','js/setup.js'])assert.equal(await next.request(path),fs.readFileSync(path,'utf8'))
- assert.equal(await next.request('setup.html?offline'),fs.readFileSync('setup.html','utf8'))
+ const html=await next.request('index.html')
+ assert(html.includes('data-assets="./'+folder+'"'))
+ for(const path of ['css/style.css','js/boot.js','js/update.js'])assert(html.includes('./'+folder+path))
+ for(const path of ['js/app.js','js/google.js','js/install.js','js/setup.js','data/stations.json','css/style.css']){
+  assert.equal(await next.request(folder+path),fs.readFileSync(path,'utf8'))
+ }
+ assert.equal(await next.request('setup.html?offline'),fs.readFileSync(join(built,'setup.html'),'utf8'))
+ assert(!fs.existsSync(join(built,folder,'data/google.json')))
 })
 
 function newPage(controlled=true,storage=new Map()){
