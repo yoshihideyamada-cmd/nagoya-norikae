@@ -4,7 +4,7 @@ import {nearby} from './search.js'
 
 export const modes={walking:'徒歩',bicycling:'自転車',driving:'車・送迎',transit:'バス'}
 
-export function personalPlaces({$,button,client,net,groups,favorites,restore,remember,stationId,commit,travel}){
+export function personalPlaces({$,button,client,net,groups,favorites,restore,remember,stationId,commit,travel,depart,canDepart}){
  const labels={home:'自宅',work:'職場'}
  const sheet=$('personalPlace'),input=$('placeInput'),status=$('placeStatus'),list=$('placeChoices')
  const lookup=session(client,{addresses:true})
@@ -77,6 +77,43 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
   refresh()
   return true
  }
+ function pick(key,leaving){
+  slot=key
+  const name=labels[key],f=entry(key)
+  if(!f)return page(name+'を登録',true)
+  const stops=registered(key)
+  const go=(station,place=restore(f.place))=>leaving?depart(station):travel(key,name,place,station)
+  const allowed=station=>!leaving||canDepart(station)
+  const title=leaving?'どの駅から乗る？':'どの駅で降りる？'
+  if(!stops.length){
+   page(name+(leaving?'の乗る駅':'の降りる駅'))
+   return choose(restore(f.place),true,(station,place)=>{
+    if(allowed(station)){
+     close()
+     return go(station,place)
+    }
+    status.textContent='降りる駅と同じ駅です。ほかの乗る駅を選んでください。'
+   })
+  }
+  if(stops.length===1&&allowed(stops[0].station))return go(stops[0].station)
+  page(title)
+  for(const {id,station,by} of stops){
+   const b=button(station.name+(station.area||'')+'　'+modes[by],()=>{
+    close()
+    if(!leaving)lastUsed(key,station)
+    return go(station)
+   },'stopChoice')
+   b.disabled=!allowed(station)
+   if(!leaving&&f.last===id){
+    const tag=document.createElement('small')
+    tag.textContent='前回'
+    b.append(tag)
+   }
+   list.append(b)
+  }
+  if(!stops.some(({station})=>allowed(station)))
+   status.textContent='降りる駅と同じ駅です。ほかの乗る駅を選んでください。'
+ }
  function refresh(){
   for(const [key,name] of Object.entries(labels)){
    const f=entry(key)
@@ -84,30 +121,7 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
    const names=stops.map(x=>x.station.name).join('・')
    $(key+'Station').textContent=f?(names?names+(stops.length===1?'駅':''):'降りる駅を選ぶ'):'登録する'
    $(key+'More').hidden=!f
-   $(key).onclick=()=>{
-    slot=key
-    if(!f)return page(name+'を登録',true)
-    if(!stops.length){
-     page(name+'の降りる駅')
-     return choose(restore(f.place),true,true)
-    }
-    const go=station=>travel(key,name,restore(f.place),station)
-    if(stops.length===1)return go(stops[0].station)
-    page('どの駅で降りる？')
-    for(const {id,station,by} of stops){
-     const b=button(station.name+'　'+modes[by],()=>{
-      close()
-      lastUsed(key,station)
-      return go(station)
-     },'stopChoice')
-     if(entry(key).last===id){
-      const tag=document.createElement('small')
-      tag.textContent='前回'
-      b.append(tag)
-     }
-     list.append(b)
-    }
-   }
+   $(key).onclick=()=>pick(key,false)
    $(key+'More').onclick=()=>{
     slot=key
     page(name+'の設定')
@@ -120,7 +134,7 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
    }
   }
  }
- async function choose(g,editing=false,legacy=false){
+ async function choose(g,editing=false,legacy){
   cancel()
   if(g.placeId){
    const c=request=new AbortController()
@@ -138,13 +152,10 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
   // 旧「家」のGoogle登録には駅も座標もない。初回の取得後に駅だけ補う。
   if(legacy){
    const station=rows[0].station
-   if(update(slot,{...entry(slot),stations:[{id:stationId(station),by:'walking'}]})){
-    close()
-    return travel(slot,labels[slot],g,station)
-   }
+   if(update(slot,{...entry(slot),stations:[{id:stationId(station),by:'walking'}]}))return legacy(station,g)
    return
   }
-  page(labels[slot]+'の降りる駅')
+  page(labels[slot]+(editing?'の降りる駅':'で使う駅'))
   status.textContent=(g.placeId?'Google Maps　':'')+'1〜4駅を選んでください'
   const selected=new Map(editing?registered(slot).map(x=>[x.id,x.by]):[])
   const options=document.createElement('div'),results=document.createElement('div')
@@ -278,6 +289,10 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
     if(!c.signal.aborted)choose({name:labels[slot],lat:coords.latitude,lon:coords.longitude})
    },fail,{timeout:10000})
   }catch{fail()}
+ }
+ for(const key of Object.keys(labels)){
+  const shortcut=$(key+'Departure')
+  if(shortcut)shortcut.onclick=()=>pick(key,true)
  }
  refresh()
  return {entry,labels,registered,lastUsed}

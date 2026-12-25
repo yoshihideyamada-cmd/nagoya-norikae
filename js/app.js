@@ -125,8 +125,12 @@ function restore(g){
  return groups.find(x=>x.landmark&&x.name===g.facility)||match&&{...match,facility:g.facility}||g
 }
 const favorites=get('nagoya-fav',[])
+const historyKey='nagoya-goal-history',historyPanel=$('goalHistory')
+let goalHistory=get(historyKey,[])
+if(!Array.isArray(goalHistory))goalHistory=[]
 let activeSlot
 const personal=personalPlaces({$,button,client,net,groups,favorites,restore,remember,stationId,travel,
+ depart:station=>setEndpoint(0,station),canDepart,
  commit(next,key,keepRoute=false){
   if(!put('nagoya-fav',next)){
    $('placeStatus').textContent='この端末では保存できません。'
@@ -134,6 +138,8 @@ const personal=personalPlaces({$,button,client,net,groups,favorites,restore,reme
   }
   favorites.splice(0,favorites.length,...next)
   if(keepRoute)return true
+  if(!personal.entry(key)&&goalHistory.some(g=>g?.slot===key))
+   setGoalHistory(goalHistory.filter(g=>g?.slot!==key))
   if(activeSlot===key)resetTrip()
   else if(get('nagoya-last')?.destination?.slot===key)put('nagoya-last',null)
   return true
@@ -141,6 +147,39 @@ const personal=personalPlaces({$,button,client,net,groups,favorites,restore,reme
 })
 function storedGoal(){
  return activeSlot?{slot:activeSlot}:remember(destination||detail?.goal)
+}
+function setGoalHistory(next){
+ if(put(historyKey,next))goalHistory=next
+ drawGoalHistory()
+ updateHistoryVisibility()
+}
+function rememberGoal(goal){
+ const key=g=>g?.slot||g?.placeId||JSON.stringify(g)
+ const id=key(goal)
+ if(key(goalHistory[0])===id)return
+ setGoalHistory([goal,...goalHistory.filter(g=>key(g)!==id)].slice(0,5))
+}
+function drawGoalHistory(){
+ if(!historyPanel)return
+ const list=$('recentGoals')
+ list.replaceChildren()
+ for(const record of goalHistory){
+  if(record?.slot){
+   const label=personal.labels[record.slot]
+   if(label&&personal.entry(record.slot))list.append(button(label,()=>$(record.slot).click()))
+  }else{
+   const goal=restore(record)
+   const name=goal?.facility||goal?.name
+   if(name)list.append(button(name+(goal.area||''),()=>chooseGoal(goal)))
+  }
+ }
+}
+function updateHistoryVisibility(){
+ if(historyPanel)historyPanel.hidden=!!$('goal').value.trim()||!$('recentGoals').firstChild
+}
+if(historyPanel)$('clearGoalHistory').onclick=()=>{
+ setGoalHistory([])
+ $('goal').focus()
 }
 async function travel(key,name,g,to,restoring=false){
  resetGoal()
@@ -154,6 +193,7 @@ async function travel(key,name,g,to,restoring=false){
   const from=recent.map(id=>net.stations.find(s=>stationId(s)===id))
    .find(s=>s&&s.name!==to.name&&!net.sameHub(to).includes(s))
   nodes=[{station:from},{station:to}]
+  rememberGoal({slot:key})
  }
  if(g.placeId&&!Number.isFinite(g.lat)){
   const request=detail=new AbortController()
@@ -263,6 +303,7 @@ function layout(){
  $('routeText').textContent=[nodes[0].station?.name,nodes.at(-1).station?.name].filter(Boolean).join(' → ')+
   (hasGoal?' ・ '+$('goal').value:'')
  $('search').hidden=hasGoal
+ updateHistoryVisibility()
  $('erase').hidden=!$('goal').value
  $('places').hidden=hasGoal
  $('destination').hidden=!hasGoal
@@ -425,6 +466,7 @@ async function chooseGoal(g,restoring=false){
   $('notice').textContent='Google Maps'
  }
  destination=g
+ if(!restoring)rememberGoal(remember(g))
  if(pasted&&!restoring&&nodes.at(-2).busFrom){
   const last=nodes.at(-1)
   last.station=busArrival(last.label||last.station?.name||last.name,last.station?.placeId?last.station:null,g,busStops)
@@ -433,10 +475,12 @@ async function chooseGoal(g,restoring=false){
   opened=false
   $('manualPaste').hidden=true
  }
- if(!restoring&&!pasted&&!g.exitNumber){
-  const nearest=nearby(net,g)[0]
+ if(!restoring&&!pasted&&(!g.exitNumber||nodes.at(-1).station?.name!==g.exitStation)){
+  const nearest=g.exitNumber
+   ?{station:net.stations.find(s=>s.name===g.exitStation&&s.operators.includes('地下鉄'))}
+   :nearby(net,g)[0]
   const best=busCandidates(g,nearest?.meters,busStops).find(row=>row.auto)
-  const manual=nodes.at(-1).manual&&distance(nodes.at(-1).station,g)<=3000
+  const manual=!g.exitNumber&&nodes.at(-1).manual&&distance(nodes.at(-1).station,g)<=3000
   nodes=[{station:nodes[0].station},manual?nodes.at(-1):{station:best?.station||nearest?.station}]
   if(!best&&busEligible(g,nearest?.meters))findBus(g,nearest?.meters)
   $('status').textContent=''
@@ -645,6 +689,10 @@ function setEndpoint(i,station){
  $('status').textContent=''
  draw()
 }
+function canDepart(station){
+ const to=nodes.at(-1).station
+ return !activeSlot||!to||!net.sameHub(to).includes(station)
+}
 function drawInputs(){
  $('departure').replaceChildren(field(0,nodes[0],true))
  $('arrival').replaceChildren(field(nodes.length-1,nodes.at(-1),true))
@@ -705,7 +753,7 @@ function drawButtons(){
  showDeparture(from)
  function option(g,end=false){
   const b=button(g.name+(g.area||''),()=>setEndpoint(end?nodes.length-1:0,g))
-  if(activeSlot&&!end&&to&&net.sameHub(to).includes(g))b.disabled=true
+  if(!end&&!canDepart(g))b.disabled=true
   b.setAttribute('aria-pressed',String(g===(end?to:from)))
   return b
  }
@@ -1336,6 +1384,7 @@ $('go').onclick=()=>render(true)
 $('paste').disabled=false
 $('status').textContent=''
 saved()
+drawGoalHistory()
 let last=get('nagoya-last')
 if(last&&!(last.expires>Date.now())){
  put('nagoya-last',null)
