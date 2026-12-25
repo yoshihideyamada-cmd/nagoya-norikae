@@ -1,10 +1,10 @@
 const prefix='nagoya-norikae-'
-const version='a23f5025e90b17b2'
+const version='31e93e78439254d2'
 const cacheName=prefix+version
 const assets=['./','./index.html','./about.html','./setup.html','./js/setup.js','./css/style.css','./manifest.webmanifest','./js/boot.js',
  './js/update.js','./js/shortcut.js','./js/diagram.js','./data/shortcut.json','./data/bus-stops.json',
  './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/lines.js','./js/guide.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/google.js','./js/settings.js','./js/install.js',
- './data/transfers.json','./data/stations.json','./data/rail-exits.json','./data/station-guide.json','./data/underground.json','./icons/sign.svg','./icons/sign-180.png','./icons/sign-192.png','./icons/sign-512.png']
+ './data/transfers.json','./data/stations.json','./data/navitime-codes.json','./data/rail-exits.json','./data/station-guide.json','./data/underground.json','./icons/sign.svg','./icons/sign-180.png','./icons/sign-192.png','./icons/sign-512.png']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(cacheName)
  await cache.addAll(assets.map(path=>new Request(new URL(path,self.location.href),{cache:'reload'})))

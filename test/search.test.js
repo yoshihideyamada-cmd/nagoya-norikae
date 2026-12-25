@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {places,busCandidates,busArrival,busEligible} from '../js/places.js'
 import {network} from '../js/lines.js'
-import {nearby} from '../js/search.js'
+import {nearby,navitimeURL} from '../js/search.js'
 
 const data=JSON.parse(fs.readFileSync('data/stations.json'))
 const net=network(data,places(data))
@@ -49,10 +49,16 @@ test('バス停は駅徒歩12分、短縮8分、徒歩10分、本数20を含む'
  assert.equal(busArrival('光ヶ丘',null,goal,[stop(11)]).lat,undefined)
 })
 
-test('乗換NAVITIMEは駅名なしの直接リンク',()=>{
+test('Web版の乗換NAVITIMEに識別コードで渡し、未登録なら入力画面を開く',()=>{
  const html=fs.readFileSync('index.html','utf8')
- assert.match(html,/<a id="navitime"[^>]*href="https:\/\/transferapp\.go\.link\/" rel="noopener noreferrer">乗換NAVITIMEを開く<\/a>/)
- assert.match(html,/<a id="openDeparture"[^>]*href="https:\/\/transferapp\.go\.link\/"/)
+ assert.match(html,/<a id="navitime"[^>]*href="https:\/\/www\.navitime\.co\.jp\/transfer\/" target="_blank"/)
+ assert.equal(navitimeURL('00001879','00191614'),'https://www.navitime.co.jp/transfer/searchlist?orvStationCode=00001879&dnvStationCode=00191614')
+ assert.equal(navitimeURL('00001879','光ケ丘'),'https://www.navitime.co.jp/transfer/?orvStationCode=00001879')
+ assert.equal(navitimeURL(undefined,'00191614'),'https://www.navitime.co.jp/transfer/?dnvStationCode=00191614')
+ const codes=JSON.parse(fs.readFileSync('data/navitime-codes.json'))
+ for(const s of net.stations)assert.match(codes.rail[[s.name,s.lat,s.lon].join('/')],/^\d{8}$/)
+ for(const code of Object.values(codes.bus))assert.match(code,/^\d{8}$/)
+ assert.equal(codes.bus['光ケ丘/35.17917/136.97646'],'00191614')
 })
 
 test('直線距離順で最大4駅、同じ地点の会社と別名の駅をまとめる',()=>{

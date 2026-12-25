@@ -1,7 +1,12 @@
 import {distance} from './places.js'
 
-export function navitimeName(name,names={}){
- return Object.hasOwn(names,name)?names[name]:name
+export function navitimeURL(from,to){
+ const valid=code=>typeof code==='string'&&/^\d{8}$/.test(code)
+ const direct=valid(from)&&valid(to)
+ const url=new URL('https://www.navitime.co.jp/transfer/'+(direct?'searchlist':''))
+ if(valid(from))url.searchParams.set('orvStationCode',from)
+ if(valid(to))url.searchParams.set('dnvStationCode',to)
+ return url.href
 }
 
 export function nearby(net,point,limit=4,radius=3000){

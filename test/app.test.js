@@ -444,7 +444,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('navitime').hidden,true)
  const launches=[]
  navigator.clipboard.writeText=name=>{launches.push(name);return Promise.resolve()}
- function start(name,same=false){
+ function start(name,code){
   $('from').value=name
   $('from').oninput()
   assert.equal($('copyDeparture').disabled,true)
@@ -454,29 +454,25 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   assert.equal($('result').hidden,true)
   assert.equal($('navitime').className,'primary')
   assert.equal($('paste').className,'')
-  assert.equal($('departureHint').hidden,same)
-  assert.equal($('navitime').text,'「栄」をコピーして 乗換NAVITIMEを開く')
-  if(name==='金山'&&!same){
-   $('departureHint').click()
-   assert.equal(launches.at(-1),'金山（愛知県）')
-  }
+  const url=new URL($('navitime').href)
+  assert.equal(url.pathname,'/transfer/searchlist')
+  assert.equal(url.searchParams.get('orvStationCode'),code)
+  assert.equal(url.searchParams.get('dnvStationCode'),'00000651')
+  assert.equal($('navitime').text,'乗換NAVITIMEのWeb版で検索')
   $('navitime').onpointerdown()
   const saved=store.get('nagoya-last')
   assert.equal(JSON.parse(saved).stations.length,2)
   store.delete('nagoya-last')
   const before=launches.length
   assert.equal($('navitime').click(),undefined)
-  assert.deepEqual(launches.slice(before),['栄'])
-  assert.equal($('openDeparture').hidden,same)
+  assert.equal(launches.length,before)
+  assert.match($('hint').text,/経路の詳細/)
   assert.equal($('paste').className,'primary')
   assert.equal($('navitime').className,'')
   assert.equal(JSON.parse(store.get('nagoya-last')).opened,true)
  }
- for(const name of ['伏見','名古屋','今池','金山'])start(name)
- assert.equal($('openDeparture').text,'「金山」をコピーして開く(出発の欄)')
- $('openDeparture').click()
- assert.equal(launches.at(-1),'金山（愛知県）')
- start('金山',true)
+ const codes=JSON.parse(fs.readFileSync('data/navitime-codes.json')).rail
+ for(const name of ['伏見','名古屋','今池','金山'])start(name,Object.entries(codes).find(([id])=>id.startsWith(name+'/'))[1])
  assert.equal($('recent').children.length,3)
  assert.equal($('arrivalName').text,'栄')
  assert.equal($('departureName').text,'金山')
@@ -490,14 +486,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal(arrival.text,'コピー')
  assert.equal(departure.text,'コピーしました')
  $('navitime').click()
- assert.deepEqual(writes,['栄','金山','栄'])
- navigator.clipboard.writeText=()=>{throw Error()}
- assert.equal($('navitime').click(),undefined)
- assert.match($('status').text,/コピーできません/)
- navigator.clipboard.writeText=async()=>{throw Error()}
- assert.equal($('navitime').click(),undefined)
- await Promise.resolve()
- assert.match($('status').text,/コピーできません/)
+ assert.deepEqual(writes,['栄','金山'])
  let reject
  navigator.clipboard.writeText=()=>new Promise((_,fail)=>{reject=fail})
  const pending=arrival.click()
@@ -827,7 +816,6 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('search').hidden,true)
  assert.match($('destination').text,/✓ 東海市役所.*東海市中央町/)
  assert.equal($('to').value,'東海市役所（バス停）')
- assert.match($('busHint').text,/東海市・らんらんバス/)
  $('arrivals').children.find(b=>b.text.startsWith('太田川駅・')).click()
  assert.equal($('to').value,'太田川')
  assert.match($('arrival').text,/✓/)
@@ -1007,9 +995,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  $('from').value='金山'
  $('from').oninput()
  $('departure').firstChild.children[1].firstChild.click()
+ assert.equal(new URL($('navitime').href).searchParams.get('dnvStationCode'),'00191614')
  $('navitime').click()
- assert.equal(writes.at(-1),'光ケ丘')
- assert.match($('busHint').text,/光ケ丘.*名古屋市営/)
+ assert.match($('hint').text,/経路の詳細/)
  await import('../js/app.js?busRestore')
  assert.equal($('to').value,'光ケ丘（バス停）')
  const train='▽08:00発【金山（愛知県）】\n｜ＪＲ東海道本線\n△08:05着【名古屋】\n｜徒歩\n'
@@ -1118,10 +1106,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('to').value,'みどりが丘公園（バス停）')
  assert.equal($('busReason').text,caution)
  await chooseBusGoal(2)
- assert.match($('busHint').text,/三軒家.*名古屋市営・名鉄バス/)
  await chooseBusGoal(3)
  assert.equal($('busReason').text,'本数は分からないので、時刻を確かめてください。')
- assert.equal($('busHint').text,'候補から「長久手市役所」のバス停（名鉄バス）を選んでください')
  async function pasteBus(text){
   $('source').value=text
   await $('read').click()
@@ -1202,8 +1188,15 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('to').value,'仮の停留所（バス停）')
  assert.equal($('busCredit').hidden,false)
  assert.match($('arrivals').firstChild.text,/Google Maps/)
- assert.equal($('busHint').text,'候補から「仮の停留所」のバス停を選んでください')
  assert.equal($('busReason').text,'本数は分からないので、時刻を確かめてください。')
+ $('from').value='名古屋'
+ $('from').oninput()
+ $('departure').firstChild.children[1].firstChild.click()
+ const manualBusLink=new URL($('navitime').href)
+ assert.equal(manualBusLink.pathname,'/transfer/')
+ assert.equal(manualBusLink.searchParams.get('orvStationCode'),'00008576')
+ assert.equal(manualBusLink.searchParams.has('dnvStationCode'),false)
+ assert.match($('hint').text,/仮の停留所.*候補から選んで/)
  assert.doesNotMatch(store.get('nagoya-last'),/仮の停留所/)
  assert.deepEqual(JSON.parse(store.get('nagoya-last')).stations.at(-1).googleBus,{placeId:'fakeBus',lat:school.lat,lon:school.lon})
  busDetail={...googleStop,displayName:{text:'新しい停留所(バス)'}}

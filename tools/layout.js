@@ -2,7 +2,6 @@
 async function test(width,scale=100,dark=false){
 const mall=await (await fetch('../data/underground.json')).json()
 localStorage.setItem('nagoya-fav',JSON.stringify(['S8','S9'].map(name=>({place:{name,...mall.nodes['出口サカエチカ東西'+name]}}))))
-localStorage.removeItem('nagoya-app-start')
 const frame=document.createElement('iframe')
 frame.width=width;frame.height=760
 document.body.append(frame)
@@ -103,9 +102,8 @@ report()
 if(width===375){
  if($('hint').offsetTop<$('navitime').offsetTop)throw Error('到着欄の説明の位置')
  $('navitime').addEventListener('click',e=>e.preventDefault(),{once:true})
- Object.defineProperty(frame.contentWindow.navigator,'clipboard',{value:{writeText:async()=>{}}})
  $('navitime').click()
- if($('openDeparture').hidden)throw Error('出発のコピー')
+ if(!new URL($('navitime').href).searchParams.has('orvStationCode'))throw Error('出発の駅コード')
  report()
  const web='08:10 発 名古屋 名古屋市営東山線 １番ホーム ２番ホームに到着 08:15 着 栄'
  $('source').value=web+' '+web.replaceAll('08:','09:')
@@ -159,7 +157,7 @@ if(width===375){
 }
 frame.remove()
 }
-const keys=['nagoya-app-start','nagoya-last','nagoya-recent','nagoya-fav']
+const keys=['nagoya-last','nagoya-recent','nagoya-fav','nagoya-goal-history']
 const saved=keys.map(k=>localStorage.getItem(k))
 try{
  await test(320)

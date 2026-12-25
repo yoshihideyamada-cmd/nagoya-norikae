@@ -1,5 +1,5 @@
 import {personalPlaces,modes} from './personal.js'
-import {nearby,navitimeName} from './search.js'
+import {nearby,navitimeURL} from './search.js'
 import {places,suggest,distance,busEligible,busCandidates,busArrival,busKey} from './places.js'
 import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes} from './itinerary.js'
@@ -95,9 +95,10 @@ function chooseMap(target,retry){
 const maps=navigation(os,chooseMap,enabled=>{
  for(const b of document.querySelectorAll('.changeMap'))b.hidden=!enabled
 })
-const [data,guide,mall,{transfers,terminals},railExits,busStops]=await Promise.all([
+const [data,guide,mall,{transfers,terminals},railExits,busStops,navitimeCodes]=await Promise.all([
  load('stations'),load('station-guide'),load('underground'),load('transfers'),load('rail-exits').catch(()=>({stations:[]})),
- load('bus-stops').then(data=>data.stops.map(([name,lat,lon,count,,operators])=>({name,lat,lon,count,operators,bus:true}))).catch(()=>[])
+ load('bus-stops').then(data=>data.stops.map(([name,lat,lon,count,,operators])=>({name,lat,lon,count,operators,bus:true}))).catch(()=>[]),
+ load('navitime-codes').catch(()=>({}))
 ]).catch(error=>{
  $('status').textContent='データを読み込めません。接続して開き直してください。'
  throw error
@@ -253,22 +254,18 @@ $('summary').onclick=()=>{
  else $('destination').focus()
 }
 $('resume').onclick=()=>render(true)
-let pendingDeparture=false
-const appName=station=>station.bus?station.name:navitimeName(station.name,data.navitimeNames)
 function launchButtons(complete){
  const from=nodes[0].station,to=nodes.at(-1).station
- $('navitime').hidden=!complete
- $('busHint').hidden=!complete||!to?.bus
- const operator=to?.bus&&to.operators?.join('・').replace('らんらんバス','東海市・らんらんバス')
- $('busHint').textContent=to?.bus?'候補から「'+to.name+'」のバス停'+(operator?'（'+operator+'）':'')+'を選んでください':''
- $('hint').hidden=!complete||opened
- $('departureHint').hidden=!complete||opened||get('nagoya-app-start')===appName(from)
- $('openDeparture').hidden=!complete||!opened||!pendingDeparture
- if(!opened)pendingDeparture=false
+ const link=$('navitime'),hint=$('hint')
+ link.hidden=hint.hidden=!complete
  if(!complete)return
- $('navitime').textContent='「'+to.name+'」をコピーして 乗換NAVITIMEを開く'
- $('departureHint').textContent='出発も変える時は、戻って「'+from.name+'」をコピー'
- $('openDeparture').textContent='「'+from.name+'」をコピーして開く(出発の欄)'
+ const code=station=>navitimeCodes[station.bus?'bus':'rail']?.[stationId(station)]
+ const fromCode=code(from),toCode=code(to)
+ link.href=navitimeURL(fromCode,toCode)
+ const missing=[!fromCode&&'出発「'+from.name+'」',!toCode&&'到着「'+to.name+'」'].filter(Boolean)
+ link.textContent=missing.length?'乗換NAVITIMEのWeb版を開く':'乗換NAVITIMEのWeb版で検索'
+ hint.textContent=opened?'Web版で経路の詳細を開き、出発から到着までの文字をコピーしてください。':
+  missing.length?'Web版で'+missing.join('・')+'を候補から選んでください。':'出発・到着を指定して、ブラウザに検索結果を開きます。'
 }
 let inline=false,previousTrip
 function discardUndo(){
@@ -808,36 +805,19 @@ function saveSearch(launch=false){
    arrival:n.busFrom||nodes[i-1]?.busFrom?n.arrival:undefined,
    busTo:nodes[i-1]?.busFrom&&!n.station?n.name:undefined}
  })
- const state={result:showing,opened:opened||launch,pendingDeparture:pendingDeparture&&(opened||launch),pasted,stations,destination:goal}
+ const state={result:showing,opened:opened||launch,pasted,stations,destination:goal}
  const {expires:old,...previous}=get('nagoya-last',{})
  if(old>Date.now()&&JSON.stringify(previous)===JSON.stringify(state))return
  const expires=Date.now()+lifetime
  put('nagoya-last',{expires,...state})
  expireAt(expires)
 }
-// iOS のユーザー操作中に書き込みを開始し、リンクの既定動作は待たせない。
-function copyForApp(station,notify=false){
- const name=appName(station)
- const failed=()=>{$('status').textContent='コピーできませんでした。「'+name+'」を入力してください'}
- try{
-  const write=navigator.clipboard.writeText(name)
-  Promise.resolve(write).then(()=>{if(notify)$('copied').textContent='コピーしました'},failed)
- }catch{failed()}
-}
-$('departureHint').onclick=()=>copyForApp(nodes[0].station,true)
-for(const id of ['navitime','openDeparture']){
- $(id).onpointerdown=()=>saveSearch(true)
- $(id).onclick=()=>{
-  const from=nodes[0].station
-  copyForApp(id==='navitime'?nodes.at(-1).station:from)
-  if(id==='navitime'&&!pendingDeparture)pendingDeparture=get('nagoya-app-start')!==appName(from)
-  if(id==='openDeparture')pendingDeparture=false
-  put('nagoya-app-start',appName(from))
-  opened=true
-  saveSearch()
-  menu.close()
-  if(nodes[0].station&&nodes.at(-1).station)rememberStart()
- }
+$('navitime').onpointerdown=()=>saveSearch(true)
+$('navitime').onclick=()=>{
+ opened=true
+ saveSearch()
+ menu.close()
+ if(nodes[0].station&&nodes.at(-1).station)rememberStart()
 }
 $('locate').onclick=()=>{
  const status=$('locationStatus')
@@ -1405,7 +1385,6 @@ if(Array.isArray(last?.stations)&&last.stations.length>=2){
  if(!recent.length&&nodes[0].station)recent=[stationId(nodes[0].station)]
  const key=last.destination?.slot
  const g=restore(key?personal.entry(key)?.place:last.destination)
- pendingDeparture=!!last.pendingDeparture
  opened=last.opened??(!!nodes[0].station&&!!nodes.at(-1).station)
  showing=last.result??(nodes.length>2||last.stations.some(n=>n.via))
  pasted=last.pasted??showing
