@@ -67,11 +67,13 @@ test('初版の SW で新 HTML と旧 CSS・JS が混在しても、再読み込
  const actions=[]
  const reg={scope,unregister:async()=>actions.push('解除')}
  const context={window:{caches},caches,URL,navigator:{serviceWorker:{getRegistration:async()=>reg}},
-  history:{replaceState(state){this.state=state}},location:{href:scope+'index.html',reload:()=>actions.push('再読込')},
+  history:{replaceState(state,title,url){this.state=state;context.location.href=url}},
+  location:{href:scope+'index.html#t=sample',reload:()=>actions.push('再読込')},
   load:async path=>actions.push(path)}
  const run=()=>vm.runInNewContext('(async()=>{'+boot.replaceAll('import(','load(')+'})()',context)
  await run()
  assert.deepEqual(actions,['解除','再読込'])
+ assert.equal(context.location.href,scope+'index.html#t=sample')
  assert.deepEqual([...entries.keys()],['other'])
  // 再読み込み直後も旧コントローラーが応答した場合まで確認。
  for(const file of ['css/style.css','js/app.js','js/install.js'])assert.equal((await request(file)).body,read(file))

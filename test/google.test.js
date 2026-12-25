@@ -44,7 +44,7 @@ test('徒歩行列の列・行、部分失敗、通信不可、日次上限と�
  const row=originIndex=>({originIndex,destinationIndex:0,status:{},condition:'ROUTE_EXISTS',
   duration:originIndex?'45.5s':'90s',distanceMeters:123})
  state.matrix=[row(1),row(0)]
- assert.equal(await compare(),1)
+ assert.deepEqual(await compare(),{index:1,seconds:[90,45.5]})
  const {url,options}=state.calls[0]
  assert.equal(url,'https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix')
  assert.equal(options.method,'POST')
@@ -65,7 +65,7 @@ test('徒歩行列の列・行、部分失敗、通信不可、日次上限と�
  assert.equal(await compare(),undefined)
  state.status=200
  state.matrix=[row(1),row(0)]
- for(let i=8;i<30;i++)assert.equal(await compare(),1)
+ for(let i=8;i<30;i++)assert.deepEqual(await compare(),{index:1,seconds:[90,45.5]})
  assert.equal(await googleClient().compare(points,points[0]),undefined)
  assert.equal(state.calls.length,30)
  assert.deepEqual(Object.keys(JSON.parse(state.store.get('nagoya-routes-count'))),['date','count'])

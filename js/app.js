@@ -1,11 +1,22 @@
+import {nearby,navitimeURL} from './search.js'
 import {places,suggest,distance} from './places.js'
 import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes} from './itinerary.js'
 import {subwayGuide,isOpen,boarding} from './guide.js'
-import {railPosition,unknown} from './positions.js'
+import {railGuide} from './positions.js'
 import {underground} from './underground.js'
 import {navigation,device} from './navigation.js'
 import {googleClient,session,outside} from './google.js'
+import {takeShare,shortcutURL} from './shortcut.js'
+
+// データ読み込み中も URL からすぐに消し、目的地の復元開始後に処理する。
+let pendingShare=takeShare(),ready=false
+window.addEventListener('hashchange',()=>{
+ const text=takeShare()
+ if(text===undefined)return
+ if(ready)return receive(text)
+ pendingShare=text
+})
 
 const $=id=>document.getElementById(id)
 function el(tag,text,cls){
@@ -27,6 +38,20 @@ function put(key,value){
  try{localStorage.setItem(key,JSON.stringify(value))}catch{$('notice').textContent='この端末では保存できません。'}
 }
 const load=async name=>(await fetch('./data/'+name+'.json')).json()
+load('shortcut').then(config=>{
+ const href=shortcutURL(config.url)
+ if(!href)return
+ const link=el('a','共有ボタンから送れるようにする')
+ link.href=href
+ link.rel='noopener'
+ link.target='_blank'
+ if(get('nagoya-shortcut',false))link.className='compact'
+ link.onclick=()=>{
+  link.className='compact'
+  put('nagoya-shortcut',true)
+ }
+ $('shortcut').append(link)
+}).catch(()=>{})
 try{navigator.serviceWorker?.register('./sw.js').catch(()=>{})}catch{}
 function chooseMap(target,retry){
  const dialog=el('dialog',null,'mapDialog')
@@ -45,14 +70,17 @@ function chooseMap(target,retry){
 const maps=navigation(os,chooseMap,enabled=>{
  for(const b of document.querySelectorAll('.changeMap'))b.hidden=!enabled
 })
-const [data,guide,mall]=await Promise.all(['stations','station-guide','underground'].map(load)).catch(error=>{
+const [data,guide,mall,railExits]=await Promise.all([
+ load('stations'),load('station-guide'),load('underground'),load('rail-exits').catch(()=>({stations:[]}))
+]).catch(error=>{
  $('status').textContent='データを読み込めません。接続して開き直してください。'
  throw error
 })
 guide.links=data.links
 const groups=places({...data,underground:mall}),net=network(data,groups),graph=underground(mall,guide)
 const client=googleClient(),lookup=session(client)
-let nodes=[{},{}],destination,detail,walk
+let nodes=[{},{}],destination,detail,walk,pasted=false,waitingForGoal=false
+let recent=get('nagoya-recent',[]),localStations=[]
 client.ready.then(()=>{if(destination&&client.enabled())render()})
 const label=g=>g.name+'　'+g.operators.join('・')+(g.area||'')
 const stationId=g=>[g.name,g.lat,g.lon].join('/')
@@ -94,6 +122,7 @@ $('save').onclick=()=>save(false)
 function resetGoal(){
  walk=undefined
  detail?.abort()
+ detail=undefined
  lookup.reset()
  $('suggestions').replaceChildren()
  $('notice').textContent=''
@@ -104,15 +133,18 @@ function checkGoal(station){
  resetGoal()
  $('goal').value=''
 }
-async function chooseGoal(g){
+async function chooseGoal(g,restoring=false){
  resetGoal()
  $('goal').value=g.facility||g.name
  if(g.placeId){
   $('result').replaceChildren()
   const request=detail=new AbortController()
+  request.goal=g
   $('notice').textContent='場所を確認中…'
-  const {place,error}=await client.details(g,request.signal)
+  request.ready=client.details(g,request.signal)
+  const {place,error}=await request.ready
   if(request.signal.aborted)return
+  detail=undefined
   if(!place||outside({...place,address:g.address})){
    $('notice').textContent=error||'対象地域の場所を選んでください。'
    render()
@@ -122,12 +154,21 @@ async function chooseGoal(g){
   $('notice').textContent='Google Maps'
  }
  destination=g
- render()
+ if(!restoring&&!pasted&&!waitingForGoal&&!g.exitNumber){
+  nodes=[{station:nodes[0].station},{station:nearby(net,g)[0]?.station}]
+  $('status').textContent=''
+ }
+ const showResult=waitingForGoal&&!restoring
+ waitingForGoal=false
+ draw(showResult)
 }
 function searchGoal(e){
+ if(destination)pasted=false
  walk=undefined
  detail?.abort()
+ detail=undefined
  destination=undefined
+ $('arrivals').replaceChildren()
  $('result').replaceChildren()
  $('notice').textContent=''
  const q=$('goal').value.trim(),list=$('suggestions')
@@ -182,10 +223,10 @@ function insert(i,station){
  draw()
  if(!station)$('station'+i).focus()
 }
-function field(i,n){
+function field(i,n,quick=false){
  const wrap=el('div',null,'field'),title=i===0?'乗る駅':i===nodes.length-1?'降りる駅':'乗りかえる駅'
  const input=el('input'),caption=el('label',title),list=el('div',null,'list')
- input.id=caption.htmlFor='station'+i
+ input.id=caption.htmlFor=quick?(i?'to':'from'):'station'+i
  input.autocomplete='off'
  input.placeholder='駅名を入力'
  input.value=n.station?.name||n.name||''
@@ -193,6 +234,7 @@ function field(i,n){
  row.append(input)
  if(i&&i<nodes.length-1)row.append(button('外す',()=>{invalidate(i);nodes.splice(i,1);draw()}))
  const show=items=>list.replaceChildren(...items.map(g=>button(label(g),()=>{
+  if(quick)return setEndpoint(i,g)
   invalidate(i)
   nodes[i]={station:g}
   if(i===nodes.length-1)checkGoal(g)
@@ -201,18 +243,26 @@ function field(i,n){
  input.oninput=()=>{
   invalidate(i)
   nodes[i]={name:input.value}
+  if(i===0||i===nodes.length-1){
+   if(quick)drawOrder()
+   else drawInputs()
+   drawButtons()
+  }
   show(suggest(net.stations,input.value).map(g=>net.stations.find(s=>stationId(s)===stationId(g))))
   $('result').replaceChildren()
   for(const id of [i-1,i])$('line'+id)?.replaceChildren()
  }
  input.onfocus=()=>input.select()
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&list.childElementCount===1)list.firstChild.click()}
- wrap.append(caption,row,list)
+ if(quick){
+  input.setAttribute('aria-label',title)
+  wrap.append(row,list)
+ }else wrap.append(caption,row,list)
  if(!n.station&&n.candidates?.length)show(n.candidates)
  if(!n.station&&n.name&&!n.candidates)show(suggest(net.stations,n.name).map(g=>net.stations.find(s=>stationId(s)===stationId(g))))
  const facts=[n.arrival&&n.arrival+'着',n.time&&(n.time+(n.kind||'')),n.service,n.platform,n.bound,
   n.exit&&i<nodes.length-1&&n.exit+'番出口'].filter(Boolean)
- if(facts.length)wrap.append(el('small',facts.join('　')))
+ if(!quick&&facts.length)wrap.append(el('small',facts.join('　')))
  return wrap
 }
 function lineField(i,n){
@@ -248,14 +298,133 @@ function lineField(i,n){
  }
  return box
 }
-function draw(){
+function setEndpoint(i,station){
+ pasted=false
+ waitingForGoal=false
+ nodes=i?[{station:nodes[0].station},{station}]:[{station},{station:nodes.at(-1).station}]
+ if(i)checkGoal(station)
+ $('status').textContent=''
+ draw()
+}
+function drawInputs(){
+ $('departure').replaceChildren(field(0,nodes[0],true))
+ $('arrival').replaceChildren(field(nodes.length-1,nodes.at(-1),true))
+}
+let copyRequest=0,copyTimer
+function resetCopy(){
+ copyRequest++
+ clearTimeout(copyTimer)
+ $('copyArrival').textContent=$('copyDeparture').textContent='コピー'
+ $('manualCopy').hidden=true
+ $('copyName').value=''
+}
+function stationCopy(id,buttonId,title){
+ const name=$(id),copy=$(buttonId)
+ let current
+ copy.onclick=async()=>{
+  if(!current)return
+  resetCopy()
+  const request=copyRequest
+  try{
+   await navigator.clipboard.writeText(current)
+   if(request!==copyRequest)return
+   copy.textContent='コピーしました'
+   copyTimer=setTimeout(resetCopy,2500)
+  }catch{
+   if(request!==copyRequest)return
+   $('manualCopy').hidden=false
+   const input=$('copyName')
+   input.value=current
+   input.focus()
+   input.select()
+   input.setSelectionRange(0,current.length)
+  }
+ }
+ return station=>{
+  if(current!==station?.name)resetCopy()
+  current=station?.name
+  name.textContent=current||'未選択'
+  copy.disabled=!current
+  copy.setAttribute('aria-label',title+'の駅名をコピー')
+ }
+}
+const showArrival=stationCopy('arrivalName','copyArrival','降りる駅')
+const showDeparture=stationCopy('departureName','copyDeparture','乗る駅')
+function drawButtons(){
+ const from=nodes[0].station,to=nodes.at(-1).station
+ showArrival(to)
+ showDeparture(from)
+ const link=$('navitimeWeb')
+ link.setAttribute('aria-disabled',String(!from||!to))
+ if(from&&to)link.href=navitimeURL(from.name,to.name,data.navitimeNames)
+ else link.removeAttribute('href')
+ function option(g,end=false){
+  const b=button(g.name+(g.area||''),()=>setEndpoint(end?nodes.length-1:0,g))
+  b.setAttribute('aria-pressed',String(g===(end?to:from)))
+  return b
+ }
+ function card({station,meters,operators},end){
+  const b=option(station,end)
+  b.append(el('small',operators.join('・')+' 約'+Math.round(meters)+'m'))
+  return b
+ }
+ const rows=nearby(net,destination)
+ $('arrivals').replaceChildren(...rows.map(row=>card(row,true)))
+ if(destination&&!rows.length)$('arrivals').append(el('p','近くに対応している駅がありません'))
+ $('nearby').replaceChildren(...localStations.map(row=>card(row,false)))
+ $('recent').replaceChildren(...recent.map(id=>net.stations.find(g=>stationId(g)===id)).filter(Boolean).map(g=>option(g)))
+}
+function rememberStart(){
+ if(!nodes[0].station)return
+ const id=stationId(nodes[0].station)
+ recent=[id,...recent.filter(x=>x!==id)].slice(0,3)
+ put('nagoya-recent',recent)
+ drawButtons()
+}
+function saveSearch(){
+ const from=nodes[0].station,to=nodes.at(-1).station
+ if(!from||!to)return
+ put('nagoya-last',{stations:[from,to].map(g=>({id:stationId(g)})),destination:remember(destination||detail?.goal)})
+}
+for(const id of ['navitime','navitimeWeb']){
+ $(id).onpointerdown=saveSearch
+ $(id).onclick=()=>{
+  saveSearch()
+  if(nodes[0].station&&nodes.at(-1).station)rememberStart()
+ }
+}
+$('locate').onclick=()=>{
+ const status=$('locationStatus')
+ const finish=message=>{
+  $('locate').disabled=false
+  status.textContent=message
+ }
+ localStations=[]
+ $('nearby').replaceChildren()
+ $('locate').disabled=true
+ status.textContent='現在地を確認中…'
+ const fail=()=>finish('現在地を取得できませんでした。')
+ try{
+  navigator.geolocation.getCurrentPosition(({coords})=>{
+   localStations=nearby(net,{lat:coords.latitude,lon:coords.longitude},3,Infinity)
+   finish(localStations.length?'':'近くに対応している駅がありません')
+   drawButtons()
+  },fail,{timeout:10000})
+ }catch{fail()}
+}
+function drawOrder(){
  const order=$('order')
  order.replaceChildren()
  nodes.forEach((n,i)=>{
   order.append(field(i,n))
   if(i<nodes.length-1)order.append(lineField(i,n))
  })
- render()
+}
+function draw(focus=false){
+ drawInputs()
+ drawButtons()
+ drawOrder()
+ render(focus)
 }
 function train(board){
  const diagram=el('div',null,'train')
@@ -274,7 +443,7 @@ function train(board){
 }
 function walkingGuide(info,ride){
  const candidates=info.candidates||[]
- const id=JSON.stringify([ride.to.name,ride.to.code,destination.placeId,destination.lat,destination.lon,
+ const id=JSON.stringify([ride.op,ride.to.name,ride.to.code,destination.placeId,destination.lat,destination.lon,
   candidates.map(x=>[x.label,x.origin.lat,x.origin.lon])])
  if(walk?.id!==id)walk={id}
  const state=walk
@@ -282,16 +451,16 @@ function walkingGuide(info,ride){
  if(!state.started&&client.enabled()){
   state.started=true
   state.pending=true
-  client.compare(candidates.map(x=>x.origin),destination).then(index=>{
+  client.compare(candidates.map(x=>x.origin),destination).then(comparison=>{
    state.pending=false
-   state.index=index
-   if(walk===state&&!state.manual)render()
+   state.comparison=comparison
+   if(walk===state)render()
   })
  }
  const manual=info.exits.find(x=>x.label===state.manual)
- const chosen=manual||candidates[state.index]||candidates[0]
- return {...info,...info.select(chosen),note:manual?'':state.pending?'歩く時間を比べています…':
-  state.index==null?'直線で近い出口です':'徒歩の時間が最短の出口です'}
+ const chosen=manual||candidates[state.comparison?.index]||candidates[0]
+ const seconds=state.comparison?.seconds[candidates.indexOf(chosen)]
+ return {...info,...info.select(chosen),seconds,pending:state.pending&&!manual}
 }
 function walkingMap(box,origin,title){
  const url=client.embed(origin,destination)
@@ -315,7 +484,8 @@ function render(focus=false){
  const rides=nodes.slice(0,-1).map((_,i)=>selected(i))
  if(rides.some((ride,i)=>!ride&&!nodes[i].raw)){
   if(focus){
-   $('status').textContent='駅と路線を候補から選んでください。'
+   $('manual').open=true
+   if(!$('status').textContent)$('status').textContent='駅と路線を候補から選んでください。'
    $('status').scrollIntoView({block:'center'})
   }
   return
@@ -325,7 +495,7 @@ function render(focus=false){
   return
  }
  const lift=$('lift').checked,last=nodes.at(-1),time=arrivalMinutes(last.arrival||last.time)
- let final
+ let final,needsGoal=false
  for(const [i,r] of rides.entries()){
   const box=el('section',null,'ride')
   result.append(box)
@@ -333,11 +503,11 @@ function render(focus=false){
   const end=i===rides.length-1
   const guideNext=rides[i+1]||(nodes[i+1].raw?.includes('徒歩')?rides[i+2]:undefined)
   const exact=end&&r.symbol&&destination?.exitStation===r.to.name&&destination?.exitNumber
-  const info=r.symbol?subwayGuide(guide,graph,r,guideNext,end&&!exact?destination:null,time,lift):
-   {board:railPosition(data.positions,r,lift,guideNext)}
+  let info=r.symbol?subwayGuide(guide,graph,r,guideNext,end&&!exact?destination:null,time,lift):
+   railGuide(data.positions,railExits,r,lift,guideNext,end&&destination)
   if(end&&destination&&!exact){
    final=walkingGuide(info,r)
-   info.board=final.board
+   info=final
   }
   const stop=nodes[i+1]
   const number=exact||(!(end&&destination)&&stop.exit)
@@ -345,38 +515,44 @@ function render(focus=false){
   const closed=exit&&!isOpen(exit,arrivalMinutes(stop.arrival||stop.time))
   if(end&&exit&&!closed){
    const platform=guide.platforms[r.to.code]
-   info.board=boarding(platform,r.dir,{exit:number,elevator:lift})
-   box.append(el('small',number+'番出口'))
-   if(exact&&!platform?.gates.length&&info.board)box.append(el('small','この出口に通じる改札は不明です。ホームの乗る位置のめやすです。'))
+   const gate=platform?.gates.find(g=>g.exits.includes(number))?.name
+   const steps=gate?[gate+'を出る']:[]
+   steps.push('駅の'+number+'番出口から外へ出る')
+   info={board:boarding(platform,r.dir,{gateName:gate,exit:number,elevator:lift}),way:{steps}}
+  }
+  if(end&&!destination&&info.needsGoal){
+   needsGoal=true
+   box.append(el('p','行きたい場所を入れると、乗る位置が1つに決まります'),button('行きたい場所を入力',()=>{
+    waitingForGoal=true
+    $('goal').focus()
+    $('goal').scrollIntoView({block:'center'})
+   }))
+   continue
   }
   const b=info.board
   const n=nodes[i]
   const trainName=n.bound?[r.op,r.line,n.service,n.bound].filter(Boolean).join(' '):r.label
   box.append(el('h2',r.from.name+'駅で'+trainName+'に乗る'))
+  if(n.platform)box.append(el('p',n.platform.replace(/\s*番.*$/,'番のりば')))
   if(r.op==='名鉄'&&['特急','快速特急'].includes(n.service))box.append(el('small','特別車は別料金です'))
   if(b){
-   box.append(el('strong',b.text||'前から'+b.car+'両目・'+b.door+'番ドアあたり','big'),el('p',b.reason))
+   box.append(el('strong',b.text||'前から'+b.car+'両目・'+b.door+'番ドアあたり','big'))
+   if(guideNext?.symbol&&r.symbol&&b.reason)box.append(el('small',b.reason))
    if(b.door)box.append(train(b))
    if(b.liftNote)box.append(el('p',b.liftNote))
-  }else box.append(el('p',r.symbol?unknown:'この駅の乗る位置はまだ分かりません。'))
+  }else box.append(el('strong','まだ分かりません','big'))
   box.append(el('strong','↓ '+r.to.name+'で降りる'))
+  for(const step of info.way?.steps||[])box.append(el('p',step))
+  if(info.seconds!=null)box.append(el('p','歩いて約'+Math.ceil(info.seconds/60)+'分'))
+  if(info.pending)box.append(el('small','歩く時間を比べています…'))
   if(b?.exit)box.append(el('p',b.exit+'番出口から乗りかえ'))
   if(closed)box.append(el('p',number+'番出口は閉まっている時間です。','warning'))
  }
- if(!destination)result.append(el('p','行きたい場所を入れると、近い出口が分かります'))
- else{
+ if(destination){
   const box=el('section'),way=final?.way
   const title=final?.label||destination.facility||destination.name
-  box.append(el('h2',title))
   if(destination.facility)box.append(el('small','この施設の位置は最寄りの'+destination.name+'駅を目安にしています。'))
-  if(final?.note)box.append(el('small',final.note))
-  if(final&&!way)box.append(el('p','この駅の出口はまだ分かりません'))
   if(final?.closed)box.append(el('p','近い出口や通路が閉まっている時間です。','warning'))
-  if(way?.steps.length){
-   const list=el('ol')
-   for(const step of way.steps)list.append(el('li',step))
-   box.append(list)
-  }
   if(final?.exits?.length>1){
    const more=el('details')
    more.append(el('summary','ほかの出口'))
@@ -397,18 +573,30 @@ function render(focus=false){
   result.append(box)
  }
  if(nodes.every(n=>n.station&&!n.raw))put('nagoya-last',{stations:nodes.map((n,i)=>({id:stationId(n.station),via:rides[i]&&options(i).length>1?stationPair(rides[i]):undefined})),destination:remember(destination)})
- if(focus){result.focus();result.scrollIntoView({block:'start'})}
+ if(focus&&waitingForGoal&&needsGoal){
+  $('notice').textContent='「行きたい場所」を入力して、候補から選んでください。'
+  $('goal').scrollIntoView({block:'center'})
+  return
+ }
+ if(focus){rememberStart();result.focus();result.scrollIntoView({block:'start'})}
 }
-function parse(text){
+async function parse(text,shared=false){
+ if(detail){
+  const request=detail
+  await request.ready
+  if(request.signal.aborted)return
+ }
  walk=undefined
  const parsed=parseItinerary(text,net)
+ pasted=true
  nodes=parsed.nodes
  while(nodes.length<2)nodes.push({})
  checkGoal(nodes.at(-1).station)
+ waitingForGoal=shared&&!destination
  $('status').textContent=parsed.errors.join('　')
  $('source').value=''
  $('manualPaste').hidden=true
- draw()
+ draw(true)
 }
 $('paste').onclick=async()=>{
  let value
@@ -417,9 +605,18 @@ $('paste').onclick=async()=>{
  $('manualPaste').hidden=false
  $('source').focus()
 }
+$('source').onpaste=e=>{
+ const text=e.clipboardData?.getData('text/plain')
+ if(text?.trim()){e.preventDefault();parse(text)}
+}
 $('read').onclick=()=>parse($('source').value)
 $('add').onclick=()=>insert(nodes.length-1)
 $('clear').onclick=()=>{
+ pasted=false
+ waitingForGoal=false
+ localStations=[]
+ $('locationStatus').textContent=''
+ $('manual').open=false
  resetGoal()
  $('goal').value=$('source').value=$('status').textContent=''
  $('manualPaste').hidden=true
@@ -441,7 +638,19 @@ if(Array.isArray(last?.stations)&&last.stations.length>=2){
   const matches=options(i).filter(r=>stationPair(r).join()===via.join())
   if(matches.length===1)nodes[i].lineId=matches[0].id
  })
+ if(!recent.length&&nodes[0].station)recent=[stationId(nodes[0].station)]
  const g=restore(last.destination)
- if(g)chooseGoal(g)
+ if(g)chooseGoal(g,true)
 }
 draw()
+function receive(text){
+ if(text===undefined)return
+ if(!text){
+  $('status').textContent='共有された文章を読み取れません。20,000文字以内の検索結果を送ってください。'
+  return
+ }
+ return parse(text,true)
+}
+ready=true
+receive(pendingShare)
+pendingShare=undefined

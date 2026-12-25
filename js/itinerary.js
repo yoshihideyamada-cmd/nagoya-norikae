@@ -2,7 +2,7 @@ import {choices} from './lines.js'
 
 const longest=names=>[...names].sort((a,b)=>b.length-a.length).map(n=>n.replace(/[.*+?^$()|[\]\\]/g,'\\$&')).join('|')
 const clock=/\b(?:[01]?\d|2[0-9]):[0-5]\d\b/g
-const platform=/\d+(?:・\d+)*\s*番(?:線|ホーム|のりば)/g
+const platform=/\d+(?:・\d+)*\s*番(?:線|ホーム|のりば|乗り場|乗場)/g
 const exit=/(?:([A-Z]?\d+[a-z]?)番?出口|出口\s*([A-Z]?\d+[a-z]?))/i
 const last=(s,re)=>[...s.matchAll(re)].at(-1)?.[0]
 const unsupported=s=>/バス|新幹線|リニモ|あおなみ線|ゆとりーとライン|[一-龥ぁ-んァ-ヶa-zA-Z]+線/.test(s.replace(platform,''))
@@ -37,7 +37,7 @@ function navitime(text,net,names,lines){
    const line=[...lines.keys()].sort((a,b)=>b.length-a.length).find(k=>body.includes(k))
    prior.hint={op,line:lines.get(line),dir:/右[回ま]わ?り/.test(body)?'up':/左[回ま]わ?り/.test(body)?'down':undefined,navitime:true}
    prior.service=body.match(/快速特急|快速急行|特別快速|新快速|区間快速|特急|急行|準急|普通|快速|各駅停車/)?.[0]
-   prior.platform=body.match(platform)?.[0]
+   prior.platform=rows[start].match(platform)?.[0]||body.match(platform)?.[0]
    prior.bound=body.split(/\s+/).find(s=>/行き?$/.test(s)&&!/急行$/.test(s))
    if(/徒歩|バス|新幹線/.test(body)||!op&&!line&&unsupported(body))prior.raw=raw.slice(start,i+1).join('\n')
   }
@@ -123,7 +123,7 @@ export function parseItinerary(text,net){
   const previousLine=left.split('\n').at(-2)||''
   const nextLine=right.split('\n')[1]||''
   const preceding=/着|到着/.test(previousLine)?previousLine+' '+prefix:prefix
-  const following=/発|出発|番線/.test(nextLine)&&!/着/.test(nextLine)?suffix+' '+nextLine:suffix
+  const following=(/発/.test(nextLine)||nextLine.match(platform))&&!/着/.test(nextLine)?suffix+' '+nextLine:suffix
   // 矢印の左にある出発時刻を次の駅の到着時刻に使わない。
   const boundary=/→|⇒|->/
   const localPrefix=preceding.split(boundary).at(-1)

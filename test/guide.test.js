@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import guide from '../data/station-guide.json' with {type:'json'}
 import original from '../data-src/station-guide.json' with {type:'json'}
 import stations from '../data/stations.json' with {type:'json'}
-import {boarding,stationGates,isOpen,nearestExit} from '../js/guide.js'
+import {boarding,railBoard,stationGates,isOpen,nearestExit} from '../js/guide.js'
 import {places,suggest} from '../js/places.js'
 
 const p=guide.platforms
@@ -66,4 +66,13 @@ test('JRと地下鉄・名鉄を500m以内でまとめ、離れた駅は区別',
  assert(!suggest(groups,'豊橋')[0].rail)
  const point={name:'甲',lat:35,lon:137}
  assert.equal(places({stops:[{...point,code:'H01'}],railStations:[{op:'JR',...point,lat:35.005}]}).length,2)
+})
+
+test('同じ改札では中央に近い階段を選び、エレベーター指定を優先',()=>{
+ const gateName='北改札口'
+ assert.equal(boarding(p.H08,'up',{gateName}).door,7)
+ assert.equal(boarding(p.H08,'up',{gateName,elevator:true}).door,2)
+ const link=stations.links.find(l=>l.platform==='H08'&&l.gate===gateName)
+ assert.equal(railBoard(p.H08,link,true,false).door,7)
+ assert.equal(railBoard(p.H08,link,true,true).door,2)
 })

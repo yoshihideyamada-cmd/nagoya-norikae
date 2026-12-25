@@ -13,7 +13,7 @@ async function migrate(){
   await Promise.allSettled(keys.map(k=>caches.delete(k)))
   // キャッシュが残っても、同じ履歴項目で再読み込みするのは一度だけ。
   if(history.state?.nagoyaMigrated)return false
-  history.replaceState({...history.state,nagoyaMigrated:true},'')
+  history.replaceState({...history.state,nagoyaMigrated:true},'',location.href)
   location.reload()
   return true
  }

@@ -12,8 +12,9 @@ const positions={lines:rail,stations:stations.filter(s=>!('hidden' in s))}
 const railStations=read('rail-stations').stations.filter(s=>Object.hasOwn(rail,s.op)).map(({lines,...s})=>s)
 const links=read('rail-links').links
 fs.mkdirSync('data',{recursive:true})
-const files={stations:{stops,lines,through,railStations,positions,links},
- 'station-guide':read('station-guide'),underground:read('underground'),google:{key:''}}
+const railExits=fs.existsSync('data-src/rail-exits.json')?read('rail-exits'):{stations:[]}
+const files={'rail-exits':railExits,stations:{stops,lines,through,railStations,positions,links,navitimeNames:read('navitime-names')},
+ 'station-guide':read('station-guide'),underground:read('underground'),shortcut:read('shortcut'),google:{key:''}}
 let size=0
 for(const [name,value] of Object.entries(files)){
  const json=JSON.stringify(value)

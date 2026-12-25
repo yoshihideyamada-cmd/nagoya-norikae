@@ -7,7 +7,7 @@ import fixture from './fixtures/boarding.json' with {type:'json'}
 import {boarding} from '../js/guide.js'
 import {places} from '../js/places.js'
 import {network,choices} from '../js/lines.js'
-import {railPosition} from '../js/positions.js'
+import {railGuide} from '../js/positions.js'
 
 const net=network(data,places(data))
 const find=name=>net.stations.find(g=>g.name===name)
@@ -39,20 +39,45 @@ test('非公開の乗車位置は配布せず、元データを渡しても表�
  assert(!data.positions.stations.some(s=>'hidden' in s))
  for(const entry of source.stations){
   const ride={op:entry.operator,to:{name:entry.name},previous:entry.from}
-  const result=railPosition(source,ride,false)
+  const lookup=positions=>railGuide(positions,{stations:[]},ride,false,{op:'地下鉄'}).board
   if('hidden' in entry){
-   assert(!result)
-   assert(!railPosition(data.positions,ride,true))
-  }else if(['osm','figure'].includes(entry.src))assert.match(result.text,/おおよそ/)
+   assert(!lookup(source))
+   assert(!lookup(data.positions))
+  }else if(['osm','figure'].includes(entry.src)&&lookup(source))assert.match(lookup(source).text,/おおよそ/)
  }
 })
-test('改札を特定できる乗りかえ、エレベーター、無名の階段の重複',()=>{
- const ride={op:'名鉄',to:{name:'金山'},previous:'神宮前'}
- const show=op=>railPosition(data.positions,ride,false,{op}).text
- assert.match(show('JR'),/^西改札・JRへ出るなら 前より$/)
- assert.match(show('近鉄'),/中央改札・地下鉄.*\n西改札・JR/)
- const station={operator:'名鉄',name:'金山',from:'神宮前',spots:[.24,.25,.5].map(pos=>({pos})),elevators:[.7]}
- const sample={stations:[station]}
- assert.deepEqual(railPosition(sample,ride,false),{text:'前より か まん中あたり',reason:'階段の近く'})
- assert.deepEqual(railPosition(sample,ride,true),{text:'後ろより',reason:'エレベーターの近く'})
+const ride={op:'名鉄',to:{name:'太田川'},previous:'新日鉄前'}
+const gates=[{name:'南改札口',lat:35.019,lon:136.89},{name:'北改札口',lat:35.021,lon:136.89}]
+const exits=gates.map((g,i)=>({...g,gate:g.name,name:i?'北口':'東口'}))
+const guideFor=(target,fields={gates,exits})=>railGuide(data.positions,{stations:[
+ {name:'太田川',operator:'名鉄',...fields}
+]},ride,false,null,target)
+test('太田川は南北それぞれ一つの位置を出し、出口の変更で改札も変わる',()=>{
+ const south=guideFor(gates[0]),north=guideFor(gates[1])
+ assert.equal(south.board.text,'おおよそ・前より')
+ assert.deepEqual(south.way.steps,['南改札口を出る','東口から外へ'])
+ assert.equal(north.board.text,'おおよそ・後ろより')
+ assert.deepEqual(north.way.steps,['北改札口を出る','北口から外へ'])
+ assert.deepEqual(south.select(south.exits[1]).board,north.board)
+ assert.equal(guideFor(gates[0],{gates}).way.gate,'南改札口')
+ assert.equal(guideFor(gates[1],{gates,exits:[{...exits[0],gate:undefined}]}).way.steps.join(),'東口から外へ')
+ assert.equal(guideFor(gates[1],{exits:Array(7).fill(exits[0])}).candidates.length,5)
+})
+test('目的地なし、座標なし、単一改札',()=>{
+ assert(guideFor().needsGoal)
+ assert(!guideFor(gates[1],{}).board)
+ assert.equal(guideFor(null,{gates:gates.slice(0,1)}).board.text,'おおよそ・前より')
+})
+test('金山の乗りかえは次の会社で選び、同じ改札なら中央寄り、階段がにがてならエレベーター',()=>{
+ const kanayama={op:'名鉄',to:{name:'金山'},previous:'神宮前'}
+ const show=op=>railGuide(data.positions,{stations:[]},kanayama,false,{op})
+ assert.equal(show('JR').board.text,'前より')
+ assert.deepEqual(show('JR').way.steps,['西改札を出る'])
+ assert.equal(show('地下鉄').board.text,'まん中あたり')
+ assert.deepEqual(show('地下鉄').way.steps,['中央改札を出る'])
+ assert(!show('近鉄').board)
+ const sample={stations:[{operator:'名鉄',name:'金山',from:'神宮前',spots:[.24,.25,.5].map(pos=>({pos,gate:'中央改札'})),elevators:[.7]}]}
+ const single=lift=>railGuide(sample,{stations:[]},kanayama,lift).board
+ assert.equal(single(false).text,'まん中あたり')
+ assert.equal(single(true).text,'後ろより')
 })

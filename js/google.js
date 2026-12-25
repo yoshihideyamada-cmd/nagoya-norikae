@@ -126,7 +126,7 @@ function fastest(rows,count){
  }
  let best=0
  for(let i=1;i<count;i++)if(times.get(i)<times.get(best))best=i
- return best
+ return {index:best,seconds:Array.from({length:count},(_,i)=>times.get(i))}
 }
 
 export function embedUrl(key,origin,target){

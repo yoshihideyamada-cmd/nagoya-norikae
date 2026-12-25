@@ -1,22 +1,49 @@
+import {distance} from './places.js'
+
 export const position=p=>p<.18?'いちばん前のほう':p<.40?'前より':p<=.60?'まん中あたり':p<=.82?'後ろより':'いちばん後ろのほう'
-export const unknown='この駅の乗る位置はまだ分かりません。まん中に乗ると、どちらの階段にも遠すぎません'
-export function railPosition(data,ride,lift,next){
- const entry=data.stations.find(s=>s.operator===ride.op&&s.name===ride.to.name&&s.from===ride.previous)
- if(!entry||'hidden' in entry)return
- const prefix=['osm','figure'].includes(entry.src)?'おおよそ・':''
- const describe=values=>[...new Set(values.map(position))].join(' か ')
- const elevators=lift&&entry.elevators?.filter(Number.isFinite)
- if(elevators?.length)return {text:prefix+describe(elevators),reason:'エレベーターの近く'}
- const groups=new Map()
- for(const {gate='',pos} of entry.spots){
-  if(!Number.isFinite(pos))continue
-  if(!groups.has(gate))groups.set(gate,[])
-  groups.get(gate).push(pos)
+
+const gateName=name=>name?.split('・')[0]
+const closest=(values,point=.5)=>values.filter(Number.isFinite)
+ .sort((a,b)=>Math.abs(a-point)-Math.abs(b-point))[0]
+
+export function railGuide(data,coordinates,ride,lift,next,target){
+ const matches=s=>s.operator===ride.op&&s.name===ride.to.name
+ const station=coordinates.stations.find(matches)
+ const entry=data.stations.find(s=>matches(s)&&s.from===ride.previous&&!('hidden' in s))
+ const spots=entry?.spots||[]
+ const gates=station?.gates||[]
+ const exits=station?.exits||[]
+ const names=new Set(gates.map(g=>g.name))
+ if(!names.size){
+  for(const x of [...exits,...spots])if(x.gate)names.add(gateName(x.gate))
  }
- if(!groups.size)return
- const gates=[...groups.keys()]
- const matches=gates.filter(g=>next?.op&&g.includes(next.op))
- const shown=matches.length===1?matches:gates
- const text=shown.map(g=>(g?g+'へ出るなら ':'')+describe(groups.get(g))).join('\n')
- return {text:prefix+text,reason:gates.some(Boolean)?'階段・改札の近く':'階段の近く'}
+ const single=names.size===1?[...names][0]:undefined
+ function select(x){
+  const gate=x?.gate
+  const steps=gate?[gate+'を出る']:[]
+  if(x?.outside)steps.push(x.label+'から外へ')
+  const way={gate,steps}
+  const boardingGate=gate||single
+  const result={...x,way,board:undefined}
+  if(!entry||!boardingGate&&!next)return result
+  const stairs=spots.filter(s=>boardingGate?
+   gateName(s.gate)===boardingGate||(!s.gate&&single===boardingGate):!s.gate)
+  const pos=closest(stairs.map(s=>s.pos))
+  const ev=lift?closest(entry.elevators||[],pos):undefined
+  if((ev??pos)==null)return result
+  const prefix=['osm','figure'].includes(entry.src)?'おおよそ・':''
+  return {...x,way,board:{text:prefix+position(ev??pos),liftNote:ev!=null?'エレベーターの近く':''}}
+ }
+ if(next){
+  const match=spots.find(s=>s.gate?.split('・').slice(1).some(t=>t.includes(next.op)||next.line&&t.includes(next.line)))
+  return select({gate:gateName(match?.gate)||single})
+ }
+ if(!target)return single?select({gate:single}):{needsGoal:true}
+ const options=(points,outside)=>points.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon))
+  .map(origin=>({origin,label:origin.name,gate:outside?gateName(origin.gate):origin.name,outside,m:distance(origin,target)}))
+  .sort((a,b)=>a.m-b.m)
+ let choices=options(exits,true)
+ if(!choices.length)choices=options(gates,false)
+ const candidates=choices.slice(0,5)
+ return {...select(candidates[0]||{gate:single}),exits:choices,candidates,select}
 }

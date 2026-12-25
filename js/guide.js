@@ -21,6 +21,7 @@ export function nearestExit(exits,gates,target,arrival){
  return {best,closed,partial}
 }
 
+const centerFirst=count=>(a,b)=>Math.abs(2*a-count-1)-Math.abs(2*b-count-1)
 export function boarding(platform,dir,{transfer,exit,elevator,gateName}={}){
  if(!platform)return
  const {doorsPerCar,doorsPerTrain,gates,transfers}=platform
@@ -43,6 +44,10 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName}={}){
  }
  if(!doors)return
  const candidates=[...new Set(doors)].filter(n=>Number.isInteger(n)&&n>0&&n<=doorsPerTrain)
+ if(gateName){
+  const stairs=n=>by(n,'st')||by(n,'es')
+  candidates.sort(centerFirst(doorsPerTrain)).sort((a,b)=>Number(stairs(b))-Number(stairs(a)))
+ }
  if(elevator)candidates.sort((a,b)=>Number(by(b,'ev'))-Number(by(a,'ev')))
  const [door,second]=candidates
  if(!door)return
@@ -62,8 +67,9 @@ export function stationGates(platforms,stops){
 
 export function railBoard(platform,link,up,elevator){
  const ev=up?link.evUp:link.evDown
- const [door,second]=elevator&&ev.length?ev:up?link.up:link.down
  const {doorsPerTrain,doorsPerCar}=platform
+ const doors=elevator&&ev.length?ev:up?link.up:link.down
+ const [door,second]=doors.toSorted(centerFirst(doorsPerTrain))
  const reason=link.operators.join('・')+'への乗りかえが近い（'+link.gate+'）'
  return {door,second,doorsPerTrain,doorsPerCar,car:Math.ceil(door/doorsPerCar),reason,
   exit:link.exit,liftNote:elevator?(ev.length?'エレベーターの近く':'エレベーターは駅の案内で確認'):''}
@@ -73,10 +79,18 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator){
  const {to,dir}=ride
  const platform=guide.platforms[to.code]
  const link=next&&distance(to,next.from)<800&&guide.links?.find(l=>l.platform===to.code&&l.operators.includes(next.op))
- if(link&&platform)return {board:railBoard(platform,link,to.up,elevator)}
+ if(link&&platform)return {board:railBoard(platform,link,to.up,elevator),way:{steps:[link.gate+'を出る']}}
  const transfer=next?.symbol&&next.from.name===to.name?next:null
- if(!target||next)return {board:boarding(platform,dir,{transfer,elevator})}
  const gates=platform?.gates||[]
+ const single=gates.length===1?gates[0].name:undefined
+ function soleGate(){
+  return {board:boarding(platform,dir,{gateName:single,elevator}),way:{steps:[single+'を出る']}}
+ }
+ if(next){
+  const board=boarding(platform,dir,{transfer,elevator})
+  return !board&&single?soleGate():{board}
+ }
+ if(!target)return single?soleGate():{needsGoal:true}
  const local=Object.fromEntries(Object.entries(guide.exits[to.name]||{}).filter(([n])=>
   !gates.length||gates.some(g=>g.exits.includes(n))))
  const near=nearestExit(local,gates,target,time)
@@ -87,7 +101,8 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator){
   if(!isOpen(origin,time)||!Number.isFinite(distance(origin,target)))continue
   const matches=gates.filter(g=>g.exits.includes(number))
   const gate=matches.find(g=>elevator&&hasLift(g))||matches.find(g=>g[dir].length)||matches[0]
-  const steps=gate?[gate.name+'を出る','駅の'+number+'番出口から外へ出る']:[]
+  const steps=gate?[gate.name+'を出る']:[]
+  steps.push('駅の'+number+'番出口から外へ出る')
   exits.push({number,origin,label:number+'番出口',way:{gate:gate?.name,steps}})
  }
  function hasLift(gate){
@@ -99,6 +114,7 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator){
  }
  exits.sort((a,b)=>(elevator&&Number(b.lift)-Number(a.lift))||a.m-b.m)
  const candidates=exits.filter(x=>!elevator||!exits[0].lift||x.lift).slice(0,5)
+ if(!candidates.length)return single?soleGate():{closed:way?.closed||near.closed}
  function select(x){
   const board=boarding(platform,dir,{gateName:x?.way.gate,exit:x?.number,elevator})
   return {...x,board,closed:way?.closed||near.closed}

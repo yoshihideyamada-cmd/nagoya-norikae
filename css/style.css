@@ -9,7 +9,23 @@ h1{font-size:1.28rem;margin:0}
 h2{font-size:1.14rem}
 h3{font-size:1rem}
 p:empty,.line:empty{display:none}
-.intro{font-size:1rem;margin-bottom:14px}
+.steps{margin-top:0}
+.steps h2{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.steps h2:not(:first-child){border-top:1px solid #d8e2e6;padding-top:12px;margin-top:10px}
+.steps span{display:inline-grid;place-items:center;border-radius:50%;background:#ffca38;color:#102539;width:1.55em;height:1.55em;font-size:1rem}
+#navitime,#paste{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;border-radius:10px;text-decoration:none;font-weight:bold}
+.stationCopy strong{display:block;font-size:1.3rem}
+.stationCopy button{max-width:60%}
+#navitimeWeb{display:block}
+#shortcut a{display:block;text-align:center;margin-top:10px;padding:10px;color:#006860;border:1px solid;border-radius:10px;font-weight:bold}
+#shortcut a.compact{font-size:.875rem;font-weight:normal;border:0;padding:5px;margin-top:4px}
+#navitimeWeb[aria-disabled=true]{opacity:.55;cursor:default}
+.steps>small{display:block;text-align:center}
+.near,#recent{display:flex;flex-wrap:wrap;gap:0 6px}
+.near button{flex:1 1 42%;padding:7px 4px}
+.near small{display:block;font-weight:400}
+.near [aria-pressed=true],#recent [aria-pressed=true]{background:#e4f6f1;border-color:#006860;box-shadow:inset 0 0 0 1px #006860}
+#result{scroll-margin-top:10px}
 section,dialog{padding:16px;background:white;border:1px solid #d8e2e6;border-radius:16px;margin:14px 0}
 dialog{width:min(90%,26rem);margin:auto;color:inherit}
 dialog::backdrop{background:#10253999}

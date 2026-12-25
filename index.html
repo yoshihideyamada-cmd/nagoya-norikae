@@ -19,25 +19,48 @@
 <body>
 <header><div><img src="./icons/sign.svg" width="40" height="40" alt=""><h1>なごや乗りかえ</h1></div></header>
 <main>
-<p class="intro">時刻はふだんの乗りかえアプリで。ここでは乗る位置と出口が分かります。</p>
-<button id="paste" class="primary" disabled>検索結果を貼り付け</button>
+<section class="steps">
+<h2><span>1</span> <label for="goal">行きたい場所</label></h2>
+<input id="goal" placeholder="施設名・駅名・降りる駅の出口番号" autocomplete="off">
+<div id="suggestions"></div><p id="notice" role="status"></p>
+<details><summary>よく行く場所</summary><div id="favorites"></div>
+<button id="home">家に登録</button><button id="save">＋ 目的地を保存</button></details>
+<h2><span>2</span> 降りる駅</h2>
+<div id="arrivals" class="near"></div>
+<div id="arrival"></div>
+<h2><span>3</span> 乗る駅</h2>
+<div id="departure"></div>
+<div id="recent"></div>
+<button id="locate">現在地に近い駅</button>
+<p id="locationStatus" role="status"></p><div id="nearby" class="near"></div>
+<h2><span>4</span> 乗換NAVITIMEで調べる</h2>
+<div class="row stationCopy">
+<div><small>降りる駅</small><strong id="arrivalName">未選択</strong></div>
+<button id="copyArrival" aria-live="polite" disabled>コピー</button>
+</div>
+<div class="row stationCopy">
+<div><small>乗る駅</small><strong id="departureName">未選択</strong></div>
+<button id="copyDeparture" aria-live="polite" disabled>コピー</button>
+</div>
+<label id="manualCopy" hidden>選択した駅名をコピーしてください
+<input id="copyName" readonly></label>
+<a id="navitime" class="primary" href="https://transferapp.go.link/" rel="noopener noreferrer">乗換NAVITIMEを開く</a>
+<small>駅名を貼って検索 → 結果をコピー → ここに戻る</small>
+<div id="shortcut"></div>
+<details><summary>アプリがないとき</summary>
+<a id="navitimeWeb" target="_blank" rel="noopener noreferrer" aria-disabled="true">ナビタイムのWebページで調べる</a>
+</details>
+<button id="paste" class="primary" disabled><span>5</span> 検索結果を貼り付け</button>
 <div id="manualPaste" hidden>
 <label>ここに貼り付け<textarea id="source" rows="5" autocomplete="off" spellcheck="false"></textarea></label>
 <button id="read">読み取る</button></div>
 <small>貼り付けた文章は送信・保存しません。</small>
 <p id="status" role="status">読み込み中…</p>
-<section>
-<div class="row"><h2>乗る順に選ぶ</h2><button id="clear">やり直す</button></div>
+<details id="manual"><summary>自分で乗る順を選ぶ</summary>
 <div id="order"></div>
-<button id="add">＋乗りかえる</button>
-</section>
-<section>
-<label for="goal">最後に行きたい場所 <small>任意</small></label>
-<input id="goal" placeholder="施設名・駅名・降りる駅の出口番号" autocomplete="off">
-<div id="suggestions"></div><p id="notice" role="status"></p>
-<details><summary>よく行く場所</summary><div id="favorites"></div>
-<button id="home">家に登録</button><button id="save">＋ 目的地を保存</button></details>
-<label class="check"><input id="lift" type="checkbox">階段がにがて</label>
+<button id="add">＋乗りかえる</button></details>
+<div class="row"><label class="check"><input id="lift" type="checkbox">階段がにがて</label>
+<button id="clear">やり直す</button></div>
 <button id="go" class="primary">乗る位置を見る ↓</button>
 </section>
 <div id="result" tabindex="-1" aria-live="polite"></div>

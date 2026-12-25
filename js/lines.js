@@ -75,7 +75,7 @@ export function network(data,groups){
   }
   return candidates.sort((a,b)=>a.cost-b.cost).slice(0,5).map(x=>x.g)
  }
- return {stations,routes,direct,changes,byCode}
+ return {stations,routes,direct,changes,byCode,sameHub}
 }
 export function choices(net,a,b,hint={}){
  let options=net.direct(a,b)
