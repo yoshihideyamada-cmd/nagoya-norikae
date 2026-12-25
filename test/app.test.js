@@ -35,7 +35,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   append(...items){this.children.push(...items)}
   add(item){this.append(item)}
   replaceChildren(...items){this.children=items}
-  setAttribute(k,v){this[k]=v}
+  setAttribute(k,v){if(k==='d')assert(v);this[k]=v}
   querySelector(){return new Element()}
   showModal(){this.open=true}
   close(){this.open=false}
@@ -152,16 +152,64 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match($('line0').text,/伏見/)
  $('line0').children.find(b=>b.text.includes('伏見')).click()
  assert.equal($('station1').value,'伏見')
- assert.match($('result').text,/鶴舞線への乗り換えに近い/)
+ assert.match($('result').text,/鶴舞線への階段の近く/)
  $('source').value='栄→東山線→名古屋 6番出口'
  $('read').click()
  assert.match($('result').text,/高畑.*前から6両目18番ドア.*名古屋で降りるホームを、電車の後ろの方向へ進む南改札口を出る/)
  $('source').value='栄→東山線→名古屋→桜通線→太閤通'
  $('read').click()
- assert.match($('result').text,/桜通線への乗り換えに近い.*名古屋で乗り換え改札は出ません桜通線の案内板のほうへ桜通線/)
+ assert.match($('result').text,/桜通線への階段の近く.*名古屋で乗り換え東山線→桜通線①階段で中改札口の階へ.*③続けて階段で、桜通線のホームへ改札は出ません駅の案内板も見てください桜通線/)
  $('source').value='栄→東山線→名古屋→名鉄名古屋本線→名鉄岐阜'
  $('read').click()
- assert.match($('result').text,/前から6両目18番ドア.*名鉄線への乗り換えに近い.*後ろの方向へ進む名古屋で乗り換え南改札口を出る名鉄線の案内板のほうへ名鉄 名古屋本線/)
+ assert.match($('result').text,/前から6両目18番ドア.*南改札口の近く.*後ろの方向へ進む名古屋で乗り換え東山線→名鉄線①南改札口を出る②「名鉄線」の案内板のほうへ進む③名鉄名古屋駅の北改札口に入り.*名鉄 名古屋本線/)
+ const readRoute=text=>{
+  $('source').value=text
+  $('read').click()
+  return $('result').text
+ }
+ for(const [dir,door,ev,where] of [['右',10,11,'中央'],['左',1,1,'いちばん前']]){
+  const text='名古屋→東山線→栄→名城線'+dir+'回り→大曽根'
+  const result=readRoute(text)
+  assert(result.includes(door+'番ドアあたり前123456後ろ名城線への階段の近く。電車の'+where),result)
+  assert.match(result,/栄で乗り換え東山線→名城線①近くの「名城線」の階段を下りる②下りた所が、名城線/)
+  assert.equal(result.split('駅の案内板も見てください').length,2)
+  $('lift').checked=true
+  assert(readRoute(text).includes(ev+'番ドアあたり前123456後ろ名城線へのエレベーターの近く'))
+  $('lift').checked=false
+ }
+ $('lift').checked=true
+ assert.match(readRoute('上小田井→鶴舞線→伏見→東山線→栄'),/①「東山線 藤が丘方面」のエスカレーター.*改札は出ませんエレベーターの道は駅の案内で確認/)
+ $('lift').checked=false
+ assert.match(readRoute('上小田井→鶴舞線→丸の内→桜通線→太閤通'),/ホームの前方（電車の進む方向）/)
+ assert.match(readRoute('伏見→鶴舞線→丸の内→桜通線→太閤通'),/ホームの後方（進む方向と逆）/)
+ for(const [next,gate] of [['東山線→栄','南'],['桜通線→太閤通','東']]){
+  for(const walk of ['→徒歩→名古屋','']){
+   const result=readRoute('金山→名鉄名古屋本線→名鉄名古屋'+walk+'→'+next)
+   assert(result.includes('①北改札を出る')&&result.includes(gate+'改札口に入り'),result)
+   assert(!result.includes('徒歩'))
+  }
+ }
+ for(const [trip,q,gate,reason] of [
+  ['金山→名鉄名古屋本線→名鉄名古屋','バスセンター','南改札口','中央改札'],
+  ['栄→東山線→名古屋','バスセンター','南改札口'],
+  ['太閤通→桜通線→名古屋','バスセンター','東改札口'],
+  ['金山→JR中央本線→名古屋','バスセンター','広小路口'],
+  ['栄→東山線→名古屋','市バス 名古屋','北改札口'],
+  ['名古屋→東山線→栄','オアシス21 バス','東改札口']
+ ]){
+  readRoute(trip)
+  $('goal').value=q
+  $('findGoal').click()
+  await $('suggestions').firstChild.click()
+  const result=$('result').text
+  assert(result.includes((reason||gate)+'の近く')&&result.includes('①'+gate+'を出る'),result)
+  assert.equal(result.split('駅の案内板も見てください').length,2)
+  $('clear').click()
+ }
+ const bus=readRoute('栄→東山線→名古屋→徒歩→名鉄バスセンター 4番のりば→名鉄バス 長島温泉行→長島温泉')
+ assert.match(bus,/バス乗り場へ名鉄バスセンター名鉄バスターミナルビル.*①南改札口を出る.*ナナちゃん.*4番のりば→名鉄バス 長島温泉行→長島温泉/)
+ const viaBus=readRoute('▽10:00発【名古屋】\n｜地下鉄東山線\n△10:05着【栄】\n｜徒歩\n▽10:12発【オアシス21のりば 2番】\n｜市バス 金山行\n△10:35着【金山】10:40発\n｜地下鉄名城線右回り\n▼10:50着【栄】')
+ assert.match(viaBus,/バス乗り場へ栄バスターミナル.*①東改札口を出る.*オアシス21のりば 2番[\s\S]*市バス 金山行[\s\S]*金山駅で乗る/)
  $('source').value='名古屋→架空線→金山'
  $('read').click()
  assert.match($('result').text,/架空線/)

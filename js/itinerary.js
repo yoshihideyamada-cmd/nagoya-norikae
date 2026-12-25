@@ -1,4 +1,7 @@
 import {choices} from './lines.js'
+import {norm} from './places.js'
+
+const terminalAt=(net,name)=>name&&net.terminals?.find(t=>[t.name,...t.aliases].some(s=>norm(name).startsWith(norm(s))))
 
 const longest=names=>[...names].sort((a,b)=>b.length-a.length).map(n=>n.replace(/[.*+?^$()|[\]\\]/g,'\\$&')).join('|')
 const clock=/\b(?:[01]?\d|2[0-9]):[0-5]\d\b/g
@@ -39,7 +42,7 @@ function navitime(text,net,names,lines){
    prior.service=body.match(/快速特急|快速急行|特別快速|新快速|区間快速|特急|急行|準急|普通|快速|各駅停車/)?.[0]
    prior.platform=rows[start].match(platform)?.[0]||body.match(platform)?.[0]
    prior.bound=body.split(/\s+/).find(s=>/行き?$/.test(s)&&!/急行$/.test(s))
-   if(/徒歩|バス|新幹線/.test(body)||!op&&!line&&unsupported(body))prior.raw=raw.slice(start,i+1).join('\n')
+   if(terminalAt(net,prior.name)||/徒歩|バス|新幹線/.test(body)||!op&&!line&&unsupported(body))prior.raw=raw.slice(start,i+1).join('\n')
   }
   nodes.push({name,candidates:(names.get(name)||[]).filter(g=>!pref||!g.pref||g.pref===pref),
    time:departure||arrival,arrival:departure?arrival:undefined,kind:departure?'発':'着'})
@@ -65,7 +68,8 @@ export function parseItinerary(text,net){
  }
  const copy=navitime(text,net,names,lines)
  if(copy)return copy
- const token=new RegExp('(?:名鉄|近鉄)?('+longest(lines.keys())+')|('+longest(names.keys())+')(?:駅)?(?:\\(([^)]+県)\\))?|([一-龥ぁ-んァ-ヶA-Za-z]+駅)','g')
+ const terminals=(net.terminals||[]).flatMap(t=>[t.name,...t.aliases]).map(s=>s.normalize('NFKC'))
+ const token=new RegExp('(?:名鉄|近鉄)?('+longest(lines.keys())+')|('+longest([...terminals,...names.keys()])+')(?:駅)?(?:\\(([^)]+県)\\))?|([一-龥ぁ-んァ-ヶA-Za-z]+駅)','g')
  const raw=text.split(/\r?\n/)
  const rows=raw.map(s=>s.normalize('NFKC').replace(/https?:\/\/\S+/gi,'')
   .replace(/(?:途中(?:停車)?駅|停車駅)(?:一覧)?\s*[:(].*?(?:\)|$)/g,' ')
@@ -106,6 +110,14 @@ export function parseItinerary(text,net){
   marks.push({row,start,end,column:start-starts[row],limit:end-starts[row],name,candidates:[]})
  }
  marks.sort((a,b)=>a.start-b.start)
+ // バスの行き先や系統名に含まれる駅名は、次の鉄道区間まで原文に残す。
+ for(let i=0;i<marks.length;i++){
+  const mark=marks[i]
+  if(!terminalAt(net,mark.name))continue
+  const line=lineMarks.find(l=>l.start>=mark.end)
+  const resume=line?marks.findLastIndex(m=>m.end<=line.start&&m.candidates.length):-1
+  marks.splice(i+1,resume>i?resume-i-1:marks.length-i-1)
+ }
  function originalPart(a,b){
   const first=a?.row??0,end=b?.row??raw.length-1
   const chunk=raw.slice(first,end+1)
@@ -137,10 +149,10 @@ export function parseItinerary(text,net){
   const begin=i||nodes.length?m.end:0,finish=next?.start??body.length
   const segment=body.slice(begin,finish)
   const line=lineMarks.find(x=>x.start>=begin&&x.end<=finish)?.name
-  const op=segment.match(/JR|名鉄|近鉄|地下鉄/i)?.[0]||(/^名鉄|^近鉄/.exec(m.name)?.[0])
+  const op=segment.match(/JR|名鉄|近鉄|地下鉄/i)?.[0]||(!line?/^名鉄|^近鉄/.exec(m.name)?.[0]:undefined)
   const dir=/右回り|右まわり/.test(segment)?'up':/左回り|左まわり/.test(segment)?'down':undefined
   node.hint={op:op?.toUpperCase(),line,dir}
-  const other=/バス|新幹線/.test(segment)||!line&&unsupported(segment)
+  const other=terminalAt(net,m.name)||/バス|新幹線/.test(segment)||!line&&unsupported(segment)
   if(other||next&&/徒歩/.test(segment)&&!line)node.raw=originalPart(m,next)
   if(!m.candidates.length&&!node.raw&&!nodes.at(-1)?.raw)errors.push(warning+'（'+m.name+'）')
   const prior=nodes.at(-1)
@@ -157,6 +169,25 @@ export function parseItinerary(text,net){
  return resolve(nodes,errors,net)
 }
 function resolve(nodes,errors,net){
+ // 徒歩の記載が省かれた場合も、別名の乗換駅とバス乗り場を区切る。
+ for(const [i,n] of nodes.entries()){
+  const next=nodes[i+1]
+  if(!next)continue
+  const terminal=terminalAt(net,n.name)
+  if(terminal&&n.raw)n.terminal=terminal
+  // 「名鉄名古屋→東山線」のように地下鉄側の駅名が省かれた場合。
+  if(!n.raw&&n.candidates.some(a=>!a.rail)&&n.hint?.line&&net.routes.some(r=>r.symbol&&r.name===n.hint.line)){
+   const metro=net.stations.find(g=>g.rail&&n.candidates.some(a=>!a.rail&&net.sameHub(g).includes(a)))
+   if(metro){
+    nodes.splice(i+1,0,{...n,name:metro.name,candidates:[metro]})
+    n.raw='徒歩'
+    continue
+   }
+  }
+  const hub=n.candidates.some(a=>next.candidates.some(b=>a!==b&&
+   (net.sameHub(a).includes(b)||net.sameHub(b).includes(a))))
+  if(!n.raw&&(terminalAt(net,next.name)||hub&&!n.hint?.line))n.raw='徒歩'
+ }
  // 前後どちらかに絞り込みの根拠がある場合だけ候補を減らす。
  for(let pass=0;pass<2;pass++)for(const [i,node] of nodes.entries()){
   for(const j of [i-1,i+1]){

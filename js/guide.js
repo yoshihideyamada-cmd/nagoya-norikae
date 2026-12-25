@@ -1,4 +1,5 @@
 import {distance} from './places.js'
+import {position} from './positions.js'
 
 const family=line=>line==='E'?'M':line
 const direction=stop=>stop.up?'up':'down'
@@ -29,7 +30,7 @@ function platformWalk(platform,dir,gate,door){
   '、電車の'+(offset>0?'後ろ':'前')+'の方向'
  return {walk:'ホームを'+toward+'へ進む'}
 }
-export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,exits}={}){
+export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,exits,liftRoute}={}){
  if(!platform)return
  const {doorsPerCar,doorsPerTrain,gates,transfers}=platform
  const by=(n,type)=>platform[dir].some(x=>x.door===n&&x.by.includes(type))
@@ -39,6 +40,12 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,ex
    (t.toDir==='*'||t.toDir===direction(transfer.from)))
   if(!match)return
   doors=match.doors
+  if(liftRoute&&!doors.some(n=>by(n,'ev'))){
+   // 連絡階段と離れたエレベーターも、同じホームの記録から選ぶ。
+   const lifts=platform[dir].filter(x=>x.by.includes('ev')).map(x=>x.door)
+   const gap=n=>Math.min(...doors.map(d=>Math.abs(n-d)))
+   doors=lifts.sort((a,b)=>gap(a)-gap(b))
+  }
   reason=transfer.line+'への乗りかえが近い'
  }else if(gateName){
   gate=gates.find(g=>g.name===gateName)
@@ -95,10 +102,33 @@ export function railBoard(platform,link,up,elevator){
   exit:link.exit,liftNote:elevator?(ev.length?'エレベーターの近く':'エレベーターは駅の案内で確認'):''}
 }
 
-export function subwayGuide(guide,graph,ride,next,target,time,elevator){
+const routeCode=r=>family(r.symbol)||r.op
+export function matchesTransfer(t,ride,next){
+ if(t.station!==ride.to.name)return false
+ const from=routeCode(ride),to=routeCode(next)
+ if(t.gate!==false)return t.from===from&&t.to===to&&
+  (next.from.name===t.station||distance(ride.to,next.from)<800)
+ const matches=(key,line,dir)=>key===line+dir||key===line+'*'
+ return next.from.name===t.station&&matches(t.from,from,ride.dir)&&matches(t.to,to,next.dir)
+}
+export function terminalWay(terminal,ride){
+ return terminal?.ways?.find(w=>w.station===ride.to.name&&(w.line||w.operator)===routeCode(ride))
+}
+export function transferReason(board,route,next,lift){
+ if(board.approximate||route.gate==null)return board.reason
+ if(route.gate)return (route.board||route.gate)+'の近く'
+ const kind=lift&&route.lift?'エレベーター':route.steps[0].match(/エスカレーター|階段|連絡通路/)?.[0]||'乗り換え口'
+ const where=position((board.door-.5)/board.doorsPerTrain).replace('まん中あたり','中央').replace('のほう','')
+ return next.name+'への'+kind+'の近く。電車の'+where+'で降りる'
+}
+
+export function subwayGuide(guide,graph,ride,next,target,time,elevator,route){
  const {to,dir}=ride
  const platform=guide.platforms[to.code]
  const link=next&&distance(to,next.from)<800&&guide.links?.find(l=>l.platform===to.code&&l.operators.includes(next.op))
+ if(route&&route.gate!==false&&(!link||link.gate!==route.gate)){
+  return {board:boarding(platform,dir,{gateName:route.board||route.gate,elevator})}
+ }
  if(link&&platform)return {board:railBoard(platform,link,dir==='up',elevator),way:{steps:[link.gate+'を出る']}}
  const transfer=next?.symbol&&next.from.name===to.name?next:null
  const gates=platform?.gates||[]
@@ -108,7 +138,8 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator){
   return {board:boardFor({gateName:single}),way:{steps:[single+'を出る']}}
  }
  if(next){
-  const board=transfer&&boardFor({transfer})
+  const board=transfer&&boardFor({transfer,elevator:route?elevator&&!!route.lift:elevator,liftRoute:elevator&&route?.lift})
+  if(route&&elevator&&route.lift&&!board)return {}
   if(board)return {board,way:{steps:['改札は出ません']}}
   if(single&&!next.symbol)return soleGate()
   return {board:boardFor({target:next.from})}

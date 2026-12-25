@@ -113,6 +113,8 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .body .edge{width:18%}.body .front.edge{left:0;border-radius:24px 4px 4px 8px}.body .back.edge{left:82%;border-radius:4px 10px 10px 4px}
 .step{display:grid;grid-template-columns:24px 1fr;position:relative;gap:0 8px;padding:8px 0;align-items:start}
 .step:has(+.step):before{content:'';position:absolute;left:11px;background:var(--line);width:2px;top:30px;bottom:-8px}
+.transfer .meta{margin:8px 0 0}
+.raw{white-space:pre-wrap;overflow-wrap:anywhere}
 .transfer{font-size:1.25rem;border-top:2px solid var(--line);margin:12px 0 0;padding:12px 0 4px}
 .stop,.pin{font-weight:700}.stop svg{fill:currentColor}
 .step details{grid-column:2}

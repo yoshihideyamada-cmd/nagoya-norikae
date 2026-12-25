@@ -6,7 +6,7 @@ const gateName=name=>name?.split('・')[0]
 const closest=(values,point=.5)=>values.filter(Number.isFinite)
  .sort((a,b)=>Math.abs(a-point)-Math.abs(b-point))[0]
 
-export function railGuide(data,coordinates,ride,lift,next,target,graph,time){
+export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boardingGate){
  const matches=s=>s.operator===ride.op&&s.name===ride.to.name
  const station=coordinates.stations.find(matches)
  const entry=data.stations.find(s=>matches(s)&&s.from===ride.previous&&!('hidden' in s))
@@ -34,6 +34,7 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time){
   const prefix=['osm','figure'].includes(entry.src)?'おおよそ・':''
   return {...x,way,board:{text:prefix+position(ev??pos),liftNote:ev!=null?'エレベーターの近く':''}}
  }
+ if(boardingGate)return select({gate:boardingGate})
  if(next){
   const match=spots.find(s=>s.gate?.split('・').slice(1).some(t=>t.includes(next.op)||next.line&&t.includes(next.line)))
   return select({gate:gateName(match?.gate)||single})

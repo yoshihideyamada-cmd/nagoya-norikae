@@ -10,7 +10,7 @@ const facilities={
 const aliases={名古屋:'名駅 めいえき 名古屋駅 なごやえき',...facilities}
 export const norm=s=>s.normalize('NFKC').replace(/[\s\u{e0100}-\u{e01ef}]/gu,'').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)).toLowerCase()
 export const prefectures={21:'岐阜県',22:'静岡県',23:'愛知県',24:'三重県'}
-export function places({stops,railStations=[],links=[],underground}){
+export function places({stops,railStations=[],links=[],terminals=[],underground}){
  const groups=[],byName=new Map()
  function group(s){
   if(!byName.has(s.name))byName.set(s.name,[])
@@ -60,7 +60,7 @@ export function places({stops,railStations=[],links=[],underground}){
  if(underground){
   const malls=[['サカエチカ','Phenix'],['ユニモール','UM8862'],['セントラルパーク','CP中'],['サンロード','SR中'],['森の地下街','錦大津']]
   for(const [area,info] of Object.entries(underground.areas||{})){
-   if(area==='中央コンコース'||malls.some(([name])=>name===area||name===info.name))continue
+   if(area==='中央コンコース'||area==='桜通線の連絡通路'||malls.some(([name])=>name===area||name===info.name))continue
    const ids=underground.edges.filter(e=>e.area===area).flatMap(e=>[e.a,e.b])
     .filter(id=>!['gate','exit'].includes(underground.nodes[id].type))
    const center=ids.find(id=>id.endsWith('中'))||ids[Math.floor(ids.length/2)]
@@ -75,6 +75,7 @@ export function places({stops,railStations=[],links=[],underground}){
    groups.push({...p,landmark:true,operators:['施設'],trains:[],keys:keys.map(norm)})
   }
  }
+ for(const t of terminals)groups.push({...t,landmark:true,operators:['バス'],trains:[],keys:[t.name,t.kana,...t.aliases].map(norm)})
  return groups
 }
 export function suggest(groups,input,limit=10){
@@ -86,7 +87,7 @@ export function suggest(groups,input,limit=10){
   const station=base!==q&&!!g.stationKeys?.includes(base)
   let match=station?0:3
   for(const s of g.keys)if(s.includes(q))match=Math.min(match,s===q?0:s.startsWith(q)?1:2)
-  if(match<3)hits.push({g,station,rank:match*3+(g.rail?0:g.stationKeys?1:2)})
+  if(match<3)hits.push({g,station,rank:g.ways&&q.includes('ばす')?-1:match*3+(g.rail?0:g.stationKeys?1:2)})
  }
  return hits.sort((a,b)=>b.station-a.station||a.rank-b.rank).slice(0,limit).map(({g})=>{
   const names=g.rail&&facilities[g.name]?.split(' ')

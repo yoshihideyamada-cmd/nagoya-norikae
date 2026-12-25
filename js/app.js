@@ -3,7 +3,7 @@ import {nearby,navitimeURL} from './search.js'
 import {places,suggest,distance} from './places.js'
 import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes} from './itinerary.js'
-import {subwayGuide,isOpen,boarding} from './guide.js'
+import {subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,transferReason} from './guide.js'
 import {railGuide} from './positions.js'
 import {underground} from './underground.js'
 import {diagram} from './diagram.js'
@@ -93,14 +93,15 @@ function chooseMap(target,retry){
 const maps=navigation(os,chooseMap,enabled=>{
  for(const b of document.querySelectorAll('.changeMap'))b.hidden=!enabled
 })
-const [data,guide,mall,railExits]=await Promise.all([
- load('stations'),load('station-guide'),load('underground'),load('rail-exits').catch(()=>({stations:[]}))
+const [data,guide,mall,{transfers,terminals},railExits]=await Promise.all([
+ load('stations'),load('station-guide'),load('underground'),load('transfers'),load('rail-exits').catch(()=>({stations:[]}))
 ]).catch(error=>{
  $('status').textContent='データを読み込めません。接続して開き直してください。'
  throw error
 })
 guide.links=data.links
-const groups=places({...data,underground:mall}),net=network(data,groups),graph=underground(mall,guide)
+const groups=places({...data,underground:mall,terminals}),net=network(data,groups),graph=underground(mall,guide)
+net.terminals=terminals
 const client=googleClient(),lookup=session(client)
 let nodes=[{},{}],destination,detail,walk,pasted=false
 let recent=get('nagoya-recent',[]),localStations=[]
@@ -239,9 +240,10 @@ function layout(){
  $('places').hidden=hasGoal
  $('destination').hidden=!hasGoal
  const title=el('span','✓ '+$('goal').value)
- if(destination?.address)title.append(el('small',destination.address))
+ const place=destination?.place||destination?.address
+ if(place)title.append(el('small',place))
  $('destination').replaceChildren(title)
- $('destination').setAttribute('aria-label',[$('goal').value,destination?.address,'行き先を変更'].filter(Boolean).join('　'))
+ $('destination').setAttribute('aria-label',[$('goal').value,place,'行き先を変更'].filter(Boolean).join('　'))
  $('segment').hidden=!segment
  $('register').hidden=!destination||!!activeSlot
  const manual=!$('manualPaste').hidden
@@ -693,7 +695,8 @@ function timeline(box,type,text){
  return row
 }
 function cueRow(box,cue){
- const row=timeline(box,'turn')
+ const row=el('div',null,'step turn')
+ box.append(row)
  const label=el('span')
  for(const part of cue.text.split(/(「[^」]+」)/u)){
   if(!part)continue
@@ -847,6 +850,40 @@ function walkingMap(box,bar,origin,title){
  bar.append(open)
  box.append(holder)
 }
+function directions(box,route,ride,next,terminal,lift){
+ const heading=el('h3',terminal?'バス乗り場へ':ride.to.name+'で乗り換え','transfer')
+ if(next){
+  const badge=r=>{
+   const mark=el('span',r.symbol?r.name:r.op+(r.op==='JR'?'':'線'),'badge')
+   mark.setAttribute('data-line',r.symbol||r.op)
+   return mark
+  }
+  const pair=el('span',null,'meta')
+  pair.append(badge(ride),el('span','→'),badge(next))
+  heading.append(pair)
+ }
+ box.append(heading)
+ if(terminal)box.append(el('strong',terminal.name),el('small',terminal.place))
+ const steps=[...(lift&&route.lift||route.steps)]
+ if(route.gate)steps.unshift(route.gate+'を出る')
+ if(route.enter&&!steps.some(s=>s.includes(route.enter))){
+  const i=steps.findIndex(s=>s.includes('改札に入'))
+  if(i<0)steps.push(route.enter+'に入る')
+  else steps[i]=steps[i].replace('改札に入',route.enter+'に入')
+ }
+ if(terminal)steps.push(...terminal.after)
+ for(const [i,text] of steps.entries()){
+  const row=el('div',null,'step')
+  const label=text.replaceAll('ホームの前方','ホームの前方（電車の進む方向）')
+   .replaceAll('ホームの後方','ホームの後方（進む方向と逆）')
+  row.append(el('strong',String.fromCodePoint(0x2460+i)),el('span',label))
+  box.append(row)
+ }
+ if(route.gate===false)box.append(el('small','改札は出ません'))
+ if(lift&&!route.lift)box.append(el('small','エレベーターの道は駅の案内で確認'))
+ box.append(el('small','駅の案内板も見てください','credit'))
+}
+
 function render(focus=false){
  const result=$('result')
  result.replaceChildren()
@@ -872,21 +909,28 @@ function render(focus=false){
  }
  if(activeSlot&&!destination&&detail){layout();return}
  const lift=$('lift').checked,last=nodes.at(-1),time=arrivalMinutes(last.arrival||last.time)
- let final,exitRow
+ let final,exitRow,skipWalk
  for(const [i,r] of rides.entries()){
+  if(i===skipWalk)continue
   const box=el('section',null,'ride')
   result.append(box)
   if(!r){box.append(el('p',nodes[i].raw,'raw'));continue}
   const end=i===rides.length-1
-  const guideNext=rides[i+1]||(nodes[i+1].raw?.includes('徒歩')?rides[i+2]:undefined)
+  const stop=nodes[i+1]
+  const walking=stop.raw?.includes('徒歩')&&!stop.terminal
+  const guideNext=rides[i+1]||(walking?rides[i+2]:undefined)
+  const terminal=end&&destination?.ways?destination:stop.terminal||(walking&&nodes[i+2]?.terminal)
+  const route=terminal?terminalWay(terminal,r):guideNext&&transfers.find(t=>matchesTransfer(t,r,guideNext))
+  if(route&&walking)skipWalk=i+1
+  const target=end?destination:terminal||null
   const exact=end&&r.symbol&&destination?.exitStation===r.to.name&&destination?.exitNumber
-  let info=r.symbol?subwayGuide(guide,graph,r,guideNext,end&&!exact?destination:null,time,lift):
-   railGuide(data.positions,railExits,r,lift,guideNext,end&&destination,graph,time)
-  if(end&&destination&&!exact){
+  let info=r.symbol?subwayGuide(guide,graph,r,guideNext,exact?null:target,time,lift,route):
+   railGuide(data.positions,railExits,r,lift,guideNext,target,graph,time,route?.board||route?.gate)
+  if(end&&route)final={way:{direct:true}}
+  else if(end&&destination&&!exact){
    final=walkingGuide(info,r)
    info=final
   }
-  const stop=nodes[i+1]
   const number=exact||(!(end&&destination)&&stop.exit)
   const exit=r.symbol&&number&&guide.exits[r.to.name]?.[number]
   const closed=exit&&!isOpen(exit,arrivalMinutes(stop.arrival||stop.time))
@@ -904,9 +948,9 @@ function render(focus=false){
   const line=el('span',(r.symbol?'':r.op+' ')+r.line,'badge')
   line.setAttribute('data-line',r.symbol||r.op)
   const platformLabel=n.platform&&el('strong',n.platform.replace(/\s*番.*$/,'番のりば'))
-  if(i&&platformLabel)meta.append(platformLabel)
-  meta.append(line,el('span',[n.service,n.bound||r.label.split('（').at(-1).replace('）','')].filter(Boolean).join(' ')))
-  if(!i&&platformLabel)meta.append(platformLabel)
+  const heading=i&&r.ring?(r.dir==='up'?'右回り':'左回り')+'（'+r.to.name+'方面）':r.label.split('（').at(-1).replace('）','')
+  meta.append(line,el('span',[n.service,n.bound||heading].filter(Boolean).join(' ')))
+  if(platformLabel)meta.append(platformLabel)
   box.append(meta,el('small',r.from.name+'駅で乗る'))
   if(lift)box.append(el('small','階段がにがて','tag'))
   if(r.op==='名鉄'&&['特急','快速特急'].includes(n.service))box.append(el('small','特別車は別料金です'))
@@ -915,8 +959,12 @@ function render(focus=false){
    box.append(el('h2',b.text?.replace(/^おおよそ・/,'')||'前から'+b.car+'両目','big'))
    if(b.door)box.append(el('strong',b.door+'番ドアあたり'))
    box.append(train(b))
-   if(onward&&!b.approximate)box.append(el('small',onward+'への乗り換えに近い'))
-   if(b.liftNote)box.append(el('p',b.liftNote))
+   if(route){
+    const reason=transferReason(b,route,guideNext,lift)
+    if(reason)box.append(el('small',reason))
+   }
+   else if(onward&&!b.approximate)box.append(el('small',onward+'への乗り換えに近い'))
+   if(b.liftNote&&(!route||route.lift))box.append(el('p',b.liftNote))
   }else if(info.needsGoal)box.append(el('strong','乗る位置'),el('p','行き先を選ぶと決まります'))
   else{
    box.append(el('strong','改札の案内板にしたがってください','unknown'))
@@ -924,6 +972,10 @@ function render(focus=false){
   }
   timeline(box,'stop',r.to.name+'で降りる')
   if(b?.walk)timeline(box,'walk',b.walk)
+  if(route){
+   directions(box,route,r,guideNext,terminal,lift)
+   continue
+  }
   if(onward)box.append(el('h3',r.to.name+'で乗り換え','transfer'))
   for(const [i,step] of (info.way?.steps||[]).entries()){
    const cue=info.way.turns?.[i]
@@ -999,7 +1051,7 @@ async function parse(text){
  const parsed=parseItinerary(text,net)
  if(parsed.nodes.length<2||(!parsed.nodes.some(n=>n.candidates?.length)&&!parsed.nodes.every(n=>n.kind)))
   return pasteError('乗換の文章ではありません。検索結果をコピーしてください')
- const unknown=parsed.nodes.find(n=>n.name&&!n.candidates?.length)
+ const unknown=parsed.nodes.find((n,i)=>n.name&&!n.candidates?.length&&!n.terminal&&!parsed.nodes[i-1]?.terminal)
  if(unknown)return pasteError(unknown.name+'は対応していません。別の経路を貼り付けてください')
  if(detail){
   const request=detail

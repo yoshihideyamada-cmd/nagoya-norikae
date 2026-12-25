@@ -22,6 +22,12 @@ function report(){
 }
 report()
 if(width===375){
+ for(const text of ['名古屋→東山線→栄→名城線右回り→大曽根','栄→東山線→名古屋→徒歩→名鉄バスセンター 4番のりば→名鉄バス 長島温泉行']){
+  $('source').value=text
+  $('read').click()
+  if(!d.querySelector('.transfer')||!$('result').textContent.includes('駅の案内板も見てください'))throw Error('乗り換え案内 '+text)
+  report()
+ }
  for(const next of ['桜通線→太閤通','名鉄名古屋本線→名鉄岐阜']){
   $('source').value='栄→東山線→名古屋→'+next
   $('read').click()
