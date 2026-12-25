@@ -8,6 +8,9 @@ export function navitimeURL(from,to,fromName,toName){
  if(valid(to))url.searchParams.set('dnvStationCode',to)
  if(!direct&&valid(from)&&fromName)url.searchParams.set('orvStationName',fromName)
  if(!direct&&valid(to)&&toName)url.searchParams.set('dnvStationName',toName)
+ // 検索結果への直リンクと、駅を選び直す画面の両方で全交通手段を使う。
+ for(const option of ['sprexprs','utrexprs','othexprs','mtrplbus','intercitybus','ferry','airplane'])
+  url.searchParams.set(option,'1')
  return url.href
 }
 
