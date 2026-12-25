@@ -19,7 +19,15 @@ test('バス停は駅徒歩12分、短縮8分、徒歩10分、本数20を含む'
  assert.equal(eligible(12,4.01),0)
  assert.equal(eligible(18,10),1)
  assert.equal(eligible(19,10.01),0)
- assert.equal(eligible(20,1,19),0)
+ for(const rail of [29,30]){
+  assert.equal(eligible(rail,1,4),0)
+  for(const count of [5,19,20,null]){
+   const [row]=busCandidates(goal,meters(rail),[stop(1,count)])
+   assert.equal(row.auto,rail===30||count===null||count>=20)
+   if(count===null)assert.equal(row.score,1+500/30)
+  }
+ }
+ assert.deepEqual(busCandidates(goal,meters(29),[stop(1,5),stop(9,20,'東')]).map(r=>r.auto),[true,false])
  const stops=[stop(1),stop(2,100,'東'),stop(3,100,'東'),stop(1,50,'西'),stop(2,20,'北')]
  const rows=busCandidates(goal,undefined,stops)
  assert.deepEqual(rows.map(r=>r.station.name),['東','西','光ケ丘'])
@@ -29,6 +37,7 @@ test('バス停は駅徒歩12分、短縮8分、徒歩10分、本数20を含む'
  }
  assert.equal(busArrival('光が丘（愛知県）(名古屋市営)',null,goal,stops),stops[0])
  assert.equal(busArrival('光ヶ丘〔名古屋市営〕',stops[0],goal,[]),stops[0])
+ assert.equal(busArrival('光ヶ丘(駅前)〔東海市〕[名鉄バス]',null,goal,stops),stops[0])
  assert.equal(busArrival('光ヶ丘',null,goal,[stop(11)]).lat,undefined)
 })
 

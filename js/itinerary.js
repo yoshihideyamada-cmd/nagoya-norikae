@@ -10,10 +10,33 @@ const exit=/(?:([A-Z]?\d+[a-z]?)番?出口|出口\s*([A-Z]?\d+[a-z]?))/i
 const last=(s,re)=>[...s.matchAll(re)].at(-1)?.[0]
 const unsupported=s=>/バス|新幹線|リニモ|あおなみ線|ゆとりーとライン|[一-龥ぁ-んァ-ヶa-zA-Z]+線/.test(s.replace(platform,''))
 const warning='ここが読み取れませんでした'
-function busSegment(node,body){
- if(!/名古屋市営バス|市バス/.test(body))return
+const otherMode=/徒歩|新幹線|フェリー|船舶|船便|船(?=\s|$)|リニモ|あおなみ線/
+function trainHint(body,lines){
+ const op=body.match(/名鉄(?!バス)|近鉄|JR|地下鉄/)?.[0]
+ const line=[...lines.keys()].sort((a,b)=>b.length-a.length).find(k=>body.includes(k))
+ return {op,line:lines.get(line),dir:/右[回ま]わ?り/.test(body)?'up':/左[回ま]わ?り/.test(body)?'down':undefined}
+}
+function busSegment(node,body,net){
+ if(node.hint?.line||otherMode.test(body)||/鉄道|電車|番ホーム|番線/.test(body)||/ホーム|番線/.test(node.platform))return
+ const from=node.label||node.name
+ const stand=/\d+\s*番(?:のりば|乗り場|乗場)/
+ const rules=/[前中後]乗り|[先後]払い/g
+ const platform=body.match(stand)?.[0]||node.platform?.match(stand)?.[0]
+ const boarding=body.match(rules)
+ if(!platform&&!boarding&&!/バス|名古屋市営\s+\S/.test(body)){
+  const key=busKey(from)
+  if(node.candidates.length||!net.busStops?.some(s=>busKey(s.name)===key))return
+ }
+ delete node.hint
  node.busRide=body.trim().replace(/\s+/g,' ')
- node.busFrom=node.label||node.name
+ node.busFrom=from
+ node.platform=platform
+ const detail=node.busRide.replace(stand,' ').replace(rules,' ').replace(/\s*\/\s*/g,' ').trim()
+ const bound=detail.match(/(?:^|\s)(\S+行き?)(?=\s|$)/)?.[1]
+ const code=detail.match(/(?:^|\s)([^\s\d()]+\d+[甲乙]?)(?=\s|$)/)?.[1]
+ const service=detail.replace(bound||'','').replace(code||'','').replace(/\s+/g,' ').trim()
+ node.bus={bound,code,service,boarding:boarding?.join('・')}
+ return true
 }
 
 // 乗換NAVITIME のコピーでは時刻付きの【駅名】だけが区間の境界。
@@ -25,13 +48,21 @@ function navitime(text,net,names,lines){
  for(const [i,row] of rows.entries()){
   if(/^\s*(?:■料金内訳|【乗換NAVITIME】|https?:)/.test(row))break
   const station=row.match(/【([^】]+)】/)?.[1]
-  if(!station||/^\s*[|│┃]/.test(row))continue
+  if(/^\s*[|│┃]/.test(row))continue
   const events=[...row.matchAll(/((?:[01]?\d|2\d):[0-5]\d)\s*([発着])/g)]
   if(!events.length)continue
   const arrival=events.find(e=>e[2]==='着')?.[1],departure=events.find(e=>e[2]==='発')?.[1]
+  const prior=nodes.at(-1)
+  if(!station){
+   if(departure&&prior?.kind==='着'){
+    prior.arrival=prior.time
+    prior.time=departure
+    prior.kind='発'
+   }
+   continue
+  }
   const pref=station.match(/\(([^()]+県)\)$/)?.[1]
   const name=station.replace(/\([^()]+県\)$/,'').replace(/駅$/,'')
-  const prior=nodes.at(-1)
   if(prior?.name===name&&departure&&prior.kind==='着'&&!rows.slice(start+1,i).some(s=>s.includes('徒歩'))){
    prior.label=station
    prior.arrival=prior.time
@@ -41,15 +72,14 @@ function navitime(text,net,names,lines){
    continue
   }
   if(prior){
-   const body=rows.slice(start+1,i).map(s=>s.replace(/^\s*[|│┃]\s*/,'').trim()).join('\n')
-   const op=body.match(/名鉄|近鉄|JR|地下鉄/)?.[0]
-   const line=[...lines.keys()].sort((a,b)=>b.length-a.length).find(k=>body.includes(k))
-   prior.hint={op,line:lines.get(line),dir:/右[回ま]わ?り/.test(body)?'up':/左[回ま]わ?り/.test(body)?'down':undefined,navitime:true}
+   const body=rows.slice(start+1,i).filter(s=>!/^\s*▽?\s*\d+:\d\d発\s*$/.test(s)).map(s=>s.replace(/^\s*[|│┃]\s*/,'').trim()).join('\n')
+   prior.hint={...trainHint(body,lines),navitime:true}
+   const {op,line}=prior.hint
    prior.service=body.match(/快速特急|快速急行|特別快速|新快速|区間快速|特急|急行|準急|普通|快速|各駅停車/)?.[0]
    prior.platform=rows[start].match(platform)?.[0]||body.match(platform)?.[0]
    prior.bound=body.split(/\s+/).find(s=>/行き?$/.test(s)&&!/急行$/.test(s))
-   if(terminalAt(net,prior.name)||/徒歩|バス|新幹線/.test(body)||!op&&!line&&unsupported(body))prior.raw=raw.slice(start,i+1).join('\n')
-   busSegment(prior,body)
+   prior.original=raw.slice(start,i+1).join(text.includes('\r\n')?'\r\n':'\n')
+   if(busSegment(prior,body,net)||terminalAt(net,prior.name)||otherMode.test(body)||!op&&!line&&unsupported(body))prior.raw=prior.original
   }
   nodes.push({name,label:station,candidates:(names.get(name)||[]).filter(g=>!pref||!g.pref||g.pref===pref),
    time:departure||arrival,arrival:departure?arrival:undefined,kind:departure?'発':'着'})
@@ -57,15 +87,14 @@ function navitime(text,net,names,lines){
  }
  if(!nodes.length)return
  if(count&&nodes.slice(0,-1).filter(n=>!n.raw?.includes('徒歩')).length!==(count==='なし'?1:parseInt(count,10)+1))errors.push('読み取りが合っているか確かめてください')
- for(const [i,n] of nodes.entries())if(!n.candidates.length&&!n.raw&&!nodes[i-1]?.raw)errors.push(warning+'（'+n.name+'）')
  return resolve(nodes,errors,net)
 }
 
 // Web版は一覧にも時刻が並ぶ。詳細の「時刻 発 駅名」だけを起点にし、
 // 「着 時刻 発 駅名」は同じ乗換駅の到着と出発として扱う。
 function webRoutes(text,net,names,lines){
- const body=text.normalize('NFKC').replace(/\s+/g,' ').trim()
- const events=[...body.matchAll(/(?:^| )((?:[01]?\d|2\d):[0-5]\d) ?([発着])(?= |$)/g)]
+ const body=text.replace(/[０-９：]/g,c=>c.normalize('NFKC'))
+ const events=[...body.matchAll(/(?:^|\s)((?:[01]?\d|2\d):[0-5]\d)\s*([発着])(?=\s|$)/g)]
  const routes=[]
  const lineNames=[...lines.keys()].sort((a,b)=>b.length-a.length)
  let nodes=[]
@@ -78,10 +107,10 @@ function webRoutes(text,net,names,lines){
  for(const [i,start] of events.entries()){
   const end=events[i+1],next=events[i+2]
   if(start[2]!=='発'||end?.[2]!=='着')continue
-  const part=body.slice(start.index+start[0].length,end.index).trim()
+  const part=body.slice(start.index+start[0].length,end.index).normalize('NFKC').trim().replace(/\s+/g,' ')
   const [label,...words]=part.split(' ')
   const node=station(label,start[1],'発')
-  if(!words.length||!node.candidates.length&&!/番ホーム|時刻表|構内図|徒歩|バス/.test(part)){
+  if(!words.length){
    nodes=[]
    continue
   }
@@ -98,16 +127,20 @@ function webRoutes(text,net,names,lines){
   node.platform=first.match(/\d+(?:・\d+)*番ホーム(?!に到着)/)?.[0]
   node.arrivalPlatform=segment.match(/(\d+(?:・\d+)*番ホーム)に到着/)?.[1]
   node.door=segment.match(/([左右])側?のドアが開きます/)?.[1]
-  if(/徒歩|バス|新幹線/.test(segment)||!op&&!line&&unsupported(train))node.raw=part
-  busSegment(node,segment)
+  if(busSegment(node,segment,net)||otherMode.test(segment)||!op&&!line&&unsupported(train))node.raw=part
+  if(!nodes.length&&!node.candidates.length&&!node.raw&&!/番ホーム|時刻表|構内図/.test(part))continue
   nodes.push(node)
   const after=body.slice(end.index+end[0].length,next?.index)
   const transfer=next?.[2]==='発'&&!after.trim()
   const target=transfer?body.slice(next.index+next[0].length,events[i+3]?.index):after
-  const stop=station(target.trimStart().split(' ',1)[0],end[1],'着')
+  const labelEnd=target.match(/^\s*\S*/)[0]
+  const stop=station(labelEnd.trim().normalize('NFKC'),end[1],'着')
+  const until=transfer?next.index:end.index+end[0].length+labelEnd.length
+  node.original=text.slice(start.index,until).trim()
+  if(node.raw)node.raw=node.original
   // 名城線の方向が省略された場合は詳細の駅数で判定する。
   const steps=segment.match(/(?:^| )(\d+)駅(?: |$)/)?.[1]
-  if(!dir&&steps&&node.hint.line==='名城線'&&node.candidates.length===1&&stop.candidates.length===1){
+  if(!dir&&steps&&node.hint?.line==='名城線'&&node.candidates.length===1&&stop.candidates.length===1){
    const rides=net.direct(node.candidates[0],stop.candidates[0]).filter(r=>r.ring&&r.steps===Number(steps))
    if(rides.length===1)node.hint.dir=rides[0].dir
   }
@@ -121,7 +154,8 @@ function webRoutes(text,net,names,lines){
  }
  if(routes.length>1)return {routes}
  if(routes.length)return routes[0]
- if(/NAVITIME|この乗換を|途中の停車駅|時刻表.*再検索|→ ?\d{1,2}:\d\d .*乗換(?:なし|\d+回)/i.test(body)||/\d:\d\d [発着](?: |$)/.test(body)||names.has(body.replace(/\([^()]+県\)$/,'')))
+ const flat=body.normalize('NFKC').replace(/\s+/g,' ').trim()
+ if(/NAVITIME|この乗換を|途中の停車駅|時刻表.*再検索|→ ?\d{1,2}:\d\d .*乗換(?:なし|\d+回)/i.test(flat)||/\d:\d\d [発着](?: |$)/.test(flat)||names.has(flat.replace(/\([^()]+県\)$/,'')))
   return {nodes:[],errors:[],missingRoute:true}
 }
 
@@ -143,6 +177,24 @@ export function parseItinerary(text,net){
  }
  const copy=navitime(text,net,names,lines)
  if(copy)return copy
+ // 系統名に含まれる駅を乗換駅と誤認しないよう、矢印で区切られたバス区間を先に読む。
+ const original=text.split(/(→|⇒|->)/)
+ const parts=original.filter((_,i)=>i%2===0).map(s=>s.trim())
+ if(parts.length>=3&&parts.length%2===1){
+  const nodes=[]
+  for(let i=0;i<parts.length;i+=2){
+   const label=parts[i],name=label.normalize('NFKC').replace(/\([^()]+県\)$/,'').replace(/駅$/,''),segment=parts[i+1]
+   const node={name,label,candidates:names.get(name)||[]}
+   if(segment){
+    const body=segment.normalize('NFKC')
+    node.hint=trainHint(body,lines)
+    node.original=original.slice(i*2,i*2+5).join('').trim()
+    if(busSegment(node,body,net)||otherMode.test(body)||!node.hint.line&&unsupported(body))node.raw=node.original
+   }
+   nodes.push(node)
+  }
+  if(nodes.some(n=>n.busFrom)||nodes.some(n=>n.raw?.includes('徒歩'))&&nodes.some(n=>n.hint?.line))return resolve(nodes,[],net)
+ }
  const terminals=(net.terminals||[]).flatMap(t=>[t.name,...t.aliases]).map(s=>s.normalize('NFKC'))
  const token=new RegExp('(?:名鉄|近鉄)?('+longest(lines.keys())+')|('+longest([...terminals,...names.keys()])+')(?:駅)?(?:\\(([^)]+県)\\))?|([一-龥ぁ-んァ-ヶA-Za-z]+駅)','g')
  const raw=text.split(/\r?\n/)
@@ -227,6 +279,7 @@ export function parseItinerary(text,net){
   const op=segment.match(/JR|名鉄|近鉄|地下鉄/i)?.[0]||(!line?/^名鉄|^近鉄/.exec(m.name)?.[0]:undefined)
   const dir=/右回り|右まわり/.test(segment)?'up':/左回り|左まわり/.test(segment)?'down':undefined
   node.hint={op:op?.toUpperCase(),line,dir}
+  if(next)node.original=originalPart(m,next)
   const other=terminalAt(net,m.name)||/バス|新幹線/.test(segment)||!line&&unsupported(segment)
   if(other||next&&/徒歩/.test(segment)&&!line)node.raw=originalPart(m,next)
   if(!m.candidates.length&&!node.raw&&!nodes.at(-1)?.raw)errors.push(warning+'（'+m.name+'）')
@@ -263,6 +316,14 @@ function resolve(nodes,errors,net){
    (net.sameHub(a).includes(b)||net.sameHub(b).includes(a))))
   if(!n.raw&&(terminalAt(net,next.name)||hub&&!n.hint?.line))n.raw='徒歩'
  }
+ // 読める乗車区間があれば、残りは入力のまま表示する。
+ const readable=nodes.slice(0,-1).map((n,i)=>n.busFrom||!n.raw&&n.candidates.some(a=>
+  nodes[i+1].candidates.some(b=>choices(net,a,b,n.hint).length)))
+ const hasRide=readable.some(Boolean)
+ for(const [i,n] of nodes.entries()){
+  if(hasRide&&n.original&&!n.raw&&!readable[i])n.raw=n.original
+  delete n.original
+ }
  // 前後どちらかに絞り込みの根拠がある場合だけ候補を減らす。
  for(let pass=0;pass<2;pass++)for(const [i,node] of nodes.entries()){
   for(const j of [i-1,i+1]){
@@ -282,7 +343,7 @@ function resolve(nodes,errors,net){
   if(!next||node.raw||!node.station||!next.station)continue
   if(!choices(net,node.station,next.station,node.hint).length)errors.push(warning+'（'+node.name+' → '+next.name+'）')
  }
- return {nodes,errors:[...new Set(errors)]}
+ return {nodes,errors:[...new Set(errors)],hasRide}
 }
 export function arrivalMinutes(time,now=new Date()){
  if(time){const [h,m]=time.split(':').map(Number);return h*60+m}

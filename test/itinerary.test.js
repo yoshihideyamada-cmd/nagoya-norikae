@@ -8,6 +8,45 @@ import {parseItinerary,arrivalMinutes} from '../js/itinerary.js'
 
 const net=network(data,places(data))
 const parse=s=>parseItinerary(s,net)
+test('実際の乗換NAVITIMEで、徒歩後の着時刻と駅名のない発時刻を分ける',()=>{
+ const {nodes,errors}=parse(readFileSync('test/fixtures/navitime-bus.txt','utf8'))
+ assert.deepEqual(errors,[])
+ assert.deepEqual(nodes.map(n=>[n.name,n.time]),[['金山','16:03'],['自由ヶ丘','16:31'],['地下鉄自由ケ丘','16:36'],['光ケ丘','16:42']])
+ assert.equal(nodes[0].hint.line,'名城線')
+ assert.match(nodes[1].raw,/徒歩/)
+ assert.equal(nodes[2].arrival,'16:35')
+ assert.equal(nodes[2].platform,'1番のりば')
+ assert.deepEqual(nodes[2].bus,{bound:'猪高車庫行',code:undefined,service:'名古屋市営 出入庫(猪.名)',boarding:'前乗り・先払い'})
+})
+test('会社名に頼らずコピー・ウェブ・矢印でバスを判定する',()=>{
+ for(const s of ['名鉄 竹の山線 中乗り/後払い','東海市循環 北ルート 後乗り','名古屋市営 出入庫(猪.名)','2番のりば','前乗り','先払い','後払い','地域バス']){
+  for(const text of ['▽08:10発【藤が丘】\n｜'+s+'\n▼08:15着【長久手市役所】','08:10 発 藤が丘 '+s+' 08:15 着 長久手市役所','藤が丘→'+s+'→長久手市役所']){
+   const {nodes,errors}=parse(text)
+   assert.deepEqual(errors,[],text)
+   assert.equal(nodes[0].busFrom,'藤が丘',text)
+   assert.ok(nodes[0].raw)
+  }
+ }
+ const local={...net,busStops:[{name:'聚楽園駅前'},{name:'金山'}]}
+ const {nodes}=parseItinerary('聚楽園駅前→北ルート系統〔荒尾住宅-名和駅〕→金山→名城線左回り→栄',local)
+ assert.equal(nodes[0].busFrom,'聚楽園駅前')
+ assert.equal(nodes[1].hint.line,'名城線')
+ for(const s of ['徒歩','名古屋市営 名城線','JR東海道本線','新幹線','高速船','フェリー','2番ホーム']){
+  const route='▽08:10発【聚楽園駅前】\n｜'+s+' 1番のりば\n▼08:15着【金山】'
+  assert.equal(parseItinerary(route,local).nodes[0].busFrom,undefined,s)
+ }
+ assert.equal(parseItinerary('▽08:10発【金山】\n｜普通\n▼08:15着【名古屋】',local).nodes[0].busFrom,undefined)
+})
+test('ウェブ版のバス系統に駅名があっても鉄道と混同しない',()=>{
+ for(const op of ['名鉄バス','東海市循環バス','らんらんバス']){
+  const ride='北ルート系統〔荒尾住宅-名和駅〕['+op+'] 3駅'
+  const {nodes,errors}=parse('08:10 発 聚楽園駅前 '+ride+' 08:15 着 しあわせ村')
+  assert.deepEqual(errors,[])
+  assert.equal(nodes[0].busRide,ride)
+  assert.equal(nodes[0].hint,undefined)
+  assert.equal(nodes[1].name,'しあわせ村')
+ }
+})
 test('乗換NAVITIME iPhone のコピーは金山から太田川の1区間',()=>{
  const {nodes,errors}=parse(readFileSync('test/fixtures/navitime.txt','utf8'))
  assert.deepEqual(errors,[])

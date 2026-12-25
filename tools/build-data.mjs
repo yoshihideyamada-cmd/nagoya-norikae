@@ -70,10 +70,13 @@ for(const t of transfers.terminals){
 const busStops=read('bus-stops')
 assert(list(busStops.stops))
 for(const row of busStops.stops){
- assert(Array.isArray(row)&&row.length===5)
- const [name,lat,lon,count,routes]=row
+ assert(Array.isArray(row)&&row.length===6)
+ const [name,lat,lon,count,routes,operators]=row
  assert(string(name)&&Number.isFinite(lat)&&Math.abs(lat)<=90&&Number.isFinite(lon)&&Math.abs(lon)<=180)
- assert(Number.isInteger(count)&&count>=0&&strings(routes),name)
+ assert(strings(operators)&&operators.every(op=>['名古屋市営','名鉄バス','らんらんバス'].includes(op)),name)
+ const meitetsu=operators.length===1&&operators[0]==='名鉄バス'
+ assert(meitetsu?count===null:Number.isInteger(count)&&count>=0,name)
+ assert(Array.isArray(routes)&&routes.every(string)&&(meitetsu||routes.length),name)
 }
 const files={'bus-stops':busStops,transfers,'rail-exits':railExits,stations:{stops,lines,through,railStations,positions,links,navitimeNames:read('navitime-names')},
  'station-guide':guide,underground:read('underground'),shortcut:read('shortcut'),google:{key:''}}

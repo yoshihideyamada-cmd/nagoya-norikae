@@ -257,9 +257,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   $('clear').click()
  }
  const bus=readRoute('栄→東山線→名古屋→徒歩→名鉄バスセンター 4番のりば→名鉄バス 長島温泉行→長島温泉')
- assert.match(bus,/バス乗り場へ名鉄バスセンター名鉄バスターミナルビル.*①南改札口を出る.*ナナちゃん.*4番のりば→名鉄バス 長島温泉行→長島温泉/)
+ assert.match(bus,/バス乗り場へ名鉄バスセンター名鉄バスターミナルビル.*①南改札口を出る.*ナナちゃん.*4番のりば.*長島温泉行.*名鉄バス.*長島温泉で降りる/)
  const viaBus=readRoute('▽10:00発【名古屋】\n｜地下鉄東山線\n△10:05着【栄】\n｜徒歩\n▽10:12発【オアシス21のりば 2番】\n｜市バス 金山行\n△10:35着【金山】10:40発\n｜地下鉄名城線右回り\n▼10:50着【栄】')
- assert.match(viaBus,/バス乗り場へ栄バスターミナル.*①東改札口を出る.*オアシス21のりば 2番[\s\S]*市バス 金山行[\s\S]*金山駅で乗る/)
+ assert.match(viaBus,/バス乗り場へ栄バスターミナル.*①東改札口を出る.*オアシス21のりば 2番.*10:12発 金山行.*市バス.*金山駅で乗る/s)
  $('source').value='名古屋→架空線→金山'
  $('read').click()
  assert.match($('result').text,/架空線/)
@@ -772,6 +772,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await $('suggestions').firstChild.click()
  assert.equal($('search').hidden,true)
  assert.match($('destination').text,/✓ 東海市役所.*東海市中央町/)
+ assert.equal($('to').value,'東海市役所（バス停）')
+ assert.match($('busHint').text,/東海市・らんらんバス/)
+ $('arrivals').children.find(b=>b.text.startsWith('太田川駅・')).click()
  assert.equal($('to').value,'太田川')
  assert.match($('arrival').text,/✓/)
  await import('../js/app.js?noDeparture')
@@ -959,7 +962,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const cityBus='▽08:15発【名古屋駅（バス停）】\n｜名古屋市営バス 基幹２\n｜３番のりば 猪高車庫行\n▼08:42着【光ヶ丘〔名古屋市営〕】'
  location.hash='#t='+encodeURIComponent(train+cityBus)
  await events.hashchange()
- assert.match(result.text,/金山駅で乗る.*名古屋で降りる.*バス乗り場へ.*桜通口.*08:15.*基幹2.*3番のりば.*猪高車庫行.*08:42.*光ケ丘で降りる.*愛知中学校.*バスを降りた → 地図/s)
+ assert.match(result.text,/金山駅で乗る.*名古屋で降りる.*バス乗り場へ.*桜通口.*基幹2 08:15発 猪高車庫行.*名古屋市営バス・3番のりば.*08:42.*光ケ丘で降りる.*愛知中学校.*バスを降りた → 地図/s)
  const walkingOrigin=()=>new URL(result.children.at(-1).children.at(-1).children.at(-1).href).searchParams.get('origin')
  assert.equal(walkingOrigin(),'35.17917,136.97646')
  await import('../js/app.js?busGuide')
@@ -969,9 +972,48 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('to').value,'光ケ丘（バス停）')
  $('source').value='▽08:00発【金山】\n｜地下鉄名城線左回り\n△08:25着【自由ヶ丘】\n｜徒歩\n▽08:29発【地下鉄自由ケ丘】\n｜名古屋市営バス 星丘11 星ケ丘行\n▼08:33着【光が丘（愛知県）】'
  await $('read').click()
- assert.match(result.text,/名城線.*自由ヶ丘で降りる.*バス乗り場は駅の案内板で確認.*地下鉄自由ケ丘.*星丘11 星ケ丘行.*光ケ丘で降りる/s)
- assert.doesNotMatch(result.text,/番出口/)
+ assert.match(result.text,/名城線.*自由ヶ丘で降りる.*2番出口を出て、バス停「地下鉄自由ケ丘」へ.*星丘11 08:29発 星ケ丘行.*光ケ丘で降りる/s)
+ const real=fs.readFileSync('test/fixtures/navitime-bus.txt','utf8')
+ function checkReal(){
+  assert.match(result.text,/金山駅で乗る.*前から2両目5番ドア.*自由ヶ丘で降りる.*階段.*改札.*2番出口を出て、バス停「地下鉄自由ケ丘」1番のりばへ（約70m）.*16:36発 猪高車庫行.*名古屋市営 出入庫\(猪\.名\)・1番のりば.*前乗り・先払い.*16:42 光ケ丘で降りる.*愛知中学校/s)
+  assert.ok(all(result).some(e=>e.class==='gateDiagram'))
+  assert.equal(all(result).find(e=>e.className==='exitSign').firstChild.text,'2')
+  if(!store.has('nagoya-places-key'))assert.equal(walkingOrigin(),'35.17917,136.97646')
+  assert.doesNotMatch(result.text,/案内板で確認|ほかの出口/)
+ }
+ navigator.clipboard.readText=async()=>real
+ await $('paste').click()
+ assert.equal($('status').text,'✓ 読み取れました\n金山 16:03 → 光ケ丘 16:42')
+ checkReal()
+ let openedMap
+ window.open=url=>openedMap=new URL(url)
+ all(result).find(e=>e.text==='バス停まで → 地図').click()
+ assert.equal(openedMap.searchParams.get('destination'),'35.1754,136.9673')
+ assert.equal(openedMap.searchParams.get('travelmode'),'walking')
+ await import('../js/app.js?realBus')
+ checkReal()
+ location.hash='#t='+encodeURIComponent(real)
+ await events.hashchange()
+ assert.equal($('status').text,'✓ 読み取れました\n金山 16:03 → 光ケ丘 16:42')
+ checkReal()
+ $('source').value=real.replace('地下鉄自由ケ丘','長久手市役所')
+ await $('read').click()
+ assert.match(result.text,/バス乗り場は駅の案内板で確認/)
+ assert.doesNotMatch(result.text,/バス停まで → 地図/)
+ const unparsed='▽16:36発【未登録の停留所】\n｜　特殊な表記　ＡＢＣ\n▼16:42着【光ケ丘（愛知県）】'
+ $('source').value=real.slice(0,real.indexOf('▼16:35'))+unparsed
+ await $('read').click()
+ assert.match(result.text,/金山駅で乗る.*自由ヶ丘で降りる/s)
+ assert.ok(result.text.includes(unparsed))
  store.set('nagoya-places-key','dummy')
+ const beforeBus=directions.length
+ $('source').value=real
+ await $('read').click()
+ checkReal()
+ assert.equal(directions.length,beforeBus+1)
+ assert.deepEqual(directions.at(-1).body.origin.location.latLng,{latitude:35.17917,longitude:136.97646})
+ directions.at(-1).reply(response('バス停からの道順'))
+ await new Promise(resolve=>setImmediate(resolve))
  $('source').value=cityBus.replace('名古屋駅（バス停）','名古屋駅')
  await $('read').click()
  assert.match(result.text,/名古屋駅.*基幹2.*光ケ丘で降りる.*歩く道/s)
@@ -995,6 +1037,67 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('to').value,'栄')
  assert.doesNotMatch($('arrivals').text,/バス停/)
  $('clear').click()
+ delete window.visualViewport
+ const goals=[
+  {name:'小学校',lat:35.02006,lon:136.89936},
+  {name:'公園',lat:35.08819,lon:137.01365},
+  {name:'三軒家付近',lat:35.1925,lon:137.00883},
+  {name:'長久手',lat:35.18345,lon:137.04831},
+  {name:'しあわせ村付近',lat:35.04203,lon:136.90644}
+ ]
+ store.set('nagoya-fav',JSON.stringify(goals.map(place=>({place}))))
+ await import('../js/app.js?operators')
+ async function chooseBusGoal(i){
+  $('clear').click()
+  await $('favorites').children[i].firstChild.click()
+ }
+ await chooseBusGoal(0)
+ assert.match($('arrivals').text,/駅・.*大田小学校入口バス停・約0m・1日約8本$/)
+ assert.doesNotMatch($('to').value,/バス停/)
+ $('arrivals').children.at(-1).click()
+ const caution='本数が少ないバス停です（1日約8本）。時刻を確かめてください。'
+ assert.equal($('busReason').hidden,false)
+ assert.equal($('busReason').text,caution)
+ await import('../js/app.js?rareBus')
+ assert.equal($('busReason').text,caution)
+ await chooseBusGoal(1)
+ assert.equal($('to').value,'みどりが丘公園（バス停）')
+ assert.equal($('busReason').text,caution)
+ await chooseBusGoal(2)
+ assert.match($('busHint').text,/三軒家.*名古屋市営・名鉄バス/)
+ await chooseBusGoal(3)
+ assert.equal($('busReason').text,'本数は分からないので、時刻を確かめてください。')
+ assert.equal($('busHint').text,'候補から「長久手市役所」のバス停（名鉄バス）を選んでください')
+ async function pasteBus(text){
+  $('source').value=text
+  await $('read').click()
+  assert.match($('status').text,/読み取れました/)
+ }
+ await pasteBus('▽09:00発【藤が丘】\n｜名鉄バス 長久手方面\n▼09:20着【長久手市役所[名鉄バス]】')
+ assert.match(result.text,/藤が丘.*名鉄バス 長久手方面.*長久手市役所で降りる/s)
+ assert.equal(walkingOrigin(),'35.18345,137.04831')
+ await import('../js/app.js?meitetsuBus')
+ assert.match(result.text,/藤が丘.*名鉄バス.*長久手市役所で降りる/s)
+ assert.equal(walkingOrigin(),'35.18345,137.04831')
+ await pasteBus('長久手車庫→名鉄バス→長久手市役所')
+ assert.match(result.text,/長久手車庫.*名鉄バス.*長久手市役所で降りる/s)
+ await pasteBus('09:00 発 藤が丘 名鉄 2番のりば 長久手市役所行 中乗り/後払い 09:20 着 長久手市役所')
+ assert.match(result.text,/藤が丘.*09:00発 長久手市役所行.*名鉄・2番のりば.*中乗り・後払い.*09:20 長久手市役所で降りる/s)
+ await pasteBus('しあわせ村→北ルート 後乗り→聚楽園→名鉄常滑線→太田川')
+ assert.match(result.text,/しあわせ村.*北ルート.*後乗り.*聚楽園で降りる.*聚楽園駅で乗る.*太田川で降りる/s)
+ await pasteBus('栄→東山線→藤が丘→名鉄バス→尾張旭→名鉄瀬戸線→栄町')
+ assert.match(result.text,/藤が丘で降りる.*名鉄バス.*尾張旭で降りる.*瀬戸線.*栄町で降りる/s)
+ await pasteBus('栄→東山線→藤が丘→名鉄バス→尾張旭駅前→徒歩→尾張旭→名鉄瀬戸線→栄町')
+ await import('../js/app.js?busToTrain')
+ assert.match(result.text,/名鉄バス.*尾張旭駅前で降りる.*徒歩.*瀬戸線.*栄町で降りる/s)
+ await chooseBusGoal(4)
+ await pasteBus('▽08:00発【太田川】\n｜名鉄常滑線\n△08:05着【聚楽園】\n｜徒歩\n▽08:10発【聚楽園駅前】\n｜北ルート系統〔荒尾住宅-名和駅〕[東海市循環バス]\n▼08:15着【しあわせ村(東海市)〔らんらんバス〕】')
+ assert.match(result.text,/聚楽園で降りる.*聚楽園駅前.*北ルート系統〔荒尾住宅-名和駅〕\[東海市循環バス\].*しあわせ村で降りる/s)
+ assert.equal(walkingOrigin(),'35.04203,136.90644')
+ await import('../js/app.js?ranran')
+ assert.match(result.text,/聚楽園で降りる.*聚楽園駅前.*東海市循環バス.*しあわせ村で降りる/s)
+ $('clear').click()
+ store.set('nagoya-fav',JSON.stringify([{place:school}]))
  noBus=true
  await import('../js/app.js?withoutBus')
  await $('favorites').firstChild.firstChild.click()

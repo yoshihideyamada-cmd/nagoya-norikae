@@ -2,7 +2,7 @@ export function distance(a,b){
  return Math.hypot((a.lat-b.lat)*111195,(a.lon-b.lon)*111195*Math.cos((a.lat+b.lat)*Math.PI/360))
 }
 const minutes=meters=>meters*1.3/67
-export const busKey=name=>norm(name).replace(/\((?:[^()]*県|名古屋市営[^()]*|ばす停)\)|〔[^〕]*〕/g,'').replace(/[ゖけ]/g,'が')
+export const busKey=name=>norm(name).replace(/(?:\([^()]*\)|〔[^〕]*〕|\[[^\]]*\])+$/,'').replace(/[ゖけ]/g,'が')
 export function busCandidates(goal,nearest,stops){
  if(!goal||goal.stationKeys||goal.center||goal.ways||goal.exitNumber||
     !Number.isFinite(goal.lat)||!Number.isFinite(goal.lon))return []
@@ -10,11 +10,12 @@ export function busCandidates(goal,nearest,stops){
  if(train<12)return []
  const rows=[]
  for(const station of stops){
-  if(station.count<20)continue
+  const count=station.count??30
+  if(count<5)continue
   const meters=distance(goal,station),walk=minutes(meters)
-  if(walk<=10&&train-walk>=8)rows.push({station,meters,score:walk+Math.min(20,500/station.count)})
+  if(walk<=10&&train-walk>=8)rows.push({station,meters,auto:count>=20||train>=30,score:walk+Math.min(20,500/count)})
  }
- rows.sort((a,b)=>a.score-b.score)
+ rows.sort((a,b)=>b.auto-a.auto||a.score-b.score)
  const seen=new Set()
  return rows.filter(({station})=>{
   const key=busKey(station.name)
