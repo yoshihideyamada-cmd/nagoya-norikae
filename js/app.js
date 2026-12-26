@@ -7,7 +7,7 @@ import {subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,terminalStand,tr
 import {railGuide,trainBand} from './positions.js'
 import {underground,indoorExitRoute} from './underground.js'
 import {walkingSections,walkingPhoto} from './walking.js'
-import {diagram,gateDiagram} from './diagram.js'
+import {diagram,gateDiagram,walkingDiagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
 import {googleClient,session,outside,bindSearch} from './google.js'
 import {takeShare,shortcutURL} from './shortcut.js'
@@ -41,6 +41,8 @@ const paths={
  check:'M4 12l5 5L20 6',
  stop:'M12 7a5 5 0 1 1 0 10 5 5 0 1 1 0-10',
  gate:'M3 20V5h5v15H3m13 0V5h5v15h-5M8 10h5',
+ stairs:'M3 20h6v-5h5v-5h5V5h3M4 12l8-8M6 4h6v6',
+ lift:'M5 3h14v18H5zM12 3v18M7 10l2-2 2 2m2 4 2 2 2-2',
  exit:'M12 3H4v18h8M9 12h12m-5-5 5 5-5 5',
  pin:'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  walk:'M14 4a1 1 0 1 1-2 0 1 1 0 1 1 2 0M5 13l2-4 5-2 4 5h4m-8-5-2 7 5 3 1 5M9 17l-4 5'
@@ -935,6 +937,9 @@ function showDiagram(box,way){
 }
 function showIndoorStep(box,station,view){
  timeline(box,'walk',view.text)
+ showIndoorPhoto(box,station,view)
+}
+function showIndoorPhoto(box,station,view){
  const photo=el('figure',null,'indoorView')
  const caption=el('figcaption')
  const link=el('a','写真を開く','walkPoint')
@@ -945,7 +950,7 @@ function showIndoorStep(box,station,view){
  photo.append(caption)
  box.append(photo)
  function addFrame(){
-  const src=client.indoorPanorama(view)
+  const src=client.panorama(view)
   if(!src||photo.isConnected===false)return
   const frame=el('iframe')
   frame.title=station+'駅 '+view.caption
@@ -974,6 +979,17 @@ const stand10Photo={
  file:'nagoya-city-bus-10.jpg',label:'青い「10」の表示',
  source:'Nagoya_Station_City_Bus_Terminal_20170401-01.jpg',author:'円周率３パーセント',edit:'切り抜き'
 }
+const transferPhotos={
+ '中央改札を出る':{file:'kanayama-meitetsu-central.jpg',label:'名鉄の中央改札（通路から見た目印）',
+  source:'MT-Kanayama_Station-CentralTicketGate_2023.jpg',author:'ButuCC',edit:'縮小'},
+ '地下鉄の南改札口を入る':{file:'kanayama-subway-south.jpg',label:'地下鉄の南改札口。紫の名城線表示が目印',
+  source:'Kanayama_Sta_20220101-05.jpg',author:'円周率３パーセント',edit:'縮小'}
+}
+const phenixPhoto={
+ file:'sakae-phenix-square.jpg',label:'Phenixスクエアの青い柱',
+ source:'Daido-tokushuko-Phenix-square-001.jpg',author:'HQA02330',edit:'縮小'
+}
+const sakaeS8Stairs={pano:'ErsoGEbfePq-pjz4jryGsw',heading:270,caption:'S8出口の階段を地上へ'}
 function showStationPhoto(box,{file,label,source,author,edit}){
  const photo=el('figure',null,'indoorView stationPhoto')
  const picture=el('img')
@@ -1038,10 +1054,9 @@ function walkPointLink(step,first){
  link.rel='noopener noreferrer'
  return link
 }
-function walkPhoto(step,previous,link){
- const view=walkingPhoto(step,previous)
+function walkPhoto(step,view,link){
  if(!view)return
- const url=client.streetView(view.location,view.heading,view.radius)
+ const url=client.panorama(view)
  if(!url)return
  function frameForPhoto(){
   const frame=el('iframe')
@@ -1111,24 +1126,30 @@ function arrival(box,info,from){
   }
   holder.replaceChildren()
   const sections=walkingSections(route.steps,info.origin)
+  const diagram=walkingDiagram(sections,route.path)
+  if(diagram)holder.append(diagram)
+  const used=new Set()
   const rows=sections.map((step,i)=>{
    const {text,maneuver}=step
    const row=el('div',null,'step turn'),visual=el('span',null,'turnVisual')
    const description=el('div',null,'turnDetail')
-   const direction=i===0&&departureAction(info.origin,step)
-   const action=step.action||(i?(maneuver==='DEPART'?'この地点から次の道へ':walkAction(maneuver)):
+   const view=walkingPhoto(step,used)
+   const direction=i===0&&!view&&departureAction(info.origin,step)
+   const junction=text.match(/^([^（(]+)[（(]交差点[）)]/)?.[1]
+   const action=step.action||view?.afterTurn||(i?(maneuver==='DEPART'?'この地点から次の道へ':walkAction(maneuver)):
     direction?direction.action:startName+'から歩き始める')
-   visual.append(el('span',String(i+1)),turnIcon(step.icon||(i?maneuver:'DEPART'),step.icon?undefined:direction?.relative))
-   if(step.before)description.append(el('small',step.before))
+   visual.append(el('span',String(i+1)),turnIcon(step.icon||(view?.afterTurn?'STRAIGHT':i?maneuver:'DEPART'),step.icon?undefined:direction?.relative))
+   if(step.before||view?.before)description.append(el('small',step.before||view.before))
+   else if(junction)description.append(el('small',junction+'交差点'))
    else if(direction&&!step.action)description.append(el('small',startName+'を背にして'))
    description.append(el('strong',action||text||'道なりに進む'))
    if(step.m)description.append(el('span',meters(step.m)+(i===sections.length-1?'で到着':'進む'),'turnFrom'))
-   if(action&&action!==text&&/(?:線|通り|道路|国道|県道|橋|交差点|入口|広場|側道)/.test(text)){
+   if(!view?.afterTurn&&action&&action!==text&&/(?:線|通り|道路|国道|県道|橋|交差点|入口|広場|側道)/.test(text)){
     const road=text.replace(/^(?:[左右]折して|(?:斜め)?[左右]方向に曲がり|[左右]に曲がって)\s*/,'')
     description.append(el('small',road))
    }
    const link=walkPointLink(step,i===0)
-   const photo=walkPhoto(step,sections[i-1],link)
+   const photo=walkPhoto(step,view,link)
    if(link&&!photo){
     const actions=el('div',null,'walkLook')
     actions.append(link)
@@ -1291,8 +1312,20 @@ function directions(box,route,ride,next,nextLeg,terminal,lift,busLeg){
   const row=el('div',null,'step')
   const label=text.replaceAll('ホームの前方','ホームの前方（電車の進む方向）')
    .replaceAll('ホームの後方','ホームの後方（進む方向と逆）')
-  row.append(el('strong',String.fromCodePoint(0x2460+i)),el('span',label))
+  const marker=el('span',null,'transferMarker')
+  const turn=label.match(/^(?:改札を出て)?([左右])(?:へ|に曲がる)/)?.[1]
+  const equipment=label.includes('エレベーター')?'lift':/階段|エスカレーター/.test(label)?'stairs':undefined
+  const symbol=turn?turnIcon('TURN_'+(turn==='右'?'RIGHT':'LEFT')):
+   icon(equipment||(/改札.*(?:入る|出る)$/.test(label)?'gate':/のりばから/.test(label)?'stop':'walk'))
+  symbol.setAttribute('aria-hidden','true')
+  marker.append(el('strong',String.fromCodePoint(0x2460+i)),symbol)
+  row.append(marker,el('span',label))
   box.append(row)
+  if(ride.to.name==='金山'&&ride.op==='名鉄'&&next?.symbol==='M'){
+   if(transferPhotos[text])showStationPhoto(box,transferPhotos[text])
+   if(text.startsWith('改札を出て右へ'))showIndoorPhoto(box,ride.to.name,
+    {pano:'CIHM0ogKEICAgIDc-73h8QE',heading:0,caption:'北口へ向かう総合駅の連絡通路'})
+  }
   if(isMeitetsuNorthGate(ride,gate)&&text===gate+'を出る')showStationPhoto(box,northGatePhoto)
   if(isMeitetsuNorthGate(ride,gate)&&terminal&&text===route.steps.at(-1))showStationPhoto(box,gateTowerPhoto)
   if(stand==='10'&&i===steps.length-1)showStationPhoto(box,stand10Photo)
@@ -1455,12 +1488,17 @@ function render(focus=false){
   const indoor=r.symbol&&indoorExitRoute(r.to.name,r.symbol,info.way,info.number,lift)
   for(const [i,step] of (info.way?.steps||[]).entries()){
    const cue=info.way.turns?.[i]
-   if(cue){cueRow(box,cue);continue}
+   if(cue){
+    cueRow(box,cue)
+    if(info.way.exit?.mall==='サカエチカ'&&cue.text.includes('Phenixスクエア'))showStationPhoto(box,phenixPhoto)
+    continue
+   }
    const type=step.includes('から外へ')?'exit':step.endsWith('を出る')||info.way.center?'gate':'walk'
    if(type==='exit'&&indoor&&!indoor.afterGate)for(const view of indoor.steps)showIndoorStep(box,r.to.name,view)
    const row=timeline(box,type,step)
    if(type==='gate'&&isMeitetsuNorthGate(r,info.way.gate))showStationPhoto(box,northGatePhoto)
    if(type==='exit')exitSign(row,info,step)
+   if(type==='exit'&&info.way.exit?.mall==='サカエチカ'&&info.way.exit.ref==='S8')showIndoorPhoto(box,r.to.name,sakaeS8Stairs)
    if(type==='gate'&&indoor?.afterGate)for(const view of indoor.steps)showIndoorStep(box,r.to.name,view)
    if(!i&&info.way.path?.length)showDiagram(box,info.way)
    if(end)exitRow=row

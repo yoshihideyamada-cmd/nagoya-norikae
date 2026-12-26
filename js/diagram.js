@@ -7,6 +7,36 @@ function svg(tag,attrs,text){
  return node
 }
 
+export function walkingDiagram(sections,path){
+ const end=sections.at(-1)?.end
+ const points=[...sections.flatMap(({start,end})=>[start,end]).filter(Boolean),...(path||[])]
+ if(!sections[0]?.start||!end||points.length<2)return
+ const lonScale=Math.cos(end.lat*Math.PI/180)
+ const west=Math.min(...points.map(p=>p.lon)),east=Math.max(...points.map(p=>p.lon))
+ const south=Math.min(...points.map(p=>p.lat)),north=Math.max(...points.map(p=>p.lat))
+ const dx=(east-west)*lonScale,dy=north-south
+ if(!dx&&!dy)return
+ const scale=Math.min(272/(dx||Infinity),126/(dy||Infinity))
+ const position=p=>[Math.round(160+((p.lon-west)*lonScale-dx/2)*scale),Math.round(82+(north-p.lat-dy/2)*scale)]
+ const map=svg('svg',{viewBox:'0 0 320 164',class:'walkingDiagram',role:'img','aria-label':'徒歩ルートの概略図。丸の数字は下の案内に対応'})
+ for(const line of path?[path]:sections.map(({start,end})=>[start,end])){
+  if(line.some(p=>!p))continue
+  map.append(svg('polyline',{points:line.map(p=>position(p).join(',')).join(' '),class:'walkingTrace'}))
+ }
+ const marks=[]
+ for(const [i,step] of sections.entries()){
+  if(!step.start)continue
+  const [cx,cy]=position(step.start)
+  if(i&&marks.some(([x,y])=>Math.hypot(cx-x,cy-y)<22))continue
+  marks.push([cx,cy])
+  map.append(svg('circle',{cx,cy,r:10}),svg('text',{x:cx,y:cy+4},String(i+1)))
+ }
+ const [x,y]=position(end)
+ map.append(svg('path',{d:'M'+x+' '+y+'v-20l13 4-13 4',class:'walkingFinish'}))
+ map.append(svg('text',{x:18,y:22,class:'walkingNorth'},'↑ 北'))
+ return map
+}
+
 // 右上がりを原形に、設備の傾きと矢印の向きを別々に反転する。
 function facility(map,type,x,y,sign,dy){
  const mirror=sign*-dy

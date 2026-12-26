@@ -99,9 +99,9 @@ test('出口からの徒歩手順は旧版の利用回数に関係なく取得�
  const {url,options}=state.calls[0]
  assert.equal(url,'https://routes.googleapis.com/directions/v2:computeRoutes')
  assert.equal(options.method,'POST')
- assert.equal(options.headers['X-Goog-FieldMask'],'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction,routes.legs.steps.startLocation,routes.legs.steps.endLocation')
+ assert.equal(options.headers['X-Goog-FieldMask'],'routes.distanceMeters,routes.duration,routes.warnings,routes.polyline.geoJsonLinestring,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction,routes.legs.steps.startLocation,routes.legs.steps.endLocation')
  const p={location:{latLng:{latitude:35,longitude:136}}}
- assert.deepEqual(JSON.parse(options.body),{origin:p,destination:{placeId:'private'},travelMode:'WALK',languageCode:'ja',units:'METRIC'})
+ assert.deepEqual(JSON.parse(options.body),{origin:p,destination:{placeId:'private'},travelMode:'WALK',languageCode:'ja',units:'METRIC',polylineEncoding:'GEO_JSON_LINESTRING'})
  await client.directions(origin,origin)
  assert.deepEqual(JSON.parse(state.calls[1].options.body).destination,p)
  for(let i=0;i<29;i++)await client.compare([origin],target)

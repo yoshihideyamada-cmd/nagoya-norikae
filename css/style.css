@@ -169,6 +169,15 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .turnDetail .turnFrom{font-weight:700;margin-bottom:2px}
 .walkStart{padding:10px 12px;background:var(--field);border-radius:10px;margin:8px 0}
 .walkStart small{margin-top:4px}
+.walkingDiagram{display:block;width:100%;max-height:176px;margin:8px 0;border-radius:12px;background:var(--field)}
+.walkingTrace{fill:none;stroke:#2178b8;stroke-width:5;stroke-linecap:round}
+.walkingDiagram circle,.walkingFinish{fill:#ffbf00}
+.walkingFinish{stroke:var(--on);stroke-width:1.6;stroke-linejoin:round}
+.walkingDiagram text{font-size:11px;font-weight:bold;text-anchor:middle;fill:#14171b}
+.walkingDiagram .walkingNorth{text-anchor:start;fill:var(--muted)}
+.transferMarker{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.transferMarker svg{width:20px;height:20px}
+.step:has(.transferMarker){grid-template-columns:47px 1fr}
 .walkCards .turn{border-radius:12px;background:var(--field);padding:12px;grid-template-columns:56px 1fr;margin:4px 0 8px}
 .walkCards .turn:before{content:none}
 .walkCards .turnVisual{background:var(--card);width:56px}

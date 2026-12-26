@@ -145,7 +145,7 @@ export function googleClient(){
   await ready
   const secret=key()
   const request=apiKey=>routes('directions/v2:computeRoutes',
-   'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction,routes.legs.steps.startLocation,routes.legs.steps.endLocation',
+   'routes.distanceMeters,routes.duration,routes.warnings,routes.polyline.geoJsonLinestring,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction,routes.legs.steps.startLocation,routes.legs.steps.endLocation',
    body,apiKey)
   let result=await request(secret)
   if(result.error==='settings'&&shared&&secret!==shared)result=await request(shared)
@@ -160,7 +160,7 @@ export function googleClient(){
  async function directions(origin,target){
   if(!origin||!target||!(distance(origin,target)<=2000))return {error:'range'}
   const body={origin:point(origin),destination:target.placeId?{placeId:target.placeId}:point(target),
-   languageCode:'ja',units:'METRIC'}
+   languageCode:'ja',units:'METRIC',polylineEncoding:'GEO_JSON_LINESTRING'}
   const id=JSON.stringify(body)
   if(walks.has(id))return walks.get(id)
   const pending=fetchWalk(body).then(result=>{
@@ -172,14 +172,9 @@ export function googleClient(){
  }
  return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,busStops,busDetails,compare,directions,
   embed:(origin,target)=>embedUrl(key(),origin,target),
-  streetView(origin,heading,radius=25){
+  panorama({pano,heading}){
    const secret=key()
-   if(secret&&validPoint(origin)&&Number.isFinite(heading))return 'https://www.google.com/maps/embed/v1/streetview?'+
-    new URLSearchParams({key:secret,location:origin.lat+','+origin.lon,heading,radius,source:'outdoor',language:'ja'})
-  },
-  indoorPanorama({pano,heading}){
-   const secret=key()
-   if(secret)return 'https://www.google.com/maps/embed/v1/streetview?'+
+   if(secret&&validId(pano)&&Number.isFinite(heading))return 'https://www.google.com/maps/embed/v1/streetview?'+
     new URLSearchParams({key:secret,pano,heading,language:'ja'})
   }}
 }
@@ -200,7 +195,10 @@ function walkingRoute(data){
   const maneuver=typeof nav?.maneuver==='string'&&/^[A-Z_]{1,48}$/.test(nav.maneuver)?nav.maneuver:''
   steps.push({text,maneuver,m:step.distanceMeters,...(start&&{start}),...(end&&{end})})
  }
- if(steps.length)return {steps,warnings,m:r.distanceMeters,minutes:Math.ceil(parseFloat(r.duration)/60)}
+ const coordinates=r.polyline?.geoJsonLinestring?.coordinates
+ const path=Array.isArray(coordinates)&&coordinates.length<=2048&&coordinates.map(p=>({lat:p?.[1],lon:p?.[0]}))
+ if(steps.length)return {steps,warnings,m:r.distanceMeters,minutes:Math.ceil(parseFloat(r.duration)/60),
+  ...(path?.length>=2&&path.every(validPoint)&&{path})}
 }
 function routePoint(location){
  const {latitude:lat,longitude:lon}=location?.latLng||{}

@@ -16,15 +16,18 @@ test('同じ向きの区間をまとめ、横断や番号付き道路への移�
  assert.deepEqual(sections[0].tailStart,b)
 })
 
-test('左右の曲がり角の写真は進入側を向く',()=>{
- const a=point(35.1),b=point(35.101),c=point(35.101,136.901)
- const before=step(a,b,'DEPART',100),turn=step(b,c,'TURN_RIGHT',90)
- const photo=walkingPhoto(turn,before)
- assert.equal(photo.heading,0)
- assert(photo.location.lat<b.lat)
- assert.equal(photo.location.lon,b.lon)
- assert.equal(photo.caption,'曲がる手前の向き')
- assert.equal(walkingPhoto(turn),undefined)
+test('S8出口の地上と左折後は別の写真を使い、逆向きや未確認地点は表示しない',()=>{
+ const a=point(35.1687204,136.905942),b=point(35.1687098,136.9057884),c=point(35.1676758,136.9058796)
+ const departure=step(a,b,'DEPART',17),turn=step(b,c,'TURN_LEFT',119)
+ const used=new Set()
+ const first=walkingPhoto(departure,used),second=walkingPhoto(turn,used)
+ assert.equal(first.heading,270)
+ assert.equal(second.heading,180)
+ assert.equal(second.afterTurn,'伊勢町通をまっすぐ進む')
+ assert.notEqual(first.pano,second.pano)
+ assert.equal(walkingPhoto(departure,used),undefined)
+ assert.equal(walkingPhoto({...turn,end:a},new Set()),undefined)
+ assert.equal(walkingPhoto({...turn,start:point(35.18),end:point(35.179)},new Set()),undefined)
 })
 
 test('金山南口は確認済みの道順のみをまとめ、右折後の進行方向を示す',()=>{
@@ -37,7 +40,6 @@ test('金山南口は確認済みの道順のみをまとめ、右折後の進�
  assert.equal(first.m,65)
  assert.equal(next.action,'国道19号方面へ直進')
  assert.equal(next.before,'新尾頭金山線で右折したら')
- assert.deepEqual(walkingPhoto(next,first),{heading:270,location:d,caption:'右折後の進行方向'})
 })
 
 test('踏査済みの改札と出口・進行方向にだけ地下通路の写真を使う',()=>{

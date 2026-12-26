@@ -7,7 +7,6 @@ function heading(start,end){
 }
 const gap=(a,b)=>a==null||b==null?Infinity:Math.abs((a-b+540)%360-180)
 const connected=(a,b)=>a.end&&b.start&&distance(a.end,b.start)<=8
-export const corner=maneuver=>/(?:LEFT|RIGHT)$|^ROUNDABOUT/.test(maneuver)
 
 function kanayamaSouth(steps,origin){
  if(origin?.walkHint!=='kanayamaSouth'||steps[0]?.maneuver!=='DEPART')return steps
@@ -44,18 +43,24 @@ export function walkingSections(steps,origin){
  return sections
 }
 
-export function walkingPhoto(step,previous){
- if(corner(step.maneuver)&&!step.afterTurn){
-  if(!previous||!connected(previous,step))return
-  const start=previous.tailStart||previous.start,end=step.start
-  if(!start||!end)return
-  const length=distance(start,end)
-  if(length<8)return
-  const fraction=Math.min(1,14/length)
-  const location={lat:end.lat+(start.lat-end.lat)*fraction,lon:end.lon+(start.lon-end.lon)*fraction}
-  return {location,heading:heading(start,end),radius:Math.min(12,Math.floor(distance(location,end))-2),caption:'曲がる手前の向き'}
- }
- const end=step.photoEnd||step.end,direction=heading(step.start,end)
- if(direction==null)return
- return {location:step.start,heading:direction,caption:step.afterTurn?'右折後の進行方向':'進む方向の風景'}
+// 位置検索の候補は屋内や反対側の歩道にも吸着するため、確認済みの写真だけを使う。
+const groundViews=[
+ {point:{lat:35.1687204,lon:136.905942},maneuver:'DEPART',direction:265,
+  pano:'oyfkAQ-YLVLzr_1OE3-UAw',heading:270,caption:'S8出口付近の地上。広小路通を西へ'},
+ {point:{lat:35.1687098,lon:136.9057884},maneuver:'TURN_LEFT',direction:176,
+  pano:'dy6SxJFfF2Vk7VQV1UAKVQ',heading:180,caption:'左折して伊勢町通に入った直後',
+  afterTurn:'伊勢町通をまっすぐ進む',before:'広小路伊勢町交差点で左折したら'},
+ {point:{lat:35.1425173,lon:136.9009433},maneuver:'DEPART',direction:183,
+  pano:'cN4qi0lZxkVtJM9lmkYHbA',heading:180,caption:'金山南口の広場から南を向いたところ'},
+ {point:{lat:35.1419952,lon:136.9009412},maneuver:'TURN_RIGHT',direction:293,
+  pano:'XerOBz803HsyiYMxF8JRBQ',heading:288,caption:'右折して新尾頭金山線に入った直後',
+  afterTurn:'国道19号方面へ直進',before:'新尾頭金山線に右折したら'}
+]
+export function walkingPhoto(step,used){
+ if(!step.start)return
+ const direction=heading(step.start,step.photoEnd||step.end)
+ const view=groundViews.find(v=>v.maneuver===step.maneuver&&distance(step.start,v.point)<=9&&
+  gap(v.direction,direction)<=25&&!used.has(v.pano))
+ if(view)used.add(view.pano)
+ return view
 }
