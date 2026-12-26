@@ -65,7 +65,10 @@ test('市バスは出発改札・のりば・利用設備に応じて経路を�
    routes.add(line.points)
    const sign=map.children.find(x=>x.tag==='text'&&x.textContent===stand)
    const [x,y]=line.points.split(' ').at(-1).split(',').map(Number)
-   assert(Math.hypot(sign.x-x,sign.y-y)<30,label)
+   const marker=map.children.find(n=>n.tag==='rect'&&n.fill==='#ffc400')
+   assert(marker&&x>=Number(marker.x)-12&&x<=+marker.x+Number(marker.width)+12,label)
+   assert(Math.abs(y-marker.y-marker.height/2)<19,label)
+   assert.equal(map.children.filter(n=>n.tag==='text'&&n.textContent==='番のりば').length,1)
    assert.equal(sign['font-size'],'16')
    assert.match(cityBusSteps(stand).join(''),n<=2?/T字を左/:n<=6?/T字を右/:/左へ約57m.*右へ/)
   }

@@ -71,8 +71,9 @@ function cityBusMap(route,gate,stand,lift){
  const walk=[[west,bottom],[west,top],[right,top],[right,bottom],[west,bottom]]
  box(12,9,214,223)
  box(63,45,118,151,'var(--field)',10)
- label(122,113,'バス専用',12,muted,'middle')
- label(122,132,'車路',12,muted,'middle')
+ const courtY=n&&n!==6&&y(n)>119?88:137
+ label(122,courtY-9,'バス専用',12,muted,'middle')
+ label(122,courtY+9,'車路',12,muted,'middle')
  label(274,25,'↑ 北',13,muted,'middle')
  label(274,49,'1階',15,ink,'middle')
  line(walk,lane,19)
@@ -87,7 +88,7 @@ function cityBusMap(route,gate,stand,lift){
  routePoints.push([center,259])
  if(east){
   routePoints.push([274,259],[274,142],[right,142])
-  if(n===6)routePoints.push([right,top],[150,top],[150,44])
+  if(n===6)routePoints.push([right,top],[150,top],[150,38])
   else routePoints.push([right,y(n)],[right-13,y(n)])
  }else{
   routePoints.push([center,bottom])
@@ -98,8 +99,15 @@ function cityBusMap(route,gate,stand,lift){
   const x=i===6?150:i>6?79:165
   const cy=i===6?55:y(i)
   const active=i===n
-  box(x-14,cy-10,28,20,active?'#ffc400':area,5)
-  label(x,cy,String(i),active?16:13,active?'#15181d':muted,'middle',800)
+  if(active){
+   const left=i===6?102:i>6?65:100
+   box(left,cy-11,80,22,'#ffc400',6)
+   label(left+14,cy,String(i),16,'#15181d','middle',800)
+   label(left+52,cy,'番のりば',12,'#15181d','middle')
+  }else{
+   box(x-14,cy-10,28,20,area,5)
+   label(x,cy,String(i),13,muted,'middle',800)
+  }
  }
  if(east){
   label(267,98,'KITTE側',13,ink,'middle')
@@ -107,15 +115,11 @@ function cityBusMap(route,gate,stand,lift){
  }else{
   label(147,239,'中央入口',14,ink,'end')
   if(n)label(23,186,'右へ',11,ink,'middle')
-  if(n)label(112,190,'左へ57m',12,ink,'middle')
+  if(n)label(112,196,'左へ57m',12,ink,'middle')
  }
  label(148,263,kitte?'KITTE 1階':'JRゲートタワー',13,ink,'end')
  label(148,291,via,13,ink,'end')
- if(n){
-  label(112,363,from+' →',14,ink,'middle')
-  box(193,351,92,24,'#ffc400',6)
-  label(239,363,stop,14,'#101418','middle',800)
- }else label(160,363,from+'から',14,ink,'middle')
+ label(160,364,from+'から',14,ink,'middle')
  return map
 }
 
