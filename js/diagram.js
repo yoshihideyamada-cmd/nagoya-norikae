@@ -26,9 +26,14 @@ export function walkingDiagram(sections,path){
  const marks=[]
  for(const [i,step] of sections.entries()){
   if(!step.start)continue
-  const [cx,cy]=position(step.start)
-  if(i&&marks.some(([x,y])=>Math.hypot(cx-x,cy-y)<22))continue
+  const [px,py]=position(step.start)
+  const offsets=[[0,0],[-24,0],[24,0],[0,24],[0,-24]]
+  const place=offsets.map(([dx,dy])=>[px+dx,py+dy])
+   .find(([x,y])=>x>=12&&x<=308&&y>=12&&y<=152&&marks.every(([mx,my])=>Math.hypot(x-mx,y-my)>=22))
+  if(!place)continue
+  const [cx,cy]=place
   marks.push([cx,cy])
+  if(cx!==px||cy!==py)map.append(svg('line',{x1:px,y1:py,x2:cx,y2:cy,class:'walkingLeader'}))
   map.append(svg('circle',{cx,cy,r:10}),svg('text',{x:cx,y:cy+4},String(i+1)))
  }
  const [x,y]=position(end)

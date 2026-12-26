@@ -982,6 +982,8 @@ const stand10Photo={
 const transferPhotos={
  '中央改札を出る':{file:'kanayama-meitetsu-central.jpg',label:'名鉄の中央改札（通路から見た目印）',
   source:'MT-Kanayama_Station-CentralTicketGate_2023.jpg',author:'ButuCC',edit:'縮小'},
+ passage:{file:'kanayama-concourse.jpg',label:'赤い梁が目印の南北自由通路',
+  source:'NGO_Atsuta_c20260818_1639.jpg',author:'円周率３パーセント',edit:'切り抜き'},
  '地下鉄の南改札口を入る':{file:'kanayama-subway-south.jpg',label:'地下鉄の南改札口。紫の名城線表示が目印',
   source:'Kanayama_Sta_20220101-05.jpg',author:'円周率３パーセント',edit:'縮小'}
 }
@@ -997,12 +999,12 @@ function showStationPhoto(box,{file,label,source,author,edit}){
  picture.alt=label
  picture.loading='lazy'
  const caption=el('figcaption')
- const credit=el('small',author+' / ')
+ const credit=el('small')
  const license=el('a','CC BY-SA 4.0')
  license.href='https://creativecommons.org/licenses/by-sa/4.0/'
  const original=el('a','元の写真')
  original.href='https://commons.wikimedia.org/wiki/File:'+source
- credit.append(license,el('span','・'+edit+'・'),original)
+ credit.append(el('span',author+' /'),license,el('span',edit),original)
  caption.append(el('span',label),credit)
  photo.append(picture,caption)
  box.append(photo)
@@ -1323,8 +1325,7 @@ function directions(box,route,ride,next,nextLeg,terminal,lift,busLeg){
   box.append(row)
   if(ride.to.name==='金山'&&ride.op==='名鉄'&&next?.symbol==='M'){
    if(transferPhotos[text])showStationPhoto(box,transferPhotos[text])
-   if(text.startsWith('改札を出て右へ'))showIndoorPhoto(box,ride.to.name,
-    {pano:'CIHM0ogKEICAgIDc-73h8QE',heading:0,caption:'北口へ向かう総合駅の連絡通路'})
+   if(text.startsWith('改札を出て右へ'))showStationPhoto(box,transferPhotos.passage)
   }
   if(isMeitetsuNorthGate(ride,gate)&&text===gate+'を出る')showStationPhoto(box,northGatePhoto)
   if(isMeitetsuNorthGate(ride,gate)&&terminal&&text===route.steps.at(-1))showStationPhoto(box,gateTowerPhoto)

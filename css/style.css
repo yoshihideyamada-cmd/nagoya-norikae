@@ -24,7 +24,7 @@ body:has(>#appHeader){padding-top:0}
 #appHeader #updateBar{position:static;grid-column:1/-1;padding-top:8px}
 #restart,#undo{background:var(--card);gap:4px}
 #restart,#menu{white-space:nowrap}
-#steps,#summary,#from,#status,.walkingMap,#manualHelp{scroll-margin-top:var(--header-height,calc(64px + env(safe-area-inset-top)))}
+#steps,#summary,#from,#status,.walkingMap,#manualHelp,.walkingDiagram,.walkCards .turn,.indoorView{scroll-margin-top:var(--header-height,calc(64px + env(safe-area-inset-top)))}
 h1,h2,h3,p{margin:0}
 h1,h2,h3{line-height:1.25;font-weight:700}
 header h1,header strong{font-size:.9375rem;letter-spacing:.04em}
@@ -169,8 +169,9 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .turnDetail .turnFrom{font-weight:700;margin-bottom:2px}
 .walkStart{padding:10px 12px;background:var(--field);border-radius:10px;margin:8px 0}
 .walkStart small{margin-top:4px}
-.walkingDiagram{display:block;width:100%;max-height:176px;margin:8px 0;border-radius:12px;background:var(--field)}
+.walkingDiagram{display:block;width:100%;height:auto;max-height:176px;margin:8px 0;border-radius:12px;background:var(--field);stroke:none}
 .walkingTrace{fill:none;stroke:#2178b8;stroke-width:5;stroke-linecap:round}
+.walkingLeader{stroke:#2178b8;stroke-width:2}
 .walkingDiagram circle,.walkingFinish{fill:#ffbf00}
 .walkingFinish{stroke:var(--on);stroke-width:1.6;stroke-linejoin:round}
 .walkingDiagram text{font-size:11px;font-weight:bold;text-anchor:middle;fill:#14171b}
@@ -178,7 +179,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .transferMarker{display:flex;align-items:center;gap:5px;white-space:nowrap}
 .transferMarker svg{width:20px;height:20px}
 .step:has(.transferMarker){grid-template-columns:47px 1fr}
-.walkCards .turn{border-radius:12px;background:var(--field);padding:12px;grid-template-columns:56px 1fr;margin:4px 0 8px}
+.walkCards .turn{border-radius:12px;background:var(--field);padding:12px;grid-template-columns:56px minmax(0,1fr);margin:4px 0 8px}
 .walkCards .turn:before{content:none}
 .walkCards .turnVisual{background:var(--card);width:56px}
 .walkCards .turnDetail strong{display:block;font-size:1.18rem;line-height:1.35}
@@ -187,15 +188,16 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .walkLook a{display:inline-flex;align-items:center;min-height:44px;font-size:.875rem}
 .walkPhotoPreview{grid-column:1/-1;margin:0;color:var(--muted);font-size:.75rem}
 .walkPhotoPreview iframe{display:block;width:100%;height:200px;background:var(--field);pointer-events:none}
-.walkPhotoPreview figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.walkPhotoPreview :is(a,button){display:inline-flex;align-items:center;min-height:44px;margin:0;padding-inline:6px;background:transparent;font-size:.875rem}
+.walkPhotoPreview figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;padding-top:6px}
+.walkPhotoPreview figcaption>span{flex:0 0 100%}
+.walkPhotoPreview :is(a,button){display:inline-flex;align-items:center;min-height:44px;margin:0;padding-inline:6px;background:transparent;font-size:.875rem;white-space:nowrap}
 .indoorView{margin:10px 0;color:var(--muted);font-size:.875rem}
 .indoorView iframe{display:block;width:100%;height:200px;background:var(--field);pointer-events:none}
-.indoorView figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.indoorView figcaption{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px}
 .indoorView a{display:inline-flex;align-items:center;min-height:44px}
 .stationPhoto img{display:block;width:100%;max-height:210px;object-fit:contain;border-radius:12px;background:var(--field)}
 .stationPhoto figcaption{display:block;padding-top:6px}
-.stationPhoto small{display:block}
+.stationPhoto small{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px}
 .stationPhoto a{min-height:32px}
 .walkOverview>summary{min-height:44px;padding:9px 0}
 .credit{padding-left:32px}

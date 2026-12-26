@@ -28,6 +28,11 @@ test('S8出口の地上と左折後は別の写真を使い、逆向きや未確
  assert.equal(walkingPhoto(departure,used),undefined)
  assert.equal(walkingPhoto({...turn,end:a},new Set()),undefined)
  assert.equal(walkingPhoto({...turn,start:point(35.18),end:point(35.179)},new Set()),undefined)
+ const final=step(c,point(35.167635,136.90554),'TURN_RIGHT',30)
+ const third=walkingPhoto(final,used)
+ assert.equal(third.afterTurn,'入江町通を進む')
+ assert.equal(third.heading,270)
+ assert.equal(used.size,3)
 })
 
 test('金山南口は確認済みの道順のみをまとめ、右折後の進行方向を示す',()=>{
