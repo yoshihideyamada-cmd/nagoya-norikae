@@ -2,9 +2,38 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {walkingSections,walkingPhoto} from '../js/walking.js'
 import {indoorExitRoute} from '../js/underground.js'
+import {walkingDiagram} from '../js/diagram.js'
 
 const point=(lat,lon=136.9)=>({lat,lon})
 const step=(start,end,maneuver,m,text='')=>({start,end,maneuver,m,text})
+
+test('S8の概略図は1→2→3を実際の道順に置き、矢印も到着方向を向く',t=>{
+ const a=point(35.1687204,136.905942),b=point(35.1687098,136.9057884)
+ const c=point(35.1676758,136.9058796),d=point(35.167635,136.90554)
+ const steps=[step(a,b,'DEPART',17),step(b,c,'TURN_LEFT',119),step(c,d,'TURN_RIGHT',30)]
+ for(const leg of steps)leg.path=[leg.start,leg.end]
+ const previous=globalThis.document
+ t.after(()=>{globalThis.document=previous})
+ globalThis.document={createElementNS:(_,tag)=>({
+  tag,attrs:{},children:[],
+  setAttribute(k,v){this.attrs[k]=v},
+  append(...children){this.children.push(...children)}
+ })}
+ const map=walkingDiagram(steps,steps,'S8出口','名古屋平和ビル')
+ const traces=map.children.filter(node=>node.tag==='polyline')
+ const markers=map.children.filter(node=>node.tag==='circle')
+ assert.equal(markers.length,3)
+ for(const [i,marker] of markers.entries()){
+  assert.equal(marker.attrs.cx+','+marker.attrs.cy,traces[i].attrs.points.split(' ')[0])
+  if(i)assert.equal(traces[i-1].attrs.points.split(' ')[1],traces[i].attrs.points.split(' ')[0])
+ }
+ const arrows=map.children.filter(node=>node.attrs.class==='walkingArrow')
+ assert.equal(arrows.length,3)
+ const angle=arrow=>Number(arrow.attrs.transform.match(/rotate\(([^)]+)\)/)[1])
+ assert(angle(arrows[0])>165&&angle(arrows[0])<180)
+ assert(angle(arrows[1])>80&&angle(arrows[1])<90)
+ assert(angle(arrows[2])>165&&angle(arrows[2])<180)
+})
 
 test('同じ向きの区間をまとめ、横断や番号付き道路への移行を残す',()=>{
  const a=point(35.1),b=point(35.101),c=point(35.102),d=point(35.103),e=point(35.104)

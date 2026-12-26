@@ -145,7 +145,7 @@ export function googleClient(){
   await ready
   const secret=key()
   const request=apiKey=>routes('directions/v2:computeRoutes',
-   'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction,routes.legs.steps.startLocation,routes.legs.steps.endLocation',
+   'routes.distanceMeters,routes.duration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction,routes.legs.steps.startLocation,routes.legs.steps.endLocation,routes.legs.steps.polyline.geoJsonLinestring',
    body,apiKey)
   let result=await request(secret)
   if(result.error==='settings'&&shared&&secret!==shared)result=await request(shared)
@@ -160,7 +160,7 @@ export function googleClient(){
  async function directions(origin,target){
   if(!origin||!target||!(distance(origin,target)<=2000))return {error:'range'}
   const body={origin:point(origin),destination:target.placeId?{placeId:target.placeId}:point(target),
-   languageCode:'ja',units:'METRIC'}
+   languageCode:'ja',units:'METRIC',polylineEncoding:'GEO_JSON_LINESTRING'}
   const id=JSON.stringify(body)
   if(walks.has(id))return walks.get(id)
   const pending=fetchWalk(body).then(result=>{
@@ -193,7 +193,11 @@ function walkingRoute(data){
   const start=routePoint(step?.startLocation),end=routePoint(step?.endLocation)
   if(!validMeters(step?.distanceMeters)||!text&&(!start||!end))continue
   const maneuver=typeof nav?.maneuver==='string'&&/^[A-Z_]{1,48}$/.test(nav.maneuver)?nav.maneuver:''
-  steps.push({text,maneuver,m:step.distanceMeters,...(start&&{start}),...(end&&{end})})
+  const coords=step.polyline?.geoJsonLinestring?.coordinates
+  const path=Array.isArray(coords)&&coords.length>=2&&coords.length<=2048
+   ?coords.map(p=>({lat:p?.[1],lon:p?.[0]})):undefined
+  steps.push({text,maneuver,m:step.distanceMeters,...(start&&{start}),...(end&&{end}),
+   ...(path?.every(validPoint)&&{path})})
  }
  if(steps.length)return {steps,warnings,m:r.distanceMeters,minutes:Math.ceil(parseFloat(r.duration)/60)}
 }

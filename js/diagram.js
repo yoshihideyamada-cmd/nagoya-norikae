@@ -1,10 +1,63 @@
 import {trainBand} from './positions.js'
+import {distance} from './places.js'
 
 function svg(tag,attrs,text){
  const node=document.createElementNS('http://www.w3.org/2000/svg',tag)
  for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v))
  if(text)node.textContent=text
  return node
+}
+
+export function walkingDiagram(steps,sections,startName,destination){
+ const paths=steps.filter(step=>step.m>0).map(step=>step.path)
+ if(!paths.length||paths.some(path=>!path))return
+ if(paths.reduce((count,path)=>count+path.length,0)>10000)return
+ const points=paths.flat(),end=points.at(-1),start=points[0]
+ const lonScale=Math.cos(end.lat*Math.PI/180)
+ const west=Math.min(...points.map(p=>p.lon)),east=Math.max(...points.map(p=>p.lon))
+ const south=Math.min(...points.map(p=>p.lat)),north=Math.max(...points.map(p=>p.lat))
+ const dx=(east-west)*lonScale,dy=north-south
+ if(!dx&&!dy)return
+ const scale=Math.min(272/(dx||Infinity),140/(dy||Infinity))
+ // 縦長の経路では、短い横移動も同じ道順のまま追えるよう横幅に余裕を持たせる。
+ const horizontalScale=Math.min(272/(dx||Infinity),scale*1.7)
+ const project=p=>[160+((p.lon-west)*lonScale-dx/2)*horizontalScale,90+(north-p.lat-dy/2)*scale]
+ const map=svg('svg',{viewBox:'0 0 320 180',class:'walkingDiagram',role:'img',
+  'aria-label':startName+'から'+destination+'までの概略図。矢印は進行方向、番号は案内の開始地点'})
+ map.append(svg('text',{x:16,y:20,class:'walkingNorth'},'↑ 北'))
+ for(const path of paths){
+  const trail=path.map(project)
+  map.append(svg('polyline',{class:'walkingTrace',points:trail.map(p=>p.join(',')).join(' ')}))
+ }
+ for(const path of paths){
+  const trail=path.map(project)
+  let length=10,arrow
+  for(let i=1;i<trail.length;i++){
+   const [x,y]=trail[i-1],[nx,ny]=trail[i]
+   const span=Math.hypot(nx-x,ny-y)
+   if(span<=length)continue
+   length=span
+   const angle=Math.atan2(ny-y,nx-x)*180/Math.PI
+   arrow=svg('path',{class:'walkingArrow',d:'M-3 -4L2 0l-5 4',
+    transform:'translate('+((x+nx)/2)+' '+((y+ny)/2)+') rotate('+angle+')'+(span<20?' scale(.65)':'')})
+  }
+  if(arrow)map.append(arrow)
+ }
+ const finish=project(end),marks=[]
+ for(const [i,step] of sections.entries()){
+  if(!step.start)continue
+  // 短い区間は番号を省き、別の位置に移して線で結ぶことはしない。
+  const point=i===0?start:paths.find(path=>distance(path[0],step.start)<=2)?.[0]
+  if(!point)continue
+  const [cx,cy]=project(point)
+  if(i&&[...marks,finish].some(([x,y])=>Math.hypot(cx-x,cy-y)<15))continue
+  marks.push([cx,cy])
+  map.append(svg('circle',{class:'walkingPoint',cx,cy,r:7.5}),
+   svg('text',{class:'walkingNumber',x:cx,y:cy+3.5},String(i+1)))
+ }
+ const [x,y]=finish
+ map.append(svg('path',{class:'walkingFinish',d:'M'+x+' '+y+'v-15l10 3-10 4'}))
+ return map
 }
 
 // 右上がりを原形に、設備の傾きと矢印の向きを別々に反転する。
