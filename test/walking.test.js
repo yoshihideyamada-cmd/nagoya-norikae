@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {walkingSections,walkingPhoto} from '../js/walking.js'
-import {indoorView} from '../js/underground.js'
+import {indoorExitRoute} from '../js/underground.js'
 
 const point=(lat,lon=136.9)=>({lat,lon})
 const step=(start,end,maneuver,m,text='')=>({start,end,maneuver,m,text})
@@ -40,8 +40,16 @@ test('金山南口は確認済みの道順のみをまとめ、右折後の進�
  assert.deepEqual(walkingPhoto(next,first),{heading:270,location:d,caption:'右折後の進行方向'})
 })
 
-test('地下の写真は公開されている駅と路線に対応する',()=>{
- assert.equal(indoorView('金山','M').pano,indoorView('金山','E').pano)
- assert.notEqual(indoorView('栄','H').pano,indoorView('栄','M').pano)
- assert.equal(indoorView('栄','T'),undefined)
+test('踏査済みの改札と出口・進行方向にだけ地下通路の写真を使う',()=>{
+ const south={gate:'南改札口'}
+ const route=indoorExitRoute('金山','M',south,'4',false)
+ assert.deepEqual(route.steps.map(x=>x.heading),[110,135])
+ assert.deepEqual(indoorExitRoute('金山','E',south,'4',false),route)
+ assert.equal(indoorExitRoute('金山','M',south,'4',true),undefined)
+ assert.equal(indoorExitRoute('金山','M',south,'3',false),undefined)
+ assert.equal(indoorExitRoute('金山','M',{gate:'中改札口'},'4',false),undefined)
+ const sakae={gate:'西改札口',start:'栄西',path:[{id:'錦大津'}]}
+ assert.equal(indoorExitRoute('栄','H',sakae,undefined,false).afterGate,true)
+ assert.equal(indoorExitRoute('栄','M',sakae,undefined,false),undefined)
+ assert.equal(indoorExitRoute('栄','H',{...sakae,path:[{id:'別の通路'}]},undefined,false),undefined)
 })

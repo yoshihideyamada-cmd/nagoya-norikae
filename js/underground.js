@@ -1,27 +1,34 @@
 import {distance} from './places.js'
 import {isOpen} from './guide.js'
 
-// 名古屋市交通局の駅構内ストリートビュー。地下座標だけで撮影地点を検索しない。
-const panoramas={
- '大須観音/T':['goKo86NoJraTOTjLj4mOhg',29.56],
- '大曽根/M':['8wA758jqoiKPEeIQgWj1Eg',316.28],
- '金山/M':['zXpQE-3Z5OJuIHGk4GsCGg',221.47,'ホーム'],
- '上社/H':['UrbHBXRPHXaAlytkFfuNGQ',53.71],
- '栄/H':['AJfz3flzn6QX-URsUQGKYA',82],
- '栄/M':['HvvvxrDy0imyrmeK9ISFNQ',344.24,'ホーム'],
- '新栄町/H':['bJNrJvs81JV5DgZT1hs3Yg',273.47],
- '千種/H':['MYSFboLhmXcC91lvXy60Eg',124.3],
- '鶴舞/T':['U1IjNOAacoH3XOaz3G1bRg',68.39],
- '名古屋/H':['Q0YQGpo4HZ6fT83UpZkflw',147.33],
- '名古屋/S':['Jsra8M2DPR7NZQfIKv1eZA',247.66],
- '伏見/H':['j8G75haF8tAx_6hOsF7pBg',327.05],
- '伏見/T':['0XZINEsC72PcjZd9KBfUog',205.82],
- '藤が丘/H':['xNgbzs5iqvFzq-rvH-XCJQ',203.28],
- '矢場町/M':['jlRNQ0DqhlX9QpOUz8-taw',10.83]
+// 地下1階をストリートビューでたどり、交通局の改札別アクセスガイドと照合した区間。
+const exitPhotos={
+ '金山/M/南改札口/4':[
+  {text:'改札を出て左斜め前へ進み、T字路で左へ。4番出口の通路を進む',
+   pano:'JrIQP_pJF8UQlPq5696Ffw',heading:110,caption:'左折したあとの通路'},
+  {text:'通路の奥で右へ。4番出口の階段を上がる',
+   pano:'cC2Ym59J2KIrsRcOug6J8g',heading:135,caption:'右へ曲がった先の階段'}
+ ],
+ '矢場町/M/南改札口/4':[
+  {text:'改札を出て約10m進み、分岐で「4番出口」の左へ',
+   pano:'jlRNQ0DqhlX9QpOUz8-taw',heading:11,caption:'左に曲がる手前'},
+  {text:'左折後は通路を道なりに進み、4番出口の階段へ',
+   pano:'RpC-a1H3QTlSolx1fRD9dA',heading:290,caption:'左折したあとの通路'}
+ ]
 }
-export function indoorView(station,line){
- const view=panoramas[station+'/'+(line==='E'?'M':line)]
- if(view)return {pano:view[0],heading:view[1],area:view[2]||'構内'}
+const sakaeWest=[
+ {text:'「1・2・7・8出口」の表示の下を、そのまま進む',
+  pano:'-k4Kt3zm6WHY5HkaS8VQlQ',heading:270,caption:'西改札から出口側へ向いた通路'}
+]
+export function indoorExitRoute(station,line,way,number,lift){
+ if(!way?.gate)return
+ const symbol=line==='E'?'M':line
+ if(station==='栄'&&symbol==='H'&&way.gate==='西改札口'&&
+  (way.path?.length?way.start==='栄西'&&way.path[0].id==='錦大津':!lift&&['1','2','7','8'].includes(number))){
+  return {afterGate:true,steps:sakaeWest}
+ }
+ const steps=!lift&&!way.path?.length&&exitPhotos[[station,symbol,way.gate,number].join('/')]
+ if(steps)return {afterGate:false,steps}
 }
 
 const minute=s=>s.split(':').reduce((h,m)=>60*h+Number(m))

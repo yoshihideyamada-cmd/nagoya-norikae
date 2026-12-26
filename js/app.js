@@ -5,7 +5,7 @@ import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes} from './itinerary.js'
 import {subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,transferReason,exitGate,gateApproach} from './guide.js'
 import {railGuide,trainBand} from './positions.js'
-import {underground,indoorView} from './underground.js'
+import {underground,indoorExitRoute} from './underground.js'
 import {walkingSections,walkingPhoto} from './walking.js'
 import {diagram,gateDiagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
@@ -933,28 +933,26 @@ function showDiagram(box,way){
  open.append(map,el('small','案内図を拡大'))
  box.append(open)
 }
-function showIndoor(box,station,symbol,line,seen){
- const view=indoorView(station,symbol)
- if(!view||seen.has(view.pano))return
- seen.add(view.pano)
+function showIndoorStep(box,station,view){
+ timeline(box,'walk',view.text)
  const photo=el('figure',null,'indoorView')
- const place=station+'駅 '+line
- photo.append(el('figcaption',place+'の'+view.area+'写真（参考）'))
  const src=client.indoorPanorama(view)
  if(src){
   const frame=el('iframe')
-  frame.title=place+'の構内ストリートビュー'
+  frame.title=station+'駅 '+view.caption
   frame.setAttribute('loading','lazy')
   frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin')
   frame.setAttribute('tabindex','-1')
   frame.src=src
   photo.append(frame)
  }
- const link=el('a','Google マップで構内を見る','walkPoint')
+ const caption=el('figcaption')
+ const link=el('a','写真を開く','walkPoint')
  link.href='https://www.google.com/maps/@?'+new URLSearchParams({api:1,map_action:'pano',pano:view.pano,heading:view.heading})
  link.target='_blank'
  link.rel='noopener noreferrer'
- photo.append(link)
+ caption.append(el('span',view.caption),link)
+ photo.append(caption)
  box.append(photo)
 }
 const compass=['北','北東','東','南東','南','南西','西','北西']
@@ -1287,7 +1285,6 @@ function render(focus=false){
  const by=registeredStop(last.station)?.by||'walking'
  const onwardText=by==='transit'?'ここからバス。のりばは駅の案内板で確認':'ここから'+modes[by]
  let final,exitRow,skipWalk,walkingPreview
- const indoorSeen=new Set()
  for(const [i,r] of rides.entries()){
   if(i===skipWalk)continue
   const box=el('section',null,'ride')
@@ -1398,17 +1395,19 @@ function render(focus=false){
   }else if(b?.walk)timeline(box,'walk',b.walk)
   if(route){
    directions(box,route,r,guideNext,nextLeg,terminal,lift)
-   if(guideNext?.symbol)showIndoor(box,guideNext.from.name,guideNext.symbol,guideNext.line,indoorSeen)
    if(end&&by!=='walking')timeline(box,'pin',onwardText)
    continue
   }
   if(onward)box.append(el('h3',r.to.name+'で乗り換え','transfer'))
+  const indoor=r.symbol&&indoorExitRoute(r.to.name,r.symbol,info.way,info.number,lift)
   for(const [i,step] of (info.way?.steps||[]).entries()){
    const cue=info.way.turns?.[i]
    if(cue){cueRow(box,cue);continue}
    const type=step.includes('から外へ')?'exit':step.endsWith('を出る')||info.way.center?'gate':'walk'
+   if(type==='exit'&&indoor&&!indoor.afterGate)for(const view of indoor.steps)showIndoorStep(box,r.to.name,view)
    const row=timeline(box,type,step)
    if(type==='exit')exitSign(row,info,step)
+   if(type==='gate'&&indoor?.afterGate)for(const view of indoor.steps)showIndoorStep(box,r.to.name,view)
    if(!i&&info.way.path?.length)showDiagram(box,info.way)
    if(end)exitRow=row
   }
@@ -1428,7 +1427,6 @@ function render(focus=false){
   if(info.pending)box.append(el('small','歩く時間を比べています…'))
   if(b?.exit)exitSign(timeline(box,'exit'),{number:b.exit},'乗りかえ')
   if(onward)timeline(box,'walk',onward+'の案内板に沿って進み、'+nextBoarding(guideNext,nextLeg))
-  if(r.symbol)showIndoor(box,r.to.name,r.symbol,r.line,indoorSeen)
   if(end&&by!=='walking')timeline(box,'pin',onwardText)
   else if(end&&destination)walkingPreview=arrival(box,info,r.to.name+'駅')
   if(closed)box.append(el('p',number+'番出口は閉まっている時間です。','warning'))
