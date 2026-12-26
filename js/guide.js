@@ -29,6 +29,14 @@ export function exitGate(platform,dir,number,elevator=false){
   ||matches.find(g=>g[dir].length)||matches[0]
 }
 
+export function subwayExitWay(gate,origin,number,elevator){
+ const steps=gate?[gate+'を出る']:[]
+ const approach=elevator&&origin?.liftApproach||origin?.approach
+ if(approach)steps.push(approach)
+ steps.push('駅の'+number+'番出口から外へ出る')
+ return {gate,steps}
+}
+
 export function gateApproach(platform,dir,gateName,board,reportedSide){
  if(board?.spot){
   const {out,step,by=['st']}=board.spot
@@ -204,15 +212,13 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator,route){
  for(const [number,origin] of Object.entries(local)){
   if(!isOpen(origin,time)||!Number.isFinite(distance(origin,target)))continue
   const gate=exitGate(platform,dir,number,elevator)
-  const steps=gate?[gate.name+'を出る']:[]
-  steps.push('駅の'+number+'番出口から外へ出る')
-  exits.push({number,origin,label:number+'番出口',way:{gate:gate?.name,steps}})
+  exits.push({number,origin,label:number+'番出口',way:subwayExitWay(gate?.name,origin,number,elevator)})
  }
  function hasLift(gate){
   return gate?.[dir].some(n=>platform[dir].some(x=>x.door===n&&x.by.includes('ev')))
  }
  for(const x of exits){
-  x.lift=!!(x.origin.elevator||hasLift(gates.find(g=>g.name===x.way.gate)))
+  x.lift=x.origin.elevator??!!hasLift(gates.find(g=>g.name===x.way.gate))
   x.m=distance(x.origin,target)
  }
  exits.sort((a,b)=>(elevator&&Number(b.lift)-Number(a.lift))||a.m-b.m)

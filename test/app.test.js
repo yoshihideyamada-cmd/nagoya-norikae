@@ -1017,6 +1017,20 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('routePicker').open,false)
  assert.match($('status').text,/09:00.*09:05/)
  $('clear').click()
+ const lastWalk='19:40 発 栄 名古屋市営名城線右回り 2番ホームに到着 | 左側のドアが開きます 20:04 着 20:04 発 自由ヶ丘 徒歩 20:19 着 光ケ丘'
+ $('source').value=lastWalk
+ await $('read').click()
+ function checkLastWalk(){
+  assert.match(result.text,/自由ヶ丘で降りる.*改札口を出る.*2番出口.*徒歩の出発地点　2番出口.*光ケ丘.*徒歩ナビを開く/s)
+  assert.doesNotMatch(result.text,/徒歩で移動|自由ヶ丘から光ケ丘へ歩く/)
+  const url=new URL(all(result).find(e=>e.className==='walkingMapLink').href)
+  assert.equal(url.searchParams.get('origin'),'35.17577,136.96689')
+  assert.equal(url.searchParams.get('destination'),'35.17917,136.97646')
+ }
+ checkLastWalk()
+ await import('../js/app.js?lastWalkResume')
+ checkLastWalk()
+ $('clear').click()
  const school={name:'愛知中学校',lat:35.17785,lon:136.97646}
  ids.placeInput=new Element()
  ids.goal=new Element()
