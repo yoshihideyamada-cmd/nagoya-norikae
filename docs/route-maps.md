@@ -18,6 +18,8 @@
 
 ## 構内の案内
 
-- [名古屋市交通局のバスターミナル案内](https://www.kotsu.city.nagoya.jp/rp/reader/trp0005176.htm)の通路・分岐・のりば順を簡略化して作図。7〜12番は南側レーン中央、1〜6番は東側レーン南寄りの入口を経由する。所要距離は本文に表示し、図は縮尺を一定にしていない。
-- 金山では名鉄から北口方面の通路と地下鉄への移動を分ける。地下鉄の乗り換えは[交通局の各駅の案内](subway-exits.md)から経由する階を取り出す。平面位置が確認できない乗り換えには改札と通路、ホームの順を示す接続図を使う。上下階の図の左右は方角を表さない。
-- `node --test test/concourse.test.js` で経路線、全12のりばの終点、エレベーター経路を確認する。旧版に使用した[写真の出典](archived-photos.md)はリポジトリのみで保管する。
+- 名古屋市交通局駅務課「[地下鉄駅別構内図](https://data.bodik.jp/dataset/231002_7107070000_subway-stationlayout)」（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)）と[各駅の乗り換え案内](subway-exits.md)を参照し、平面に再構成して進む線と矢印を追加した。通路の長さは画面に合わせて調整している。改札内外、階段やEV、分岐、のりばを目印にして現地の案内を優先する。現地での全経路の踏査や工事のリアルタイム反映はしていない。
+- [名鉄名古屋駅](https://www.meitetsu.co.jp/train/station_info/line01/station/1201.html)と[地下鉄の乗り換え](https://www.kotsu.city.nagoya.jp/rp/reader/trp0004210.htm)、[各出口への経路](https://www.kotsu.city.nagoya.jp/rp/reader/trp0004209.htm)、[駅前の通路](https://www.kaigo-wel.city.nagoya.jp/view/wel/docs/2020030200032/file_contents/map_meieki.pdf)、[近鉄名古屋駅](https://www.kintetsu.co.jp/soukatsu/kounai/pdf/nagoya.pdf)を照合。名鉄の北改札から市バスに向かう通常の経路は12番出口から桜通口前を通る。JRの桜通改札と桜通口は別の場所で、名鉄の西改札からは広小路口を経由する。
+- [名古屋駅市バスターミナル](https://www.kotsu.city.nagoya.jp/rp/reader/trp0005176.htm)の東側入口を使用するのは、東山線から1〜6番への通常経路。その他は南側レーン中央入口から車路を横切らずに歩く。[名鉄バスセンター](https://www.meitetsu-bus.co.jp/rosen/meibc)は1〜8番が3階、21〜24番が4階。[オアシス21](https://www.kotsu.city.nagoya.jp/rp/reader/trp0000800.htm)は銀河の広場から西側入口を経由する。のりば不明時は番号を決めつけない。
+- 金山1階は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)、[総合駅の位置図](https://www.kaigo-wel.city.nagoya.jp/view/wel/docs/2020030200032/file_contents/map_kanayama.pdf)、[名鉄](https://www.meitetsu.co.jp/train/station_info/line01/station/1171.html)、[JR](https://railway.jr-central.co.jp/station-guide/tokai/kanayama/map.html)、[ループ金山](https://www.do758.co.jp/building/loopkanayama.html)、[地下鉄の乗り換え](https://www.kotsu.city.nagoya.jp/rp/reader/TRP0001065.htm)、[ホーム](https://www.kotsu.city.nagoya.jp/rp/reader/trp0001062.htm)を参照。JRのりかえ口と、地下鉄へ向かう場合の改札外の自由通路を区別した。
+- `node --test test/concourse.test.js` で収録した各乗り換えについて階の順、通路内の経路線、文字の重なり、各のりばとEVを確認する。行き先の番線を特定できない場合は改札や案内板など確認できる地点までを表示する。旧版の[写真の出典](archived-photos.md)はリポジトリのみで保管する。

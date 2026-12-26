@@ -1,80 +1,125 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import data from '../data/transfers.json' with {type:'json'}
-import {cityBusSteps,concourseMap} from '../js/concourse.js'
+import {transferPlans,floorChange} from '../js/concourse.js'
+import {floorMap} from '../js/floor-map.js'
+import {transferFloors} from '../js/subway-layouts.js'
 import {terminalStand} from '../js/guide.js'
 
-function setup(t){
+function check(p){
+ const svg=floorMap(p,'./releases/test/')
+ const summary=svg['aria-label']
+ assert.equal(svg.role,'img')
+ assert(summary.includes(p.start)&&summary.includes(p.end))
+ assert.doesNotMatch(JSON.stringify(svg),/NaN|undefined|Infinity|null/)
+ const path=svg.children.find(n=>n['data-route']==='walk')
+ assert(path,summary)
+ assert.equal(path.points,p.points.map(pair=>pair.join(',')).join(' '))
+ assert(p.points.length>=2)
+ assert(svg.children.some(n=>n.tag==='path'&&n.transform?.includes('rotate')),summary)
+ if(p.file)assert.equal(svg.children.find(n=>n.tag==='image').href,'./releases/test/data/plans/'+p.file)
+ const [left,top,w,h]=svg.viewBox.split(' ').map(Number)
+ const labelBoxes=(p.labels||[]).map(([x,y,s,z=13])=>[x,y,
+  z*[...s].reduce((n,c)=>n+(c.charCodeAt(0)<128?0.55:1),0)/2,z/2,s])
+ const boxes=[...labelBoxes,...(p.marks||[]).map(([x,y,t])=>[x,y,11,11,t]),
+  ...(p.stands||[]).map(([x,y,t])=>[x,y,15,11,t])]
+ for(const [i,[x,y,width,height,name]] of boxes.entries()){
+  assert(x-width>=0&&x+width<=w&&y-height>=0&&y+height<=h,summary+name)
+  for(const [a,b,c,d,t] of boxes.slice(i+1))
+   assert(Math.abs(a-x)>=c+width-1||Math.abs(b-y)>=d+height-1,summary+' '+name+' '+t)
+ }
+ for(const [i,[x,y]] of p.points.entries()){
+  assert(x>=left&&x<=left+w&&y>=top&&y<=top+h,summary+' '+x+','+y)
+  if(!i)continue
+  const [a,b]=p.points[i-1]
+  assert(x!==a||y!==b,summary)
+  if(!p.areas)continue
+  for(let j=0;j<=50;j++){
+   const u=x+(a-x)*j/50,v=y+(b-y)*j/50
+   assert(p.areas.some(([l,t,w,h,k])=>!['bus','room','road'].includes(k)&&
+    u>=l-2&&u<=l+w+2&&v>=t-2&&v<=t+h+2),summary+' 通路外 '+u+','+v)
+   for(const [l,t,hw,hh,s] of labelBoxes)
+    assert(Math.abs(u-l)>=hw+3||Math.abs(v-t)>=hh+3,summary+' 文字と経路 '+s)
+  }
+ }
+}
+test('全乗換・各ターミナルの階ごとの経路線、のりば、通路と文字位置を照合',t=>{
  const before=globalThis.document
  t.after(()=>{globalThis.document=before})
  globalThis.document={createElementNS:(_,tag)=>({
   tag,children:[],setAttribute(k,v){this[k]=v},append(...items){this.children.push(...items)}
  })}
-}
-function check(map){
- const description=map['aria-label']
- assert.equal(map.role,'img')
- const [,,w,h]=map.viewBox.split(' ').map(Number)
- assert(w===320&&h>=120,description)
- assert.doesNotMatch(JSON.stringify(map),/NaN|undefined|Infinity|null/)
- const paths=map.children.filter(n=>n.tag==='polyline'&&n.stroke==='var(--trail)')
- assert(paths.length>0,description)
- for(const p of paths){
-  const points=p.points.split(' ').map(x=>x.split(',').map(Number))
-  assert(points.length>=2)
-  for(const [i,[x,y]] of points.entries()){
-   assert(x>=0&&x<=w&&y>=0&&y<=h,description)
-   if(i)assert.notDeepEqual([x,y],points[i-1],description)
+ const distinct=new Set()
+ let count=0
+ function verify(r,lift){
+  const plans=transferPlans(r,lift)
+  assert(plans.length,JSON.stringify(r))
+  for(const [i,p] of plans.entries()){
+   if(i){
+    const prev=plans[i-1]
+    assert.doesNotMatch(floorChange(prev,p),/undefined|NaN/)
+    if(prev.floor===p.floor)assert.equal(prev.end,p.start)
+   }
+   const key=JSON.stringify(p)
+   if(!distinct.has(key))check(p)
+   distinct.add(key)
   }
+  count++
+  return plans
  }
- assert(map.children.some(n=>n.tag==='path'),description)
- assert(map.children.some(n=>n.tag==='circle'&&n.fill==='#ffc400'),description)
-}
-test('全乗換の通常・エレベーター経路の構内図に、出発点・進行方向・到着点がある',t=>{
- setup(t)
  assert(data.transfers.length>=54)
  for(const r of data.transfers)for(const lift of [false,true]){
-  const map=concourseMap(r,null,null,lift,'4番のりば')
-  check(map)
-  const content=map.children.map(n=>n.textContent).join(' ')
-  if(r.gate===false)assert.match(content,/B[1-4]/)
-  if(r.station==='本山'&&r.from==='M*'&&r.to==='Hdown'&&lift){
-   assert.match(map['aria-label'],/B4.*B3.*B2 高畑方面.*B1 西改札.*B2 東山/)
-   assert.match(content,/スロープ/)
+  const dirs=key=>key.endsWith('down')?['down']:key.endsWith('up')?['up']:['down','up']
+  for(const arrivalDir of dirs(r.from))for(const nextDir of dirs(r.to)){
+   for(const platform of r.station==='金山'&&r.to==='M'?['1番のりば','2番のりば','3番のりば','4番のりば',undefined]:[undefined]){
+    const plans=verify({...r,arrivalDir,nextDir,platform},lift)
+    if(r.gate===false&&!lift){
+     const floors=plans.map(p=>p.floor).filter(f=>f!=='踊り場')
+     assert.deepEqual(floors,transferFloors(r),r.station+' '+r.from+' → '+r.to)
+    }
+    if(platform){
+     const end=plans.at(-1)
+     assert.equal(end.end,platform)
+     if(lift)assert.equal(end.points.length,/^[23]/.test(platform)?2:4)
+    }
+    if(r.station==='丸の内'&&!lift){
+     const i=plans.findIndex(p=>p.floor==='踊り場')
+     const word=r.from[0]==='T'?'下りる':'上がる'
+     assert(floorChange(plans[i-1],plans[i]).endsWith(word))
+     assert(floorChange(plans[i],plans[i+1]).endsWith(word))
+    }
+   }
   }
-  if(r.station==='丸の内')assert.match(map['aria-label'],/B1 連絡通路.*B2 連絡通路|B2 連絡通路.*B1 連絡通路/)
  }
- for(const terminal of data.terminals)for(const r of terminal.ways)for(const lift of [false,true])
-  check(concourseMap(r,terminal,undefined,lift))
+ for(const t of data.terminals)for(const r of t.ways)for(const lift of [false,true])for(const arrivalDir of ['up','down']){
+  const city=t.name==='名古屋駅 市バスターミナル'
+  const nums=city?[1,2,3,4,5,6,7,8,9,10,11,12]:t.name.includes('オアシス')?[1,2,3,4,5,6,7,8,9,10]:[1,2,3,4,5,6,7,8,21,22,23,24]
+  for(const num of [undefined,...nums]){
+   const stand=terminalStand(t,{busFrom:t.name,platform:num?num+'番のりば':undefined})
+   const plans=verify({...r,arrivalDir,terminal:t.name,stand},lift)
+   const last=plans.at(-1)
+   if(!num){
+    assert.doesNotMatch(last.end,/番のりば/)
+    continue
+   }
+   assert.equal(last.end,num+'番のりば')
+   const active=last.stands.filter(s=>s[3])
+   assert.equal(active.length,1)
+   assert(String(active[0][2]).split('/').includes(stand))
+   const [x,y]=last.points.at(-1)
+   assert(Math.hypot(x-active[0][0],y-active[0][1])<=30)
+   if(city){
+    const east=r.line==='H'&&!lift&&num<=6
+    assert.equal(last.start,east?'東側レーン南寄り入口':'南側レーン中央入口')
+    if(!lift&&r.operator==='名鉄')assert.deepEqual(plans.map(p=>p.floor),['B1','1F','1F','1F'])
+   }
+  }
+ }
+ t.diagnostic(count+'経路条件、異なる平面図'+distinct.size+'枚')
 })
-test('市バスは出発改札・のりば・利用設備に応じて経路を切り替え、未確定時は入口まで',t=>{
- setup(t)
- const terminal=data.terminals.find(t=>t.name==='名古屋駅 市バスターミナル')
- for(const r of terminal.ways)for(const lift of [false,true]){
-  const routes=new Set()
-  for(let n=1;n<=12;n++){
-   const stand=terminalStand(terminal,{busFrom:'名古屋駅',platform:n+'番のりば'})
-   const map=concourseMap(r,terminal,stand,lift)
-   check(map)
-   const label=map['aria-label']
-   assert(label.includes((lift&&r.liftGate||r.gate)))
-   assert(label.includes(n+'番のりば'))
-   assert(label.includes(n<=6?'東側レーン南寄り入口':'南側レーン中央入口'))
-   if(r.line==='H')assert(label.includes(lift?'地上行きEV':n<=6?'KITTE連絡口':'9番出口'))
-   const line=map.children.find(n=>n.tag==='polyline'&&n.stroke==='var(--trail)')
-   routes.add(line.points)
-   const sign=map.children.find(x=>x.tag==='text'&&x.textContent===stand)
-   const [x,y]=line.points.split(' ').at(-1).split(',').map(Number)
-   const marker=map.children.find(n=>n.tag==='rect'&&n.fill==='#ffc400')
-   assert(marker&&x>=Number(marker.x)-12&&x<=+marker.x+Number(marker.width)+12,label)
-   assert(Math.abs(y-marker.y-marker.height/2)<19,label)
-   assert.equal(map.children.filter(n=>n.tag==='text'&&n.textContent==='番のりば').length,1)
-   assert.equal(sign['font-size'],'16')
-   assert.match(cityBusSteps(stand).join(''),n<=2?/T字を左/:n<=6?/T字を右/:/左へ約57m.*右へ/)
-  }
-  assert.equal(routes.size,12)
-  assert.doesNotMatch(concourseMap(r,terminal,undefined,lift)['aria-label'],/番のりば/)
- }
- assert.equal(terminalStand(terminal,{busFrom:'名古屋駅',bus:{code:'基幹２',bound:'猪高車庫行'}}),'10')
- assert.equal(terminalStand(terminal,{busFrom:'名古屋駅',platform:'13番のりば'}),undefined)
+test('のりば番号が不明な場合は推定せず、系統と行き先が一致する市バスのみ補完',()=>{
+ const t=data.terminals.find(t=>t.name==='名古屋駅 市バスターミナル')
+ assert.equal(terminalStand(t,{busFrom:'名古屋駅',bus:{code:'基幹２',bound:'猪高車庫行'}}),'10')
+ assert.equal(terminalStand(t,{busFrom:'名古屋駅',platform:'13番のりば'}),undefined)
+ assert.equal(terminalStand(t,{busFrom:'名古屋駅',platform:'１番のりば'}),'1')
 })

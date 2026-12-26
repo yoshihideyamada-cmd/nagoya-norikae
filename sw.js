@@ -1,9 +1,10 @@
 const prefix='nagoya-norikae-'
-const version='fa0338e2f4657819'
+const version='df28ec0adcfe4b1f'
 const release=''
 const cacheName=prefix+version
 const assets=['./','./index.html','./about.html','./setup.html','./safari.html','./js/setup.js','./js/safari-setup.js','./js/navitime.user.js','./css/style.css','./manifest.webmanifest','./js/boot.js',
- './js/update.js','./js/shortcut.js','./js/diagram.js','./js/concourse.js','./js/subway-layouts.js','./data/shortcut.json','./data/bus-stops.json',
+ './js/update.js','./js/shortcut.js','./js/diagram.js','./js/concourse.js','./js/subway-layouts.js','./js/floor-map.js','./js/station-plans-a.js',
+ './js/station-plans-b.js','./js/station-kanayama.js','./js/station-nagoya.js','./js/station-links.js','./js/station-bridges.js','./data/plans/kanayama-1f.svg','./data/shortcut.json','./data/bus-stops.json',
  './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/lines.js','./js/guide.js','./js/exits.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/walking.js','./js/google.js','./js/settings.js','./js/install.js',
  './data/transfers.json','./data/stations.json','./data/navitime-codes.json','./data/rail-exits.json','./data/station-guide.json','./data/underground.json','./icons/sign.svg','./icons/sign-180.png','./icons/sign-192.png','./icons/sign-512.png']
 const releaseAsset=path=>release&&path==='./'?release+'index.html':

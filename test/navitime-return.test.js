@@ -282,7 +282,7 @@ test('未照合のバス停は同名の鉄道駅・遠方・別事業者を避�
   row('00008576','三軒家',home,['station'])
  ]
  async function resolve(candidates,stop=bus){
-  const location=new URL('https://www.navitime.co.jp/transfer/?orvStationCode=00008576&mtrplbus=1')
+  const location=new URL('https://www.navitime.co.jp/transfer/?orvStationCode=00008576&mtrplbus=1&basis=0&day=27&minute=23')
   location.replace=href=>{location.href=href}
   let tab={[key]:{id,expires:Date.now()+60000,stops:[{side:'dnv',bus:stop}]}}
   const status={}
@@ -301,6 +301,9 @@ test('未照合のバス停は同名の鉄道駅・遠方・別事業者を避�
  assert.equal(matched.fetches.length,1)
  assert.equal(matched.fetches[0].searchParams.get('address'),'23')
  assert.equal(matched.location.pathname,'/transfer/searchlist')
+ assert.equal(matched.location.searchParams.get('basis'),'0')
+ assert.equal(matched.location.searchParams.get('day'),'27')
+ assert.equal(matched.location.searchParams.get('minute'),'23')
  assert.equal(matched.location.searchParams.get('dnvStationCode'),'00525021')
  assert.equal(matched.location.searchParams.get('mtrplbus'),'1')
  assert.equal(matched.tab[key].id,id)

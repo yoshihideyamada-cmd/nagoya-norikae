@@ -219,7 +219,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.doesNotMatch($('result').firstChild.text,/降りたら|ホームの端まで歩く/)
  $('source').value='栄→東山線→名古屋→名鉄名古屋本線→名鉄岐阜'
  $('read').click()
- assert.match($('result').text,/前から6両目18番ドア.*南改札口の近く.*後ろの方向へ進む名古屋で乗り換え東山線→名鉄線.*①南改札口を出る②「名鉄線」の案内板のほうへ進む③名鉄名古屋駅の北改札口に入り.*名鉄 名古屋本線/)
+ assert.match($('result').text,/前から6両目18番ドア.*南改札口の近く.*後ろの方向へ進む名古屋で乗り換え東山線→名鉄線.*①南改札口を出る②南改札南口を出て「名鉄線」の案内へ。出口専用の階段は通り過ぎる③名鉄名古屋駅の中央改札口に入り.*名鉄 名古屋本線/)
  const readRoute=text=>{
   $('source').value=text
   $('read').click()
@@ -252,7 +252,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   $('lift').checked=false
  }
  $('lift').checked=true
- assert.match(readRoute('上小田井→鶴舞線→伏見→東山線→栄'),/①「東山線 藤が丘方面」のエスカレーター.*改札は出ませんエレベーターの道は駅の案内で確認/)
+ assert.match(readRoute('上小田井→鶴舞線→伏見→東山線→栄'),/通常経路です。エレベーターの位置.*①「東山線 藤が丘方面」のエスカレーター.*改札は出ません/)
  $('lift').checked=false
  assert.match(readRoute('上小田井→鶴舞線→丸の内→桜通線→太閤通'),/ホームの前方（電車の進む方向）/)
  assert.match(readRoute('伏見→鶴舞線→丸の内→桜通線→太閤通'),/ホームの後方（進む方向と逆）/)
@@ -472,7 +472,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  }
  $('source').value='神宮前→名鉄名古屋本線→金山→JR東海道本線→尾頭橋'
  $('read').click()
- assert.match(result.firstChild.text,/前より.*金山で降りる.*西改札を出る/)
+ assert.match(result.firstChild.text,/前より.*金山で降りる.*西改札を出ずにJRのりかえ口へ/)
  assert.doesNotMatch(result.text,/へ出るなら|中央改札/)
  assert.match(result.children[1].text,/尾頭橋で降りる.*降りたら左へすぐ近くの階段を、電車の前のほうへ下りる/)
  $('clear').click()
@@ -1140,7 +1140,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.doesNotMatch(result.text,/ButuCC|Wpcpey|円周率|CC BY-SA|元の写真/)
  assert(!all(result).some(e=>e.src?.includes('/photos/')))
  const indoor=all(result).find(e=>e.className==='concoursePreview')
- assert.match(indoor.firstChild['aria-label'],/北改札.*JR桜通口.*南側レーン中央入口.*10番のりば/)
+ const maps=all(result).filter(e=>e.class==='concourse').map(e=>e['aria-label'])
+ assert.equal(maps.length,4)
+ assert.match(maps.join(' '),/B1.*北改札.*12番出口.*1F.*桜通口.*南側レーン中央入口.*10番のりば/)
  indoor.click()
  assert($('largeMap').open)
  $('largeMap').firstChild.click()

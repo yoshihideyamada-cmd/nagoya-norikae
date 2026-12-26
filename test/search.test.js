@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {places,busCandidates,busArrival,busEligible} from '../js/places.js'
 import {network} from '../js/lines.js'
-import {nearby,navitimeURL} from '../js/search.js'
+import {nearby,navitimeURL,japanNow} from '../js/search.js'
 
 const data=JSON.parse(fs.readFileSync('data/stations.json'))
 const net=network(data,places(data))
@@ -97,4 +97,26 @@ test('駅そのものは別名の駅も指定どおり、3kmを超える駅は�
  const offset=m=>({lat:target.lat+m/111195,lon:target.lon})
  assert.equal(nearby(single,offset(2999)).length,1)
  assert.equal(nearby(single,offset(3001)).length,0)
+})
+
+test('出発、到着、終発、始発、交通手段と並び順をWeb版の条件に変換する',()=>{
+ const date='2027-01-02',time='06:09'
+ const params=(opts={})=>new URL(navitimeURL('00009171','00009360','','',opts)).searchParams
+ for(const [mode,id] of [['arrival','0'],['departure','1'],['last','3'],['first','4']]){
+  const q=params({mode,date,time,order:'2',speed:'125',off:['airplane']})
+  assert.equal(q.get('basis'),id)
+  assert.equal(q.get('month'),'2027/01')
+  assert.equal(q.get('day'),'02')
+  assert.equal(q.get('hour')+q.get('minute'),+id<2?'0609':'0000')
+  assert.equal(q.get('airplane'),'0')
+  assert.equal(q.get('mtrplbus'),'1')
+  assert.equal(q.get('wspeed'),'125')
+  assert.equal(q.get('sort'),'2')
+ }
+ assert.deepEqual(japanNow(Date.parse('2026-12-31T15:00:00Z')),{date:'2027-01-01',time:'00:00'})
+ const now=params({mode:'now',date,time})
+ assert(!now.has('basis')&&!now.has('day')&&!now.has('hour'))
+ assert.equal(params({mode:'nowArrival'}).get('basis'),'0')
+ assert.throws(()=>params({mode:'arrival',date,time:''}),RangeError)
+ assert.throws(()=>params({mode:'last',date:'2027-02-29'}),RangeError)
 })

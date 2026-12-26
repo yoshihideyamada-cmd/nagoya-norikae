@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1470" height="1450" viewBox="0 0 1470 1450" role="img" aria-labelledby="title description">
+  <title id="title">金山総合駅 1階 南北自由通路</title>
+  <desc id="description">北が上。名鉄中央改札は南北自由通路の東側。西側には名鉄西改札とJR改札が並びます。北口の手前に地下鉄への下りエスカレーターとエレベーターがあります。JRのりかえ口は名鉄西改札の内側です。</desc>
+  <defs>
+    <style>
+      text { font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif; text-anchor:middle; font-weight:700; fill:#273848 }
+      .wall { stroke:#a0b0bb; stroke-width:4; stroke-linejoin:round }
+      .shop { fill:#d9ece6; stroke:#95b5ad; stroke-width:3 }
+      .hall { fill:#fff; stroke:#95a5b1; stroke-width:4 }
+      .room { fill:#e4e9ef; stroke:#a4b1bd; stroke-width:3 }
+      .meitetsu { fill:#ffe7e6; stroke:#ce9da0; stroke-width:4 }
+      .jr { fill:#ffefd7; stroke:#deb37a; stroke-width:4 }
+      .label { font-size:31px; paint-order:stroke; stroke:#fff; stroke-width:8; stroke-linejoin:round }
+      .sub { font-size:25px; fill:#485f71; paint-order:stroke; stroke:#fff; stroke-width:6; stroke-linejoin:round }
+      .white { font-size:30px; fill:#fff }
+      .purple { fill:#65458c }
+      .red { fill:#b3243c }
+      .orange { fill:#9a4a09 }
+    </style>
+    <g id="gates" fill="currentColor" stroke="#fff" stroke-width="2">
+      <rect width="29" height="7" rx="3" x="-14" y="-45"/>
+      <rect width="29" height="7" rx="3" x="-14" y="-31"/>
+      <rect width="29" height="7" rx="3" x="-14" y="-17"/>
+      <rect width="29" height="7" rx="3" x="-14" y="-3"/>
+      <rect width="29" height="7" rx="3" x="-14" y="11"/>
+      <rect width="29" height="7" rx="3" x="-14" y="25"/>
+      <rect width="29" height="7" rx="3" x="-14" y="39"/>
+    </g>
+    <g id="lift">
+      <rect x="-25" y="-25" width="50" height="50" rx="8" fill="currentColor" stroke="white" stroke-width="3"/>
+      <path d="M-9 13v-25m-6 7 6-7 6 7M9-12v25m-6-7 6 7 6-7" stroke="#fff" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    </g>
+    <g id="escalator">
+      <rect width="58" height="58" x="-29" y="-29" rx="10" fill="#65458c" stroke="#fff" stroke-width="3"/>
+      <path d="M-20-7h8L9 14h10M3-16 16-3m-12 0h12v-12" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="steps" stroke="#9fadb8" stroke-width="2.6" fill="#fff">
+      <rect width="83" height="32" rx="2"/>
+      <path d="M10 0v32M20 0v32M30 0v32M40 0v32M50 0v32M60 0v32M70 0v32"/>
+    </g>
+    <g id="post">
+      <circle r="8" fill="#b8c4ce" stroke="#879aab" stroke-width="2"/>
+    </g>
+    <g id="pair">
+      <use xlink:href="#post" x="-108"/>
+      <use xlink:href="#post" x="104"/>
+    </g>
+  </defs>
+  <rect width="1470" height="1450" fill="#edf1f4"/>
+  <!-- 1F, station axis runs NNE. North entrance is the local origin. -->
+  <g transform="matrix(.894 .448 -.448 .894 960 210)">
+    <path class="hall" d="M-232 0H340V223H172V292H148V530H109V890H158V1200H-155V855H-213V689H-165V580H-403V341H-169V300H-193V191H-232Z"/>
+    <path class="shop" d="M-185 54H-53V161H-185Z"/>
+    <path class="shop" d="M-185 161H-53V192H-185Z"/>
+    <path class="shop" d="M55 55H194V115H55Z"/>
+    <path class="shop" d="M55 115H194V194H55Z"/>
+    <path class="shop" d="M235 133H274V55H340V223H235Z"/>
+    <path d="M55 194H170V234H55Z" fill="#b5e2e3" stroke="#4f939b" stroke-width="3"/>
+    <path class="room" d="M121 234H172V293H121ZM-188 216H-118V300H-188Z"/>
+    <path d="M-102 296V244H-47V296M61 296V238H114V296" fill="#ede4f7" stroke="#8c79a9" stroke-width="3"/>
+    <path d="M-84 244V296M-65 244V296M79 238V296M96 238V296" stroke="#997fb7" stroke-width="3"/>
+    <path d="M-54 0H54M-39 1200H39" stroke="#fff" stroke-width="12"/>
+    <path class="jr" d="M-548 351H-403V597H-481V845H-530V598H-548Z"/>
+    <path class="room" d="M-403 341H-165V380H-403ZM-402 531H-165V580H-402Z"/>
+    <path class="meitetsu" d="M-481 597H-166V689H-213V765H-155V855H-481Z"/>
+    <path class="meitetsu" d="M109 530H480V845H109Z"/>
+    <path class="room" d="M-388 597H-166V663H-388ZM-365 778H-155V855H-365ZM-213 765H-155V778H-213Z"/>
+    <path class="room" d="M109 530H480V588H109ZM109 791H480V845H109Z"/>
+    <path d="M-165 580V688H-213M-213 763H-155V860" fill="none" stroke="#a4b1bd" stroke-width="4"/>
+    <use xlink:href="#steps" x="-545" y="389"/>
+    <use xlink:href="#steps" x="-345" y="604"/>
+    <use xlink:href="#steps" x="-345" y="793"/>
+    <use xlink:href="#steps" x="183" y="589"/>
+    <use xlink:href="#steps" x="183" y="758"/>
+    <use xlink:href="#steps" x="363" y="589"/>
+    <use xlink:href="#steps" x="363" y="758"/>
+    <use xlink:href="#gates" x="109" y="730" color="#bc2843"/>
+    <use xlink:href="#gates" x="-212" y="725" color="#bc2843"/>
+    <use xlink:href="#gates" x="480" y="718" color="#bc2843"/>
+    <use xlink:href="#gates" x="-481" y="730" color="#a55c1d"/>
+    <use xlink:href="#gates" x="-402" y="462" color="#a55c1d"/>
+    <use xlink:href="#pair" y="343"/>
+    <use xlink:href="#pair" y="442"/>
+    <use xlink:href="#pair" y="540"/>
+    <use xlink:href="#pair" y="917"/>
+    <use xlink:href="#pair" y="1016"/>
+    <use xlink:href="#pair" y="1114"/>
+  </g>
+  <g>
+    <text x="565" y="90" class="sub">アスナル金山</text>
+    <text x="1002" y="152" class="label">北口</text>
+    <text x="992" y="106" class="sub">市バスのりば</text>
+    <text x="1202" y="326" class="sub">4番出口</text>
+    <text x="356" y="1396" class="label">南口</text>
+    <text x="486" y="1186" class="sub" transform="rotate(-63.4 486 1186)">南北自由通路</text>
+    <text x="796" y="253" class="sub">タリーズ</text>
+    <text x="1006" y="372" class="sub">コンビニ</text>
+    <text x="1215" y="485" class="sub">ミスタードーナツ</text>
+    <text x="990" y="458" class="sub">観光案内所</text>
+    <path d="M710 197H684L675 204H650" fill="none" stroke="#72529b" stroke-width="3"/>
+    <use xlink:href="#lift" x="734" y="197" color="#65458c"/>
+    <text x="554" y="217" class="label purple">地下鉄行きEV</text>
+    <use xlink:href="#escalator" x="788" y="390"/>
+    <path d="M759 390H723" stroke="#72529b" stroke-width="3"/>
+    <text x="591" y="359" class="label purple">地下鉄へ</text>
+    <text x="591" y="400" class="label purple">下りエスカレーター</text>
+    <use xlink:href="#escalator" x="916" y="493"/>
+    <text x="1014" y="540" class="sub">地下鉄へ</text>
+    <text x="262" y="342" class="sub">JR 改札内</text>
+    <text x="420" y="508" class="label orange">JR 改札</text>
+    <text x="473" y="575" class="sub">JR 券売機</text>
+    <text x="654" y="646" class="sub" transform="rotate(-63.4 654 646)">南北自由通路</text>
+    <use xlink:href="#lift" x="307" y="582" color="#b3243c"/>
+    <use xlink:href="#lift" x="201" y="757" color="#b3243c"/>
+    <text x="193" y="544" class="sub">3・4番 EV</text>
+    <text x="147" y="822" class="sub">1・2番 EV</text>
+    <text x="142" y="710" class="label orange">JR のりかえ口</text>
+    <text x="250" y="878" class="sub">名鉄 改札内</text>
+    <text x="477" y="683" class="label red">名鉄 西改札</text>
+    <text x="871" y="755" class="sub">名鉄 券売機</text>
+    <text x="852" y="854" class="label red">名鉄 中央改札</text>
+    <text x="934" y="994" class="sub">名鉄 改札内</text>
+    <text x="1125" y="1140" class="label red">名鉄 東改札</text>
+  </g>
+  <g transform="translate(1342 117)">
+    <circle r="59" fill="white" stroke="#ccd5dc" stroke-width="3"/>
+    <path d="M0-44 17-1 0-10-17-1Z" fill="#233649"/>
+    <text y="33" font-size="32">北</text>
+  </g>
+</svg>

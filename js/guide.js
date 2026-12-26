@@ -172,8 +172,17 @@ export function terminalWay(terminal,ride){
 }
 
 export function terminalStand(terminal,node){
- if(terminal?.name!=='名古屋駅 市バスターミナル'||!node?.busFrom)return
+ if(!terminal||!node?.busFrom)return
  const platform=node.platform?.normalize('NFKC').match(/^(\d{1,2})\s*番/)?.[1]
+ if(terminal.name==='名鉄バスセンター'){
+  if(platform)return +platform>=1&&+platform<=8||+platform>=21&&+platform<=24?String(+platform):undefined
+  return
+ }
+ if(terminal.name.startsWith('栄バスターミナル')){
+  const stand=platform||String(node.busFrom).normalize('NFKC').match(/(\d+)番/)?.[1]
+  return +stand>=1&&+stand<=10?String(+stand):undefined
+ }
+ if(terminal.name!=='名古屋駅 市バスターミナル')return
  if(platform)return +platform>=1&&+platform<=12?String(+platform):undefined
  if(node.bus?.code?.normalize('NFKC')==='基幹2'&&node.bus.bound?.startsWith('猪高車庫'))return '10'
 }
