@@ -184,6 +184,10 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .indoorView iframe{display:block;width:100%;height:200px;background:var(--field);pointer-events:none}
 .indoorView figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .indoorView a{display:inline-flex;align-items:center;min-height:44px}
+.stationPhoto img{display:block;width:100%;max-height:210px;object-fit:contain;border-radius:12px;background:var(--field)}
+.stationPhoto figcaption{display:block;padding-top:6px}
+.stationPhoto small{display:block}
+.stationPhoto a{min-height:32px}
 .walkOverview>summary{min-height:44px;padding:9px 0}
 .credit{padding-left:32px}
 .mapPreview{width:100%;display:block;padding:0 0 6px;background:var(--field);overflow:hidden}

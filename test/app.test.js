@@ -1059,6 +1059,14 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await import('../js/app.js?busGuide')
  assert.match(result.text,/桜通口.*光ケ丘で降りる/s)
  assert.equal(walkingOrigin(),'35.17917,136.97646')
+ const meitetsu='▽16:52発【聚楽園】\n｜2・3番のりば 名鉄常滑・空港線 準急 新鵜沼行\n△17:11着【名鉄名古屋】\n｜徒歩\n'
+ const kihon='▽17:21発【名古屋駅（名古屋市営バスターミナル）】\n｜名古屋市営 基幹２ 猪高車庫行\n▼18:04着【光ケ丘】'
+ location.hash='#t='+encodeURIComponent(meitetsu+kihon)
+ await events.hashchange()
+ assert.match(result.text,/聚楽園駅で乗る.*名鉄名古屋で降りる.*電車の前のほうへ.*北改札を出る.*桜通口.*11番を通り過ぎ.*10番のりばで.*基幹2 猪高車庫行.*光ケ丘で降りる/s)
+ assert.doesNotMatch(result.text,/降りたら右へ/)
+ assert.deepEqual(all(result).filter(e=>e.src?.includes('/photos/')).map(e=>e.src.split('/').at(-1)),
+  ['meitetsu-nagoya-platform.jpg','meitetsu-nagoya-north-gate.jpg','nagoya-gate-tower.jpg','nagoya-city-bus-10.jpg'])
  $('summary').click()
  assert.equal($('to').value,'光ケ丘（バス停）')
  $('source').value='▽08:00発【金山】\n｜地下鉄名城線左回り\n△08:25着【自由ヶ丘】\n｜徒歩\n▽08:29発【地下鉄自由ケ丘】\n｜名古屋市営バス 星丘11 星ケ丘行\n▼08:33着【光が丘（愛知県）】'

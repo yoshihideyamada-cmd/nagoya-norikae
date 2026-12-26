@@ -156,6 +156,13 @@ export function matchesTransfer(t,ride,next){
 export function terminalWay(terminal,ride){
  return terminal?.ways?.find(w=>w.station===ride.to.name&&(w.line||w.operator)===routeCode(ride))
 }
+
+export function terminalStand(terminal,node){
+ if(terminal?.name!=='名古屋駅 市バスターミナル'||!node?.busFrom)return
+ const platform=node.platform?.normalize('NFKC').match(/^(\d{1,2})\s*番/)?.[1]
+ if(platform)return platform
+ if(node.bus?.code?.normalize('NFKC')==='基幹2'&&node.bus.bound?.startsWith('猪高車庫'))return '10'
+}
 export function transferReason(board,route,next,lift){
  if(board.approximate||route.gate==null)return board.reason
  if(route.gate)return (lift&&route.liftGate||route.board||route.gate)+'の近く'
