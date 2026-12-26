@@ -69,9 +69,11 @@ function copyIcon(b,done=false){
 const os=device(navigator)
 const navitimeReturnKey='nagoya-navitime-return'
 const queryKey='nagoya-navitime-search'
-let background=false
+let background=false,retryInTab=false
 function clearNavitimeReturn(){
  background=false
+ retryInTab=false
+ $('routeUpdate').hidden=true
  $('cancelSearch').hidden=true
  $('navitime').removeAttribute('aria-busy')
  $('reopenChoices').hidden=true
@@ -338,9 +340,11 @@ function launchButtons(complete){
  const auto=document.documentElement?.dataset?.nagoyaNavitime==='ready'
  const returns=document.documentElement?.dataset?.nagoyaAutoReturn==='ready'
  const choices=document.documentElement?.dataset?.nagoyaRouteChoices==='ready'
- const canStay=document.documentElement?.dataset?.nagoyaBackground==='ready'
- $('updateScript').hidden=!complete||canStay||os!=='ios'
- $('railOnly').hidden=!complete||!!(from?.bus||to?.bus)||from===to||background
+ const canStay=document.documentElement?.dataset?.nagoyaBackground==='ready'&&!retryInTab
+ const legacy=choices&&document.documentElement?.dataset?.nagoyaSameTime!=='ready'
+ $('updateScript').hidden=!complete||background||canStay&&!legacy||os!=='ios'
+ $('updateScript').textContent=legacy?'同時刻の経路を受け取れるように更新':'画面を移動せずに検索する設定'
+ $('railOnly').hidden=!complete||!!(from?.bus||to?.bus)||from===to
  $('cancelSearch').hidden=!background
  $('webMode').hidden=!choices
  const batch=choices&&!$('preferWeb').checked
@@ -381,7 +385,7 @@ function launchButtons(complete){
   return
  }
  if(missing.length&&link.dataset)link.dataset.navitimeBackground='off'
- link.textContent=batch&&!missing.length?'経路を検索':missing.length?'乗換NAVITIMEのWeb版を開く':'乗換NAVITIMEのWeb版で検索'
+ link.textContent=retryInTab?'同じ条件でWeb版を開く':batch&&!missing.length?'経路を検索':missing.length?'乗換NAVITIMEのWeb版を開く':'乗換NAVITIMEのWeb版で検索'
  const standalone=navigator.standalone||window.matchMedia?.('(display-mode: standalone)').matches
  const back=standalone?'「完了」またはホーム画面のアイコンで戻る':(os==='ios'?'Safari':'ブラウザ')+'の「戻る」'
  hint.textContent=[missing.length&&!opened&&'Web版で'+missing.join('・')+'を候補から選んでください。',
@@ -1403,7 +1407,7 @@ function drawFloors(box,maps){
   const head=el('span',null,'floorHeader')
   head.append(el('strong',p.floor,'floorBadge'),el('span',floorPair(p),'floorPair'),el('span','拡大','floorExpand'))
   preview.append(head,floorMap(p,assetBase))
-  if(!p.sequence)preview.append(el('strong',p.title,'floorCaption'))
+  if(!p.sequence&&!p.orientation)preview.append(el('strong',p.title,'floorCaption'))
   if(p.hint)preview.append(el('small',p.hint,'floorHint'))
   stack.append(preview)
  }
@@ -1716,7 +1720,7 @@ function render(focus=false){
    if(previewExit)box.append(el('strong',previewExit.label+'へ行く場合の例'))
   }
   drawFloors(box,floors)
-  if(floors.some(p=>p.sequence)&&!floors.some(p=>p.area)&&!info.way?.path?.length){
+  if(floors.some(p=>p.sequence||p.orientation)&&!floors.some(p=>p.area)&&!info.way?.path?.length){
    const area=areaPlan(r,previewExit||info,stationAreas,guide,railExits,guideNext,lift)
    if(area){
     const view=el('details',null,'floorNotes')
@@ -1860,10 +1864,13 @@ function sameEndpoint(expected,node){
  return !node.candidates?.length&&norm(expected.name)===norm(node.name||node.label)
 }
 // 時刻表と切り離した線路上の接続候補。運行・接続時刻は推定しない。
-$('railOnly').onclick=()=>{
+$('railOnly').onclick=()=>showRailOptions(false)
+function showRailOptions(fallback){
+ if(showing||$('routePicker').open)return
  const from=nodes[0].station,to=nodes.at(-1).station
  if(!from||!to||from.bus||to.bus)return
- clearNavitimeReturn()
+ if(background)$('cancelSearch').onclick()
+ else clearNavitimeReturn()
  const routes=localRoutes(net,from,to,searchOptions())
  if(!routes.length){
   $('hint').textContent='収録路線で接続を確認できませんでした。時刻表を使う経路検索をお試しください。'
@@ -1873,7 +1880,8 @@ $('railOnly').onclick=()=>{
  $('routeContext').textContent=from.name+' → '+to.name
  $('routeTitle').textContent='鉄道の経路を選ぶ'
  $('routeInfo').hidden=false
- $('routeInfo').textContent='路線図から見た接続です。指定日時・運行・停車駅・運賃は反映していません。'
+ $('routeInfo').textContent=fallback?'NAVITIMEの時刻を受信できませんでした。時刻表・運賃なしで、乗り換えと構内案内を確認できます。':'路線図から見た接続です。指定日時・運行・停車駅・運賃は反映していません。'
+ $('routeUpdate').hidden=!fallback||document.documentElement?.dataset?.nagoyaSameTime==='ready'
  $('routeList').replaceChildren(...routes.map(rides=>{
   const route=rides.map((r,i)=>({station:i?transferStation(net,rides[i-1]):from,lineId:r.id})).concat({station:to})
   const choice=button(null,()=>{
@@ -1884,6 +1892,7 @@ $('railOnly').onclick=()=>{
    pasted=true
    nodes=route.map(v=>({...v}))
    rememberStart()
+   retryInTab=false
    $('status').textContent='路線図からの案内（時刻表なし）'
    draw(true)
   },'journeyChoice')
@@ -1901,6 +1910,18 @@ $('railOnly').onclick=()=>{
  $('reopenChoices').textContent='鉄道経路を選び直す'
  $('reopenChoices').onclick=()=>picker.showModal()
  picker.showModal()
+}
+// 背面タブの失敗で同じ操作を繰り返させない。条件を保ったまま、手元で確認できる
+// 鉄道の接続を開く。バスを鉄道に置換せず、再検索には利用者のタップを待つ。
+function recoverSearch(){
+ if(showing||$('routePicker').open||!$('manualPaste').hidden)return
+ opened=false
+ clearNavitimeReturn()
+ showRailOptions(true)
+ retryInTab=true
+ layout()
+ $('hint').textContent='時刻表を受信できませんでした。Web版で再検索できます。'
+ saveSearch()
 }
 function returnCandidates(){
  const data=document.documentElement?.dataset
@@ -1935,8 +1956,7 @@ function returnCandidates(){
  opened=false
  if(!entries.length){
   $('preferWeb').checked=false
-  layout()
-  $('status').textContent='候補の乗り換え駅を確認できませんでした。検索条件からWeb版を選べます。'
+  recoverSearch()
   return
  }
  const picker=$('routePicker')
@@ -1989,6 +2009,7 @@ async function parse(text,automatic=false){
  if(parsed.missingRoute)return pasteError('経路の文字が入っていません。発の時刻から着の駅までを選んでコピーしてください')
  if(parsed.routes){
   $('routeContext').textContent=''
+  $('routeUpdate').hidden=true
   $('routeInfo').hidden=true
   $('routeTitle').textContent='経路を選ぶ'
   menu.close()
@@ -2184,13 +2205,13 @@ $('cancelSearch').onclick=()=>{
 window.addEventListener('pagehide',()=>{if(background)$('cancelSearch').onclick()})
 window.addEventListener('nagoya-navitime-no-result',()=>{
  if(background){
-  $('cancelSearch').onclick()
-  $('hint').textContent='候補が届きませんでした。Safariの設定で両サイトの許可を確認するか、検索条件からWeb版を選べます。'
-  $('updateScript').hidden=false
+  recoverSearch()
   return
  }
- if(opened&&!showing&&$('manualPaste').hidden)
-  $('hint').textContent='経路が届いていません。NAVITIMEで経路を選び、Userscriptsのサイト許可を確認してください。'
+ if(opened&&!showing&&$('manualPaste').hidden){
+  if(savedRequest())recoverSearch()
+  else $('hint').textContent='経路を受信できませんでした。Web版で経路を選び直せます。'
+ }
 })
 try{await receive(pendingShare)}finally{finishStartup()}
 pendingShare=undefined

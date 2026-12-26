@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         なごや乗りかえ NAVITIME自動取り込み
 // @namespace    https://yoshihideyamada-cmd.github.io/nagoya-norikae/
-// @version      1.8.0
+// @version      1.9.0
+// @updateURL    https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
+// @downloadURL  https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
 // @description  なごや乗りかえの画面を保ったまま、検索したWeb版の候補を受け取ります。
 // @match        https://www.navitime.co.jp/transfer/*
 // @match        https://yoshihideyamada-cmd.github.io/nagoya-norikae/*
@@ -128,6 +130,21 @@
   }
   return notice
  }
+ // スマホ版の詳細にはIDがなくても、各経路の直上に時刻と運賃がある。
+ // 同時刻の候補は乗換駅の順序も合わせる。並び順では対応付けない。
+ const clock=s=>s.querySelector('.departure-arrival-time')?.textContent.match(/\d{1,2}:\d{2}/g)?.map(v=>v.padStart(5,'0')).join('/')
+ const fare=s=>s.querySelector('.price')?.textContent?.normalize('NFKC').replace(/\s/g,'').match(/[\d,]+円/)?.[0]||''
+ const tag=s=>clock(s)+'|'+fare(s)
+ const via=(row,selector)=>Array.from(row.querySelectorAll?.(selector)||[],n=>n.textContent.normalize('NFKC').replace(/\s/g,''))
+ function panel(detail){
+  return detail.parentElement?.querySelector?.(':scope > .summary-area > .route-summary')
+ }
+ function groups(summaries,details){
+  const panels=details.map(panel)
+  if(!panels.every(s=>s&&clock(s)))return
+  const a=summaries.map(tag).sort(),b=panels.map(tag).sort()
+  if(a.every((k,i)=>k===b[i]))return panels
+ }
  // 詳細と一覧をIDで対応させる。IDが無い同時刻の便は順番だけで決めない。
  function ordered(summaries,details){
   if(!summaries.length||summaries.length!==details.length)return
@@ -136,10 +153,25 @@
   const keys=details.map(d=>d.dataset?.routeId||d.parentElement?.dataset?.routeId)
   if(keys.some(Boolean)){
    if(new Set(keys).size!==ids.length||!ids.every(id=>keys.includes(id)))return
-   return ids.map(id=>details[keys.indexOf(id)])
+   const sorted=ids.map(id=>details[keys.indexOf(id)])
+   if(sorted.some((d,i)=>panel(d)&&tag(panel(d))!==tag(summaries[i])))return
+   return sorted
   }
-  const times=summaries.map(s=>s.querySelector('.departure-arrival-time')?.textContent.match(/\d{1,2}:\d{2}/g)?.map(v=>v.padStart(5,'0')).join('/'))
-  if(new Set(times).size===times.length)return details
+  const panels=groups(summaries,details)
+  if(panels){
+   const indices=summaries.map(s=>{
+    const matches=panels.flatMap((p,j)=>tag(s)===tag(p)?[j]:[])
+    if(matches.length===1)return matches[0]
+    const stops=via(s,'.via-station-name')
+    const same=matches.filter(j=>JSON.stringify(via(details[j],':scope > .stop .place').slice(1,-1))===JSON.stringify(stops))
+    return same.length===1?same[0]:-1
+   })
+   if(!indices.includes(-1)&&new Set(indices).size===details.length)return indices.map(j=>details[j])
+   return
+  }
+  if(details.some(panel))return
+  const times=summaries.map(clock)
+  if(times.every(Boolean)&&new Set(times).size===times.length)return details
  }
  function selection(item){
   const summaries=[...document.querySelectorAll('.js-route-summary[data-route-id]')]
@@ -222,16 +254,29 @@
   }
   const same=(a,b)=>a.replace(/^0/,'')===b.replace(/^0/,'')
   if(!same(parts[0].split(' ')[0],times[0])||!same(parts.at(-2).split(' ')[0],times[1]))return
-  const price=item.querySelector('.price')?.innerText?.match(/[\d,]+円/)?.[0]||''
+  const price=fare(item)
   const text=parts.join('\n')
   if(text.length<=20000)return {text,places,price}
  }
- function candidates(){
+ const signature=choices=>Array.isArray(choices)&&JSON.stringify(choices.map(c=>[c.text,c.places,c.price]))
+ function candidates(allowPartial=false){
   const summaries=[...document.querySelectorAll('.js-route-summary[data-route-id]')]
-  const details=ordered(summaries,[...document.querySelectorAll('li.route > .route-detail')])
-  if(!details)return
-  const choices=summaries.map((s,i)=>routeFacts(s,details[i]))
-  if(choices.every(Boolean))return choices
+  const rows=[...document.querySelectorAll('li.route > .route-detail')]
+  const details=ordered(summaries,rows)
+  if(details){
+   const choices=summaries.map((s,i)=>routeFacts(s,details[i]))
+   if(choices.every(Boolean))return choices
+  }
+  // 時刻・運賃・経由駅まで一致する別便は、各詳細自身のヘッダーと本文を一組で読む。
+  // 他のカードの運賃を借りない。部分的な読込中は最後の再検査まで待つ。
+  if(!rows.length||rows.length!==summaries.length||rows.some(r=>r.dataset?.routeId||r.parentElement?.dataset?.routeId))return
+  const ids=new Set(summaries.map(s=>s.dataset.routeId))
+  if(ids.size!==rows.length||ids.has(''))return
+  const panels=groups(summaries,rows)
+  if(!panels)return
+  const own=panels.map((s,i)=>routeFacts(s,rows[i]))
+  if(own.every(Boolean))return own
+  if(allowPartial&&own.some(Boolean))return own.filter(Boolean)
  }
  if(typeof GM==='undefined'||typeof GM.getTab!=='function'||typeof GM.saveTab!=='function')return
  // 1回の検索につき、呼び出し元と専用タブで一時的に共有する。駅名や条件を中継URLに入れない。
@@ -317,8 +362,8 @@
    if(!active()||initial.text||initial.choices)return
    let previous=''
    for(let tick=0;tick<21&&active();tick++){
-    const choices=candidates()
-    const current=choices&&JSON.stringify(choices)
+    const choices=candidates(tick>=19)
+    const current=choices&&signature(choices)
     if(current&&current===previous){
      const tab=await GM.getTab(),transfer=tab?.[key]
      if(!active()||transfer?.id!==initial.id||!(transfer.expires>Date.now())||transfer.text||transfer.choices||!searchMatches(transfer))return
@@ -328,11 +373,11 @@
       await GM.saveTab({...tab,[key]:{...transfer,choices}})
       if(!active())return
       const stored=(await GM.getTab())?.[key]
-      if(!active()||stored?.id!==initial.id||JSON.stringify(stored.choices)!==current)return
+      if(!active()||stored?.id!==initial.id||signature(stored.choices)!==current)return
       feedback('なごや乗りかえで経路を選べます。戻ります…')
       await pause(180)
       const saved=(await GM.getTab())?.[key]
-      if(!active()||saved?.id!==initial.id||!saved.choices)return
+      if(!active()||saved?.id!==initial.id||signature(saved.choices)!==current)return
       const fallback=()=>{if(active())feedback('候補を受け取りました。',true)}
       setTimeout(fallback,2500)
       try{location.replace(app)}catch{fallback()}
@@ -398,6 +443,7 @@
   receiveJob(location.hash.slice(relay.length)).catch(()=>{})
   return
  }
+ document.documentElement.dataset.nagoyaSameTime='ready'
  if(supportsBackground)document.documentElement.dataset.nagoyaBackground='ready'
  document.documentElement.dataset.nagoyaNavitime='ready'
  document.documentElement.dataset.nagoyaBusLookup='ready'

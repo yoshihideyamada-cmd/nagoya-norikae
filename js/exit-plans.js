@@ -1,3 +1,9 @@
+import {railContext} from './rail-context.js'
+import {metroLandings} from './metro-landings.js'
+import {subwayHalls} from './metro-halls.js'
+import {meitetsuFloors} from './plan-meitetsu.js'
+import {jrPlans,jrCrossings} from './plan-jr.js'
+import {kintetsuFloors} from './plan-kintetsu.js'
 import {metroLink} from './metro-link.js'
 import {metroLoop} from './metro-loop.js'
 import {metroEast} from './metro-east.js'
@@ -15,16 +21,38 @@ import {firstPlatform,metroSequence,railRoutes,sequence} from './indoor.js'
 
 // 乗り換え専用の案内は駅外に誘導しない。地下街の図とは改札で接続する。
 export function exitPlans(ride,info,lift,areas,guide,railExits,next){
+ const cards=rawPlans(ride,info,lift,areas,guide,railExits,next)
+ if(ride.symbol&&cards.some(p=>p.sequence))return metroLandings(cards,ride,info,guide)
+ if(!ride.symbol&&cards.some(p=>p.sequence)){
+  const joined=ride.op==='JR'?jrCrossings(cards,ride,info,lift):cards
+  return railContext(joined,ride,info,lift,areas,railExits)
+ }
+ return cards
+}
+
+function rawPlans(ride,info,lift,areas,guide,railExits,next){
  if(info.way?.start?.startsWith('伏見東')){
   const hall=fushimiMallPlan(info.way)
   if(hall)return [...(fushimiPlans(ride,info,lift)||[]),hall]
  }
  const mall=!!info.way?.path?.length
- const plan=mall?null:areaPlan(ride,info,areas,guide,railExits,next,lift)
+ // EVで改札に着いた後も、同じ出口の一般通路を表示可能。専用のEV経路がある場合は混ぜない。
+ const stepFree=lift&&!!(info.origin?.liftApproach||info.origin?.elevator)
+ const plan=mall?null:areaPlan(ride,info,areas,guide,railExits,next,ride.symbol?stepFree:lift)
  const fallback=plan?[plan]:[]
  if(next||info.estimated)return fallback
+ const railway=({JR:jrPlans,名鉄:meitetsuFloors,近鉄:kintetsuFloors})[ride.op]
  const custom=kanayamaExitPlans(ride,info,lift)||kozojiPlans(ride,info,lift)||meitetsuPlans(ride,info,lift)||kintetsuPlans(ride,info,lift)||
-  (ride.symbol&&subwayExitPlans(ride,info,lift))
+  (ride.symbol?subwayExitPlans(ride,info,lift):
+   !mall&&railway?.(ride,info,lift,areas,railExits))
+ // 優先できるEVも別の改札も指定されていない場合、通常経路を明記して併記。
+ if(!custom&&railway&&!mall&&lift&&!stepFree&&!info.board?.liftNote&&!info.origin?.liftGate){
+  const ordinary=railway(ride,info,false,areas,railExits)
+  if(ordinary?.length){
+   ordinary[0].hint=['一般経路の図です。段差を避ける経路は駅で確認してください。',ordinary[0].hint].filter(Boolean).join(' ')
+   return ordinary
+  }
+ }
  if(custom?.length){
   if(ride.symbol&&custom[0].start.includes('改札')){
    const before=metroSequence(ride,info,guide,lift,true)
@@ -34,20 +62,20 @@ export function exitPlans(ride,info,lift,areas,guide,railExits,next){
   return custom
  }
  if(ride.symbol){
-  const passage=!mall&&!plan?.route&&(metroLink(ride,info,lift)||metroLoop(ride,info,lift)||metroEast(ride,info,lift)||
-   metroSakura(ride,info,lift)||metroTsuruma(ride,info,lift))
-  const cards=metroSequence(ride,info,guide,lift,mall||!!plan?.route||!!passage)
+  const code=ride.to.code,gate=info.way?.gate
+  const alias=c=>({...ride,to:{...ride.to,code:c}})
+  const passage=!mall&&!plan?.route&&(metroLink(ride,info,stepFree)||metroLoop(ride,info,stepFree)||metroEast(ride,info,stepFree)||
+   metroSakura(ride,info,stepFree)||metroTsuruma(ride,info,stepFree)||
+   code==='K02'&&metroLink(alias('M11'),info,stepFree)||
+   code==='H09'&&metroTsuruma(alias('T07'),info,stepFree))
+  const extra=!mall&&!plan?.route&&!passage&&(!stepFree||code==='S01')&&subwayHalls(ride,info,guide.indoor?.[code]?.gates?.[gate],stepFree)
+  const cards=metroSequence(ride,info,guide,lift,mall||!!plan?.route||!!passage||!!extra)
   firstPlatform(ride,info,guide,cards)
-  const after=passage||(plan?.route&&plan)
-  // 平面図が始まる改札を、同じ階の単独カードでもう一度表示しない。
-  const last=cards.at(-1)
-  if(after&&cards.length>1&&last?.sequence&&last.labels.length===2&&
-    last.end===after.start&&last.floor===after.floor){
-   cards.pop()
-   const previous=cards.at(-1)
-   previous.link=(previous.link||after.floor+'へ進む')+' ・ '+after.start+'を出る'
+  const after=passage||extra?.[0]||(plan?.route&&plan)
+  if(after){
+   if(lift&&!stepFree)after.hint=[after.hint,'ここからは一般通路の図です。段差を避ける場合は地上行きEVの表示へ。'].filter(Boolean).join(' ')
+   return [...cards,after,...(extra?extra.slice(1):[])]
   }
-  if(after)return [...cards,after]
   if(cards.length)return cards
  }else if(mall&&ride.op==='JR'&&ride.to.name==='名古屋'){
   // 地下街の案内は改札から始まる。出口（桜通口）と桜通の改札口を区別する。

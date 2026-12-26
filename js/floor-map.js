@@ -23,7 +23,7 @@ function svg(tag,attrs,text){
 export function floorMap(p,base='./'){
  if(p.area)return areaMap(p)
  const {points,h=210,w=340}=p
- const map=svg('svg',{viewBox:p.focus?.join(' ')||'0 0 '+w+' '+h,class:'concourse',role:'img','data-view':p.sequence?'sequence':'plan',
+ const map=svg('svg',{viewBox:p.focus?.join(' ')||'0 0 '+w+' '+h,class:'concourse',role:'img','data-view':p.sequence?'sequence':p.orientation?'orientation':'plan',
   'aria-label':p.floor+'　'+p.start+'から'+p.end+'へ。'+p.title+(p.hint?'。'+p.hint:'')})
  const add=(...nodes)=>map.append(...nodes)
  const rect=(x,y,width,height,fill,rx=3,stroke='none')=>add(svg('rect',{x,y,width,height,rx,fill,stroke}))
@@ -64,8 +64,14 @@ export function floorMap(p,base='./'){
   }
  }
  for(const branch of p.branches||[])trace(branch)
- trace(points)
- for(const pt of [points[0],points.at(-1)]){
+ if(p.orientation){
+  // 位置の引き出し矢印は徒歩経路の青線と異なる見た目にする。始点や経路属性を付けない。
+  const [[x,y],[a,b]]=points,dx=Math.sign(a-x)
+  add(svg('path',{transform:'translate('+a+' '+b+') scale('+dx+' 1)',
+   d:'M-14 0 -25 -9 -25 -4 -36 -4 -36 4 -25 4 -25 9 Z',
+   stroke:'#fff','stroke-width':2,fill:'#24394c','data-pointer':'location'}))
+ }else trace(points)
+ for(const pt of p.orientation?[]:[points[0],points.at(-1)]){
   if(marks.some(m=>same(m,pt)))continue
   const [cx,cy]=pt
   add(svg('circle',{cx,cy,r:7*u,fill:pt===points[0]?'#fff':'#ffcb00',stroke:blue,'stroke-width':3*u}))

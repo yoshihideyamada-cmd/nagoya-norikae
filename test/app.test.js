@@ -207,7 +207,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const out=south.out
  delete south.out
  $('read').click()
- assert.match($('result').text,/高畑.*前から6両目18番ドア.*名古屋で降りるホームを、電車の後ろの方向へ進む.*7番出口の位置.*南改札口を出る/)
+ assert.match($('result').text,/高畑.*前から6両目18番ドア.*名古屋で降りるホームを、電車の後ろの方向へ進む.*南改札口 → 7番出口.*7番の表示を右へ.*南改札口を出る/)
  south.out=out
  $('source').value='栄→東山線→名古屋 7番出口'
  $('read').click()
@@ -522,6 +522,38 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   assert.equal(JSON.parse(store.get('nagoya-last')).opened,true)
  }
  const codes=JSON.parse(fs.readFileSync('data/navitime-codes.json')).rail
+ // 背面タブから1件も届かない場合も、元の駅の組み合わせのまま案内を続ける。
+ {
+  const session=new Map()
+  const prev=document.documentElement
+  globalThis.sessionStorage={getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)}
+  document.documentElement={dataset:{nagoyaBackground:'ready',nagoyaRouteChoices:'ready'}}
+  $('navitime').dataset={}
+  $('from').value='聚楽園'
+  $('from').oninput()
+  $('departure').firstChild.children[1].firstChild.click()
+  $('navitime').click()
+  events['nagoya-navitime-start']()
+  assert.equal($('cancelSearch').hidden,false)
+  events['nagoya-navitime-no-result']()
+  assert.equal($('routePicker').open,true)
+  assert.equal($('routeContext').text,'聚楽園 → 栄')
+  assert.match($('routeInfo').text,/時刻表・運賃なし/)
+  assert.match($('routeList').text,/金山.*名古屋/)
+  assert.equal($('routeUpdate').hidden,false)
+  assert.equal($('navitime').dataset.navitimeBackground,'off')
+  assert.equal($('navitime').dataset.navitimeChoices,'ready')
+  assert.equal(session.has('nagoya-navitime-search'),false)
+  $('routePicker').close()
+  $('navitime').click()
+  events['nagoya-navitime-start']()
+  $('cancelSearch').click()
+  events['nagoya-navitime-no-result']()
+  assert.equal($('routePicker').open,false)
+  document.documentElement=prev
+  delete $('navitime').dataset
+  delete globalThis.sessionStorage
+ }
  for(const name of ['伏見','名古屋','今池','金山'])start(name,Object.entries(codes).find(([id])=>id.startsWith(name+'/'))[1])
  assert.equal($('recent').children.length,3)
  assert.equal($('arrivalName').text,'栄')

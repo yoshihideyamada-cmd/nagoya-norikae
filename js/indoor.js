@@ -101,10 +101,15 @@ function metroSteps(ride,info,guide,lift){
  }
  if(code==='H09'&&(gate==='北改札口'&&reverse||gate==='中改札口'&&!reverse))
   via.push(['連絡階','連絡通路'],[platform,'向かいのホーム'])
- if(spec.via&&(!ev||code==='M17'||code==='S05'))via.push([spec.via,/S09|S19/.test(code)?'踊り場':'連絡通路'])
+ // 途中の踊り場を通るのは階段だけ。直通のエスカレーターは停まらない。
+ const by=guide.platforms[code]?.[ride.dir]?.find(x=>x.door===info.board?.door)?.by||[]
+ const es=by.includes('es')&&!ev
+ const direct=es&&['M17','M18','T03','S03','S15','S19','S09'].includes(code)||
+  code==='S09'&&gate==='北改札口'||code==='S05'&&gate==='西改札口'
+ if(spec.via&&!direct&&(!ev||code==='S05'))via.push([spec.via,/S09|S19/.test(code)?'踊り場':'連絡通路'])
  if(code==='T09'&&gate==='南改札口')via.push(['B2','名城線側の通路'])
- if(code==='S08'&&gate==='西改札口'&&!ev)via.push(['B2','東山線側の通路'])
- if(code==='S10'&&!ev)via.push(['B3','連絡通路'])
+ if(code==='K02'&&gate==='南改札口'&&!ev)via.push(['B3','名城線方面の階段'],['B2','名城線側の通路'])
+ if(code==='S10'&&!ev)via.push([es?'B2':'B3','連絡通路'])
  via.push([gateFloor,gate])
  if(info.number){
   if(code==='S17')via.push(['B1','出口への通路'])

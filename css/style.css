@@ -364,6 +364,8 @@ summary,.check{padding:12px 8px}
 #routePicker>.close{float:right;margin:0 0 4px 8px}
 #routeTitle{padding:6px 0;margin:0 0 2px}
 #routeList{clear:both}
+#routeUpdate{display:block;padding:10px 0 6px;font-size:.88rem;font-weight:700;text-decoration:underline}
+#routeInfo{line-height:1.5}
 #routeContext{color:var(--muted);font-weight:600;margin:2px 0 12px}
 #reopenChoices{width:100%;margin:10px 0;background:var(--card);border-radius:12px}
 #routeList .journeyChoice{display:grid;gap:6px;padding:14px;text-align:left;justify-content:normal;border-radius:16px;margin:10px 0;line-height:1.4}

@@ -562,3 +562,176 @@ test('Safariの途中終了で残った期限切れの連携だけを片付け�
  assert.equal(browser.values.has(active),true)
  assert.equal(browser.values.has('other'),true)
 })
+
+// スマホの検索一覧にはIDがあり、各詳細はIDなしの見出しと本文が同じliに入る。
+// 聚楽園→栄で実際に同じ08:52発・09:21着の候補が2件並ぶ構成を再現する。
+function mobileResults(page,options={}){
+ const label=textContent=>({textContent,innerText:textContent})
+ const train='名鉄常滑・空港線準急\n新鵜沼行'
+ const kanayama=['金山','09:05着 09:14発','名古屋市営名城線\n４番ホーム']
+ const routes=[
+  [610,'09:21',train,kanayama],
+  [options.sameFare?610:670,'09:21',train,
+   ['名鉄名古屋','09:10着 09:10発','北改札・中改札（南口）\n徒歩223m'],
+   ['名古屋','09:16着 09:17発','名古屋市営東山線\n藤が丘行']]
+ ]
+ if(options.twin)routes[1]=[610,'09:21','別の列車\n新鵜沼行',kanayama]
+ if(options.bus)routes.push([670,'09:39',train,
+  ['名鉄名古屋','09:10着 09:10発','南改札\n北野エース連絡口を出て直進\n徒歩250m\n3F/4番のりばに向かう'],
+  ['名鉄バスセンター','09:16着 09:20発','名鉄バス [32]\nトヨタ博物館前行\n運賃後払い'],
+  ['栄〔基幹バス・大津通〕','09:35着 09:35発','徒歩309m\n1番口に向かう']])
+ const stop=(name,at)=>({
+  matches:s=>s.includes('.stop'),
+  querySelector:s=>s==='.place'?label(name):s==='.time-list'?label(at):null
+ })
+ const vehicle=innerText=>({innerText,matches:s=>s.includes('.vehicle')})
+ const summary=(cost,end)=>({
+  matches:()=>false,
+  querySelector:s=>s==='.departure-arrival-time'?label('08:52→'+end):
+   s==='.price'?label(cost+'円 |'):null
+ })
+ page.summaries.length=page.details.length=0
+ for(const [i,[price,end,first,...mid]] of routes.entries()){
+  const via=mid.map(([name])=>label(name))
+  page.summaries.push({...summary(price,end),dataset:{routeId:'plan-'+i},
+   querySelectorAll:s=>s==='.via-station-name'?via:[]})
+  const head=summary(i===0&&options.wrongPrice?620:price,end)
+  const children=[stop('聚楽園','08:52発'),vehicle(first),
+   ...mid.flatMap(([name,at,line])=>[stop(name,at),vehicle(line)]),stop('栄',end+'着')]
+  if(options.missing&&i===1)children[1].innerText=''
+  page.details.unshift({children,
+   parentElement:{querySelector:s=>s===':scope > .summary-area > .route-summary'?head:null},
+   querySelectorAll:s=>s===':scope > .stop .place'?[label('聚楽園'),...via,label('栄')]:[]})
+ }
+}
+
+test('同時刻の金山経由610円と名古屋経由670円は、詳細の並びが逆でも正しい運賃・乗換順で受け取る',async()=>{
+ const {browser,loadChild,home,results}=await backgroundSearch()
+ loadChild(browser.opened[0].url)
+ await browser.tick()
+ const page=loadChild(search)
+ mobileResults(page,{bus:true})
+ await browser.tick(500)
+ assert.deepEqual(results,['start','candidates'])
+ const {choices}=JSON.parse(home.dataset.nagoyaCandidates)
+ assert.deepEqual(choices.map(c=>[c.price,...c.places]),[
+  ['610円','聚楽園','金山','栄'],
+  ['670円','聚楽園','名鉄名古屋','名古屋','栄'],
+  ['670円','聚楽園','名鉄名古屋','名鉄バスセンター','栄〔基幹バス・大津通〕','栄']
+ ])
+ assert.match(choices[0].text,/金山\n名古屋市営名城線/)
+ assert.match(choices[1].text,/名鉄名古屋\n徒歩\n09:16 着\n09:17 発\n名古屋\n名古屋市営東山線/)
+ assert.match(choices[2].text,/名鉄バスセンター\n名鉄バス \[32\][^\n]*4番のりば\n09:35 着/)
+ assert.match(choices[2].text,/栄〔基幹バス・大津通〕\n徒歩\n09:39 着\n栄$/)
+ assert.equal(page.closed,1)
+})
+
+test('時刻も金額も同じときは経由駅を照合し、GMの保存でキー順が変わっても自動復帰する',async()=>{
+ const {browser,page}=await startAuto()
+ mobileResults(page,{sameFare:true})
+ let tab=browser.tab
+ Object.defineProperty(browser,'tab',{get(){return tab},set(value){
+  tab=value
+  const current=tab[key]
+  if(current?.choices)current.choices=current.choices.map(({text,places,price})=>({price,places,text}))
+ }})
+ await browser.tick(500)
+ assert.deepEqual(page.replaced,[app])
+ const returned=browser.load(app)
+ await browser.tick()
+ const {choices}=JSON.parse(returned.dataset.nagoyaCandidates)
+ assert.deepEqual(choices.map(c=>[c.price,c.places[1]]),[['610円','金山'],['610円','名鉄名古屋']])
+})
+
+test('詳細IDなしで時刻・運賃・経由駅がすべて同じでも各詳細を独立して読む',async()=>{
+ const {browser,page}=await startAuto()
+ mobileResults(page,{twin:true})
+ await browser.tick(500)
+ assert.deepEqual(page.replaced,[app])
+ const choices=browser.tab[key].choices
+ assert.equal(choices.length,2)
+ assert.deepEqual(choices.map(c=>c.text.split('\n')[2]).sort(),['別の列車 新鵜沼行','名鉄常滑・空港線準急 新鵜沼行'].sort())
+ for(const c of choices)assert.deepEqual([c.price,...c.places],['610円','聚楽園','金山','栄'])
+})
+
+test('詳細見出しの運賃が一覧と一致しないときは自動で戻らず、別の運賃を流用しない',async()=>{
+ const {browser,page}=await startAuto()
+ mobileResults(page,{wrongPrice:true})
+ await browser.tick(5000)
+ assert.deepEqual(page.replaced,[])
+ assert.equal(browser.tab[key].choices,undefined)
+})
+
+test('詳細が一部欠けたときは読み込みを待ち、最後まで揃わなければ照合できた経路だけを戻す',async()=>{
+ const {browser,page}=await startAuto()
+ mobileResults(page,{missing:true})
+ await browser.tick(3000)
+ assert.deepEqual(page.replaced,[])
+ assert.equal(browser.tab[key].choices,undefined)
+ await browser.tick(2000)
+ assert.deepEqual(page.replaced,[app])
+ const choices=browser.tab[key].choices
+ assert.equal(choices.length,1)
+ assert.deepEqual([choices[0].price,...choices[0].places],['610円','聚楽園','金山','栄'])
+})
+
+test('ID一致でも詳細見出しの時刻・運賃が一致しなければ自動受信と手選択の両方を止める',async()=>{
+ for(const kind of ['valid','time','fare','reversed-ids']){
+  const {browser,page}=await startAuto()
+  mobileResults(page,{wrongPrice:kind==='fare'})
+  // 金山は詳細の親、名古屋は詳細自身にIDが付くケースを混在させる。
+  page.details[1].parentElement.dataset=page.summaries[kind==='reversed-ids'?1:0].dataset
+  page.details[0].dataset=page.summaries[kind==='reversed-ids'?0:1].dataset
+  if(kind==='time'){
+   const head=page.details[1].parentElement.querySelector(':scope > .summary-area > .route-summary')
+   const original=head.querySelector
+   head.querySelector=s=>s==='.departure-arrival-time'?{textContent:'08:52→09:25'}:original(s)
+  }
+  await browser.tick(5000)
+  if(kind==='valid'){
+   assert.deepEqual(page.replaced,[app])
+   assert.deepEqual(browser.tab[key].choices.map(c=>c.places[1]),['金山','名鉄名古屋'])
+   continue
+  }
+  page.click(page.summaries[0])
+  await browser.tick(1000)
+  assert.deepEqual(page.replaced,[],kind)
+  assert.equal(browser.tab[key].choices,undefined,kind)
+  assert.equal(browser.tab[key].text,undefined,kind)
+ }
+})
+
+test('同時刻同額の手選択では乗換駅を使い、特定できない別便を順番で選ばない',async()=>{
+ for(const twin of [false,true]){
+  const {browser,page}=await startAuto()
+  mobileResults(page,{twin,sameFare:true})
+  page.click(page.summaries[0])
+  await browser.tick(5000)
+  if(twin){
+   assert.deepEqual(page.replaced,[])
+   assert.equal(browser.tab[key].text,undefined)
+  }else{
+   assert.deepEqual(page.replaced,[app])
+   assert.match(browser.tab[key].text,/\n金山\n/)
+   assert.doesNotMatch(browser.tab[key].text,/名鉄名古屋/)
+  }
+ }
+})
+
+test('全角数字と空白のある運賃も照合時・表示時に同じ金額になる',async()=>{
+ const {browser,page}=await startAuto()
+ mobileResults(page)
+ const item=page.summaries[0],read=item.querySelector
+ item.querySelector=s=>s==='.price'?{innerText:'６１０ 円 |',textContent:'６１０ 円 |'}:read(s)
+ await browser.tick(500)
+ assert.deepEqual(page.replaced,[app])
+ assert.equal(browser.tab[key].choices[0].price,'610円')
+})
+test('候補を一度読み戻した後に保存内容が変わったら自動で戻らない',async()=>{
+ const {browser,page}=await startAuto()
+ mobileResults(page)
+ await browser.tick(250)
+ browser.tab[key].choices[0].text='別の内容'
+ await browser.tick(300)
+ assert.deepEqual(page.replaced,[])
+})
