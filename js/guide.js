@@ -37,6 +37,13 @@ export function subwayExitWay(gate,origin,number,elevator){
  return {gate,steps}
 }
 
+// 位置の記録が無い出口を地図上の駅中心と混同しない。
+export function walkingStart(info,station){
+ if(info.origin||info.way?.direct||info.way?.center||
+    !Number.isFinite(station?.lat)||!Number.isFinite(station.lon))return info
+ return {...info,origin:station,label:station.name+'駅付近',estimated:true}
+}
+
 export function gateApproach(platform,dir,gateName,board,reportedSide){
  if(board?.spot){
   const {out,step,by=['st']}=board.spot
@@ -97,11 +104,17 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,ex
   reason=transfer.line+'への乗りかえが近い'
  }else if(gateName){
   gate=gates.find(g=>g.name===gateName)
+  if(!gate)return
   doors=gate?.[dir]
   reason=(exit?'駅の'+exit+'番出口に通じる':'')+gateName+'が近い'
  }else if(exit){
   gate=exitGate(platform,dir,exit)
   if(gate){doors=gate[dir];reason='駅の'+exit+'番出口に通じる'+gate.name+'が近い'}
+ }
+ // 改札が一つなら、改札別の階段の表から漏れたホームのEVも候補にできる。
+ if(elevator&&gateName&&gate&&gates.length===1){
+  const lifts=platform[dir].filter(x=>x.by.includes('ev')).map(x=>x.door)
+  if(lifts.length)doors=lifts
  }
  if(!doors?.length&&(gateName||gate||target)){
   const stairs=platform[dir].filter(x=>x.by.includes('st')||x.by.includes('es')).map(x=>x.door)
@@ -130,7 +143,8 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,ex
  const lift=elevator&&by(door,'ev')
  if(!reason)reason=lift?'エレベーターの近く':'階段・エスカレーターの近く'
  else if(lift)reason+='（エレベーターの近く）'
- return {...platformWalk(platform,dir,gate,door),...(approximate?{approximate}:{}),door,second,car:Math.ceil(door/doorsPerCar),doorsPerCar,doorsPerTrain,reason}
+ const approach=lift&&gateName?{liftNote:'ホームのエレベーターで'+gateName+'へ'}:platformWalk(platform,dir,gate,door)
+ return {...approach,...(approximate?{approximate}:{}),door,second,car:Math.ceil(door/doorsPerCar),doorsPerCar,doorsPerTrain,reason}
 }
 
 // 出口の網羅性は駅全体で判定する。乗り口は降りるホームの情報だけを使う。

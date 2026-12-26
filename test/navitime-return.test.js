@@ -10,60 +10,265 @@ const app='https://yoshihideyamada-cmd.github.io/nagoya-norikae/'
 const navitime='https://www.navitime.co.jp/transfer/searchlist'
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 
-test('Safariへ戻ったときだけ最後に自分で選んだ経路を一度取り込む',async()=>{
- let tab={}
- const summaries=['09','10'].map(hour=>({
-  hour,matches:()=>false,closest(){return this},
-  querySelector:()=>({textContent:`${hour}:03→${hour}:12`})
- }))
- const stop=(time,place)=>({
-  matches:selector=>selector.includes('.stop'),
-  querySelector:selector=>({innerText:selector==='.place'?place:time})
- })
- const details=summaries.map(({hour})=>({children:[
-  stop(hour+':03発','名古屋'),
-  {innerText:'名古屋市営東山線',matches:selector=>selector.includes('.vehicle')},
-  stop(hour+':12着','栄')
- ]}))
- function load(url,session=new Map()){
-  const location=new URL(url),events=new Map(),window=new EventTarget()
+const otherId='87654321-1234-1234-1234-123456789012'
+
+// 1つのSafariタブ上でのページ遷移を再現。GMとsessionStorageは遷移後も共有する。
+function safari(){
+ let now=100000
+ const timers=[],session=new Map()
+ const env={tab:{keep:'他の設定'},session,failSave:false}
+ async function tick(ms=0){
+  const end=now+ms
+  await flush()
+  for(;;){
+   timers.sort((a,b)=>a.at-b.at)
+   if(!timers.length||timers[0].at>end)break
+   const {at,fn}=timers.shift()
+   now=at
+   fn()
+   await flush()
+  }
+  now=end
+ }
+ function load(url,storage=session){
+  const location=new URL(url),events=new Map(),window=new EventTarget(),replaced=[]
+  const page={location,window,replaced}
   location.assign=href=>{location.href=href}
+  location.replace=href=>{
+   if(page.block==='throw')throw Error('navigation blocked')
+   if(page.block==='ignore')return
+   location.href=new URL(href,location).href
+   replaced.push(location.href)
+  }
+  const summaries=['09','10'].map(hour=>({
+   hour,matches:()=>false,
+   times:{textContent:hour+':03→'+hour+':12'},
+   querySelector(){return this.times}
+  }))
+  const tabs=summaries.map(()=>{
+   const parentElement={querySelectorAll:()=>items}
+   const items=summaries.map(()=>({matches:s=>s==='.js-route-tab',parentElement}))
+   return items
+  })
+  const stop=(time,place)=>({
+   matches:selector=>selector.includes('.stop'),
+   querySelector:selector=>({innerText:selector==='.place'?place:time})
+  })
+  const details=summaries.map(({hour})=>({children:[
+   stop(hour+':03 発','名古屋'),
+   {innerText:'名古屋市営東山線',matches:selector=>selector.includes('.vehicle')},
+   stop(hour+':12 着','栄')
+  ]}))
+  const elements=new Map()
   const document={documentElement:{dataset:{}},
    addEventListener:(name,listener)=>events.set(name,listener),
-   querySelectorAll:selector=>selector.includes('route-detail')?details:summaries}
+   querySelectorAll:selector=>selector.includes('route-detail')?details:
+    selector==='.js-route-tab'?tabs.flat():summaries,
+   body:{append:element=>elements.set(element.id,element)},
+   getElementById:id=>elements.get(id),
+   createElement:tag=>({
+    tag,style:{},children:[],setAttribute(k,v){this[k]=v},
+    remove(){elements.delete(this.id)},
+    append(element){this.children.push(element)},
+    set textContent(value){this.text=value;this.children=[]},
+    get textContent(){return this.text}
+   })}
   vm.runInNewContext(source,{location,window,document,URL,crypto:{randomUUID:()=>id},
-   sessionStorage:{getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},
-   GM:{getTab:async()=>tab,saveTab:async value=>{tab=value}},Event,setTimeout:setImmediate})
-  return {location,events,window,document}
+   sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+   GM:{getTab:async()=>structuredClone(env.tab),saveTab:async value=>{
+    if(env.failSave===true||env.failSave==='route'&&value[key]?.text)throw Error('storage unavailable')
+    env.tab=structuredClone(value)
+   }},
+   Event,Date:{now:()=>now},setTimeout:(fn,delay)=>timers.push({fn,at:now+delay})})
+  function click(item,extra={}){
+   let prevented=false
+   events.get('click')({isTrusted:true,button:0,target:{closest:()=>item},preventDefault(){prevented=true},...extra})
+   return prevented
+  }
+  return Object.assign(page,{summaries,tabs,details,click,dataset:document.documentElement.dataset,
+   show:()=>window.dispatchEvent(new Event('pageshow')),notice:()=>elements.get('nagoya-route-status')})
  }
- const pending=new Map()
- const original=load(app,pending)
- let prevented=false
- original.events.get('click')({isTrusted:true,button:0,target:{closest:()=>({href:navitime})},preventDefault(){prevented=true}})
- await flush()
- assert.equal(prevented,true)
+ return Object.assign(env,{load,tick,start:(ttl=60000)=>{
+  session.set(key,id)
+  env.tab[key]={id,expires:now+ttl}
+  return load(navitime+'?returnTo=https%3A%2F%2Fexample.org%2F')
+ }})
+}
+
+test('一覧から選んだ経路は公開先へ同じタブで自動復帰し、pageshowや再読込で二重受信しない',async()=>{
+ const browser=safari(),original=browser.load(app)
+ assert.equal(original.dataset.nagoyaAutoReturn,'ready')
+ assert.equal(original.click({href:'https://example.org/transfer/searchlist'}),false)
+ assert.equal(original.click({href:navitime}),true)
+ await browser.tick()
  assert.equal(original.location.href,navitime)
- assert.equal(pending.get(key),id)
- const results=load(navitime)
- await flush()
- const click=results.events.get('click')
- click({isTrusted:false,target:summaries[1]})
- await flush()
- assert.equal(tab[key].text,undefined)
- click({isTrusted:true,target:summaries[0]})
- click({isTrusted:true,target:summaries[1]})
- await flush()
- assert.match(tab[key].text,/^10:03発/)
- const unrelated=load(app,new Map([[key,'87654321-1234-1234-1234-123456789012']]))
- await flush()
- assert.equal(unrelated.location.hash,'')
- assert.ok(tab[key])
+ assert.equal(browser.session.get(key),id)
+ assert.equal(browser.tab[key].id,id)
+ const page=browser.load(navitime+'?returnTo=https%3A%2F%2Fexample.org%2F')
+ page.click(page.summaries[0])
+ await browser.tick(499)
+ assert.deepEqual(page.replaced,[])
+ assert.match(page.notice().textContent,/反映中/)
+ assert.equal(page.notice().style.pointerEvents,'none')
+ await browser.tick(1)
+ assert.deepEqual(page.replaced,[app])
+ const returned=browser.load(page.location.href)
+ returned.show()
+ returned.show()
+ await browser.tick()
+ assert.equal(returned.replaced.length,1)
+ assert.equal(decodeURIComponent(returned.location.hash),'#t=09:03 発\n名古屋\n名古屋市営東山線\n09:12 着\n栄')
+ assert.equal(returned.dataset.nagoyaNavitimeImport,'pending')
+ assert.equal(browser.session.has(key),false)
+ assert.deepEqual(browser.tab,{keep:'他の設定'})
+ returned.location.hash=''
+ returned.show()
+ const reload=browser.load(app)
+ await browser.tick(1000)
+ assert.equal(returned.replaced.length,1)
+ assert.deepEqual(reload.replaced,[])
+})
+
+test('複数ある詳細タブ列から連打や選び直しをしても最後に選んだ1件だけで戻る',async()=>{
+ const browser=safari(),page=browser.start()
+ for(const extra of [{isTrusted:false},{button:1},{metaKey:true},{ctrlKey:true},{shiftKey:true},{altKey:true}])
+  page.click(page.summaries[0],extra)
+ await browser.tick(1000)
+ assert.equal(browser.tab[key].text,undefined)
+ assert.deepEqual(page.replaced,[])
+ page.click(page.tabs[0][0])
+ await browser.tick(400)
+ assert.match(browser.tab[key].text,/^09:03/)
+ page.click(page.tabs[1][0])
+ page.click(page.tabs[1][1])
+ await browser.tick(100)
+ assert.deepEqual(page.replaced,[])
+ assert.match(browser.tab[key].text,/^10:03/)
+ await browser.tick(400)
+ assert.deepEqual(page.replaced,[app])
+})
+
+test('詳細の時刻や一覧件数が異なると保存済みの旧経路を取り消し、勝手に戻らない',async()=>{
+ for(const mismatch of [
+  page=>{page.summaries[1].times.textContent='10:03→10:13'},
+  page=>{page.summaries[1].times.textContent='10:04→10:12'},
+  page=>{page.summaries[1].times.textContent='0:03→0:12'},
+  page=>{page.details.pop()},
+  page=>{page.details[1].children[1].innerText='あ'.repeat(20001)}
+ ]){
+  const browser=safari(),page=browser.start()
+  page.click(page.summaries[0])
+  await browser.tick(100)
+  mismatch(page)
+  page.click(page.summaries[1])
+  await browser.tick(1000)
+  assert.deepEqual(page.replaced,[])
+  assert.equal(browser.tab[key].text,undefined)
+  assert.match(page.notice().textContent,/経路を確認できません/)
+ }
+})
+
+test('詳細欄が遅れて表示されても照合してから復帰する',async()=>{
+ const browser=safari(),page=browser.start()
+ const detail=page.details.pop()
+ page.click(page.tabs[1][1])
+ await browser.tick(200)
+ assert.equal(browser.tab[key].text,undefined)
+ page.details.push(detail)
+ await browser.tick(600)
+ assert.match(browser.tab[key].text,/^10:03/)
+ assert.deepEqual(page.replaced,[app])
+})
+
+test('時刻の先頭ゼロの有無は許容し、Safariの戻る操作が先なら自動遷移を重ねない',async()=>{
+ const browser=safari(),original=browser.load(app)
+ original.click({href:navitime})
+ await browser.tick()
+ const page=browser.load(navitime)
+ page.summaries[0].times.textContent='9:03 → 9:12'
+ page.click(page.summaries[0])
+ await browser.tick(100)
  original.location.href=app
- original.window.dispatchEvent(new Event('pageshow'))
- await flush()
- assert.match(decodeURIComponent(original.location.hash),/^#t=10:03発\n名古屋[\s\S]+10:12着\n栄$/)
- assert.equal(pending.has(key),false)
- assert.equal(tab[key],undefined)
+ original.show()
+ await browser.tick(500)
+ assert.match(decodeURIComponent(original.location.hash),/^#t=09:03/)
+ assert.deepEqual(page.replaced,[])
+ assert.equal(browser.tab[key],undefined)
+})
+
+test('有効期限・検索ID・保存した本文を再確認し、古い選択では戻らない',async()=>{
+ for(const ttl of [-1,0,200]){
+  const browser=safari(),page=browser.start(ttl)
+  page.click(page.summaries[0])
+  await browser.tick(1000)
+  assert.deepEqual(page.replaced,[])
+  const returned=browser.load(app)
+  await browser.tick(1000)
+  assert.deepEqual(returned.replaced,[])
+ }
+ for(const change of [{id:otherId},{text:'別の経路'}]){
+  const browser=safari(),page=browser.start()
+  page.click(page.summaries[0])
+  await browser.tick(100)
+  Object.assign(browser.tab[key],change)
+  await browser.tick(1000)
+  assert.deepEqual(page.replaced,[])
+ }
+})
+
+test('保存失敗では自動復帰せず、選び直した後で正常に戻れる',async()=>{
+ const browser=safari(),page=browser.start()
+ browser.failSave=true
+ page.click(page.summaries[0])
+ await browser.tick(1000)
+ assert.equal(browser.tab[key].text,undefined)
+ assert.match(page.notice().textContent,/保存できません/)
+ assert.deepEqual(page.replaced,[])
+ browser.failSave=false
+ page.click(page.summaries[1])
+ await browser.tick(500)
+ assert.deepEqual(page.replaced,[app])
+ assert.match(browser.tab[key].text,/^10:03/)
+})
+
+test('選び直し後の本文が書き込めないとき、手動で戻っても旧経路を取り込まない',async()=>{
+ const browser=safari(),page=browser.start()
+ page.click(page.summaries[0])
+ await browser.tick(100)
+ assert.match(browser.tab[key].text,/^09:03/)
+ browser.failSave='route'
+ page.click(page.summaries[1])
+ await browser.tick(1000)
+ assert.match(page.notice().textContent,/保存できません/)
+ assert.deepEqual(page.replaced,[])
+ assert.equal(browser.tab[key].text,undefined)
+ const returned=browser.load(app)
+ await browser.tick(1000)
+ assert.deepEqual(returned.replaced,[])
+})
+
+test('自動復帰が止まった場合は固定のリンクから復帰でき、別タブ・他の共有内容を上書きしない',async()=>{
+ for(const block of ['throw','ignore']){
+  const browser=safari(),page=browser.start()
+  page.block=block
+  page.click(page.summaries[0])
+  await browser.tick(3000)
+  const [link]=page.notice().children
+  assert.equal(page.notice().style.pointerEvents,'auto')
+  assert.equal(link.tag,'a')
+  assert.equal(link.href,app)
+  assert.deepEqual(page.replaced,[])
+  const unrelated=browser.load(app,new Map([[key,otherId]]))
+  const shared=browser.load(app+'#t=manual')
+  await browser.tick(1000)
+  assert.deepEqual(unrelated.replaced,[])
+  assert.equal(shared.location.hash,'#t=manual')
+  assert.equal(browser.tab[key].id,id)
+  const resumed=browser.load(link.href)
+  await browser.tick()
+  assert.match(decodeURIComponent(resumed.location.hash),/^#t=09:03/)
+  assert.equal(browser.tab[key],undefined)
+ }
 })
 
 test('未照合のバス停は同名の鉄道駅・遠方・別事業者を避け、候補が競合したら検索を確定しない',async()=>{

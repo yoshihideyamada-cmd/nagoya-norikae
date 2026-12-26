@@ -80,8 +80,17 @@ test('通行時間、直結と駅出口の選択、閉鎖時だけの注意',()=
  }
  assert(lookup('ミッドランド',720,nagoya).direct)
  assert(!lookup('ミッドランド',1330,nagoya).direct)
- assert.equal(lookup('ミッドランド',1330,nagoya).exit.ref,'G2')
- assert.equal(lookup('ミッドランド',1420,nagoya).number,'4')
+ // 南改札に近い7番出口を収録。地下直結が閉まった後はこちらが最短。
+ for(const t of [1330,1420]){
+  const way=lookup('ミッドランド',t,nagoya)
+  assert.equal(way.number,'7')
+  assert.equal(way.gate,'南改札口')
+ }
+ const exits={...guide.exits.名古屋}
+ delete exits[7]
+ const alternate=underground(data,{...guide,exits:{...guide.exits,名古屋:exits}})
+ assert.equal(alternate.lookup(nagoya,find('ミッドランド'),1330).exit.ref,'G2')
+ assert.equal(alternate.lookup(nagoya,find('ミッドランド'),1420).number,'4')
  assert(!lookup('ミッドランド',1330,nagoya).steps.join().includes('undefined'))
  const point=data.nodes['出口サカエチカS6b']
  const way=graph.lookup(sakae,point,1330)

@@ -13,6 +13,7 @@ test('実際の乗換NAVITIMEで、徒歩後の着時刻と駅名のない発時
  assert.deepEqual(errors,[])
  assert.deepEqual(nodes.map(n=>[n.name,n.time]),[['金山','16:03'],['自由ヶ丘','16:31'],['地下鉄自由ケ丘','16:36'],['光ケ丘','16:42']])
  assert.equal(nodes[0].hint.line,'名城線')
+ assert.equal(nodes[0].door,'左')
  assert.match(nodes[1].raw,/徒歩/)
  assert.equal(nodes[2].arrival,'16:35')
  assert.equal(nodes[2].platform,'1番のりば')
@@ -162,4 +163,69 @@ test('ウェブ版の駅間徒歩を乗換回数に加えない',()=>{
  assert.equal(label,'08:10 → 08:43 乗換1回')
  assert.match(nodes[1].raw,/徒歩/)
  assert.deepEqual(nodes.map(n=>n.station.name),['太田川','名鉄名古屋','名古屋','栄'])
+})
+
+test('ヶ・ケ・がの表記を鉄道駅の候補に入れ、鉄道区間は正式名で案内する',()=>{
+ for(const g of net.stations.filter(g=>/[ヶケが]/.test(g.name))){
+  for(const c of ['ヶ','ケ','が']){
+   const name=g.name.replace(/[ヶケが]/g,c)
+   assert.ok(parse(name+'→徒歩→目的地').nodes[0].candidates.includes(g),name)
+  }
+ }
+ for(const name of ['自由ヶ丘','自由ケ丘','自由が丘']){
+  for(const route of [
+   '19:40 発 栄 名古屋市営名城線右回り 20:04 着 20:04 発 '+name+' 徒歩 20:19 着 光ケ丘',
+   '▽19:40発【栄】\n｜地下鉄名城線右回り\n△20:04着【'+name+'（愛知県）】\n｜徒歩\n▼20:19着【光ケ丘】',
+   '栄→名城線右回り→'+name+'→徒歩→光ケ丘',
+   '栄駅 名城線右回り '+name+'駅'
+  ]){
+   const {nodes,errors}=parse(route)
+   assert.deepEqual(errors,[],route)
+   assert.equal(nodes[1].station.name,'自由ヶ丘',route)
+   assert.equal(nodes[0].hint.dir,'up',route)
+  }
+ }
+})
+
+test('正式表記優先。異なる駅の別表記が一致しても県・路線の根拠なしには決めない',()=>{
+ const a={name:'南ヶ丘',pref:'愛知県'},b={name:'南が丘',pref:'三重県'}
+ const local={...net,stations:[a,b]}
+ const end=name=>parseItinerary('出発地→徒歩→'+name,local).nodes[1]
+ assert.equal(end('南ヶ丘').station,a)
+ assert.equal(end('南が丘').station,b)
+ assert.equal(end('南ケ丘').station,undefined)
+ assert.deepEqual(end('南ケ丘').candidates,[a,b])
+ assert.equal(end('南ケ丘（三重県）').station,b)
+})
+
+test('徒歩だけでも出発地・経由地・到着地を保持し、停留所の駅を削らない',()=>{
+ const local={...net,busStops:[{name:'南ケ丘'},{name:'名古屋駅'},{name:'JR岡崎駅'}]}
+ for(const text of [
+  '南ケ丘→徒歩→名古屋駅→徒歩→JR岡崎駅',
+  '10:00 発 南ケ丘 徒歩 10:05 着 10:05 発 名古屋駅 徒歩 10:10 着 JR岡崎駅',
+  '【乗換】なし\n▽10:00発【南ケ丘】\n｜徒歩\n△10:05着【名古屋駅】\n｜徒歩\n▼10:10着【JR岡崎駅】'
+ ]){
+  const {nodes,errors}=parseItinerary(text,local)
+  assert.deepEqual(errors,[])
+  assert.deepEqual(nodes.map(n=>n.name),['南ケ丘','名古屋駅','JR岡崎駅'])
+  assert.ok(nodes.every(n=>!n.station))
+  assert.ok(nodes.slice(0,-1).every(n=>n.raw.includes('徒歩')))
+ }
+ const {nodes}=parseItinerary('名古屋駅→市バス→南ケ丘→徒歩→自由ケ丘→名城線左回り→栄',local)
+ assert.equal(nodes[0].busFrom,'名古屋駅')
+ assert.equal(nodes[1].station,undefined)
+ assert.equal(nodes[2].station.name,'自由ヶ丘')
+ assert.equal(parseItinerary('名古屋駅→東山線→栄駅',local).nodes[0].station.name,'名古屋')
+})
+
+test('末尾が「駅」の収録停留所をすべてバス降車・徒歩到着の両方で照合できる',()=>{
+ const {stops}=JSON.parse(readFileSync('data/bus-stops.json','utf8'))
+ const busStops=stops.map(([name])=>({name})).filter(s=>s.name.endsWith('駅'))
+ assert.ok(busStops.length)
+ for(const {name} of busStops)for(const mode of ['市バス','徒歩']){
+  const {nodes}=parseItinerary('出発地→'+mode+'→'+name,{...net,busStops})
+  assert.equal(nodes[1].label,name)
+  assert.equal(nodes[1].name,name)
+  assert.equal(nodes[1].station,undefined)
+ }
 })

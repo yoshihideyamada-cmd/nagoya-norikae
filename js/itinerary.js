@@ -11,6 +11,34 @@ const last=(s,re)=>[...s.matchAll(re)].at(-1)?.[0]
 const unsupported=s=>/バス|新幹線|リニモ|あおなみ線|ゆとりーとライン|[一-龥ぁ-んァ-ヶa-zA-Z]+線/.test(s.replace(platform,''))
 const warning='ここが読み取れませんでした'
 const otherMode=/徒歩|新幹線|フェリー|船舶|船便|船(?=\s|$)|リニモ|あおなみ線/
+// 正式表記が存在する場合はそれを優先し、別表記で同名になる駅も候補のまま残す。
+function stationNames(stations){
+ const names=new Map()
+ for(const g of stations){
+  const name=g.name.normalize('NFKC')
+  if(!names.has(name))names.set(name,[])
+  names.get(name).push(g)
+ }
+ const variants=new Map()
+ for(const [name,stations] of names){
+  if(!/[ヶケが]/.test(name))continue
+  const forms=[...name].reduce((prefixes,c)=>/[ヶケが]/.test(c)
+   ?prefixes.flatMap(p=>['ヶ','ケ','が'].map(k=>p+k)):prefixes.map(p=>p+c),[''])
+  for(const form of forms)if(!names.has(form)){
+   if(!variants.has(form))variants.set(form,[])
+   variants.get(form).push(...stations)
+  }
+ }
+ return new Map([...names,...variants])
+}
+function stationNode(names,label){
+ const text=label.normalize('NFKC')
+ const pref=text.match(/\(([^()]+県)\)$/)?.[1]
+ const place=text.replace(/\([^()]+県\)$/,'')
+ const name=place.replace(/駅$/,'')
+ const candidates=(names.get(name)||[]).filter(g=>!pref||!g.pref||g.pref===pref)
+ return {name:candidates.length?name:place,label,candidates}
+}
 function trainHint(body,lines){
  const op=body.match(/名鉄(?!バス)|近鉄|JR|地下鉄/)?.[0]
  const line=[...lines.keys()].sort((a,b)=>b.length-a.length).find(k=>body.includes(k))
@@ -61,9 +89,9 @@ function navitime(text,net,names,lines){
    }
    continue
   }
-  const pref=station.match(/\(([^()]+県)\)$/)?.[1]
-  const name=station.replace(/\([^()]+県\)$/,'').replace(/駅$/,'')
-  if(prior?.name===name&&departure&&prior.kind==='着'&&!rows.slice(start+1,i).some(s=>s.includes('徒歩'))){
+  const node=stationNode(names,station)
+  const same=prior&&(prior.name===node.name||node.candidates.length===1&&prior.candidates.length===1&&node.candidates[0]===prior.candidates[0])
+  if(same&&departure&&prior.kind==='着'&&!rows.slice(start+1,i).some(s=>s.includes('徒歩'))){
    prior.label=station
    prior.arrival=prior.time
    prior.time=departure
@@ -76,18 +104,19 @@ function navitime(text,net,names,lines){
    prior.hint={...trainHint(body,lines),navitime:true}
    const {op,line}=prior.hint
    prior.service=body.match(/快速特急|快速急行|特別快速|新快速|区間快速|特急|急行|準急|普通|快速|各駅停車/)?.[0]
+   prior.door=body.match(/ドア\s*:\s*([左右])が開く/)?.[1]||body.match(/([左右])側?のドアが開きます/)?.[1]
    prior.arrivalPlatform=body.match(/(\d+(?:・\d+)*番ホーム)に到着/)?.[1]||(!departure&&row.match(platform)?.[0])
    prior.platform=rows[start].match(platform)?.[0]||body.replace(/\d+(?:・\d+)*番ホームに到着/,'').match(platform)?.[0]
    prior.bound=body.split(/\s+/).find(s=>/行き?$/.test(s)&&!/急行$/.test(s))
    prior.original=raw.slice(start,i+1).join(text.includes('\r\n')?'\r\n':'\n')
    if(busSegment(prior,body,net)||terminalAt(net,prior.name)||otherMode.test(body)||!op&&!line&&unsupported(body))prior.raw=prior.original
   }
-  nodes.push({name,label:station,candidates:(names.get(name)||[]).filter(g=>!pref||!g.pref||g.pref===pref),
-   time:departure||arrival,arrival:departure?arrival:undefined,kind:departure?'発':'着'})
+  nodes.push({...node,time:departure||arrival,arrival:departure?arrival:undefined,kind:departure?'発':'着'})
   start=i
  }
  if(!nodes.length)return
- if(count&&nodes.slice(0,-1).filter(n=>!n.raw?.includes('徒歩')).length!==(count==='なし'?1:parseInt(count,10)+1))errors.push('読み取りが合っているか確かめてください')
+ const changes=Math.max(0,nodes.slice(0,-1).filter(n=>!n.raw?.includes('徒歩')).length-1)
+ if(count&&changes!==(count==='なし'?0:parseInt(count,10)))errors.push('読み取りが合っているか確かめてください')
  return resolve(nodes,errors,net)
 }
 
@@ -100,10 +129,7 @@ function webRoutes(text,net,names,lines){
  const lineNames=[...lines.keys()].sort((a,b)=>b.length-a.length)
  let nodes=[]
  function station(label,time,kind){
-  const pref=label.match(/\(([^()]+県)\)$/)?.[1]
-  const name=label.replace(/\([^()]+県\)$/,'').replace(/駅$/,'')
-  const candidates=(names.get(name)||[]).filter(g=>!pref||!g.pref||g.pref===pref)
-  return {name,label,candidates,time,kind}
+  return {...stationNode(names,label),time,kind}
  }
  for(const [i,start] of events.entries()){
   const end=events[i+1],next=events[i+2]
@@ -162,12 +188,7 @@ function webRoutes(text,net,names,lines){
 
 // 行番号と文字位置を残し、駅の間の記述だけをその区間の手掛かりにする。
 export function parseItinerary(text,net){
- const names=new Map(),lines=new Map()
- for(const g of net.stations){
-  const name=g.name.normalize('NFKC')
-  if(!names.has(name))names.set(name,[])
-  names.get(name).push(g)
- }
+ const names=stationNames(net.stations),lines=new Map()
  for(const r of net.routes)for(const key of r.name.split('・')){
   lines.set(key,r.name)
   if(r.op==='JR')lines.set(key.replace(/線$/,'本線'),r.name)
@@ -184,8 +205,8 @@ export function parseItinerary(text,net){
  if(parts.length>=3&&parts.length%2===1){
   const nodes=[]
   for(let i=0;i<parts.length;i+=2){
-   const label=parts[i],name=label.normalize('NFKC').replace(/\([^()]+県\)$/,'').replace(/駅$/,''),segment=parts[i+1]
-   const node={name,label,candidates:names.get(name)||[]}
+   const segment=parts[i+1]
+   const node=stationNode(names,parts[i])
    if(segment){
     const body=segment.normalize('NFKC')
     node.hint=trainHint(body,lines)
@@ -194,7 +215,8 @@ export function parseItinerary(text,net){
    }
    nodes.push(node)
   }
-  if(nodes.some(n=>n.busFrom)||nodes.some(n=>n.raw?.includes('徒歩'))&&nodes.some(n=>n.hint?.line))return resolve(nodes,[],net)
+  if(nodes.some(n=>n.busFrom)||nodes.some(n=>n.raw?.includes('徒歩'))&&
+    (nodes.some(n=>n.hint?.line)||nodes.slice(0,-1).every(n=>n.raw?.includes('徒歩'))))return resolve(nodes,[],net)
  }
  const terminals=(net.terminals||[]).flatMap(t=>[t.name,...t.aliases]).map(s=>s.normalize('NFKC'))
  const token=new RegExp('(?:名鉄|近鉄)?('+longest(lines.keys())+')|('+longest([...terminals,...names.keys()])+')(?:駅)?(?:\\(([^)]+県)\\))?|([一-龥ぁ-んァ-ヶA-Za-z]+駅)','g')
@@ -324,6 +346,17 @@ function resolve(nodes,errors,net){
  for(const [i,n] of nodes.entries()){
   if(hasRide&&n.original&&!n.raw&&!readable[i])n.raw=n.original
   delete n.original
+ }
+ // 徒歩・バスだけで接続する停留所を、表記の似た別の鉄道駅に置き換えない。
+ for(const [i,n] of nodes.entries()){
+  const prev=nodes[i-1]
+  if(!n.label||prev&&!prev.raw||nodes[i+1]&&!n.raw)continue
+  const place=n.label.normalize('NFKC').replace(/\([^()]+県\)$/,'')
+  const alias=n.candidates.length&&!n.candidates.some(g=>g.name.normalize('NFKC')===place)
+  if(n.busFrom||prev?.busFrom||alias&&net.busStops?.some(s=>s.name===place)){
+   n.name=place
+   n.candidates=[]
+  }
  }
  // 前後どちらかに絞り込みの根拠がある場合だけ候補を減らす。
  for(let pass=0;pass<2;pass++)for(const [i,node] of nodes.entries()){

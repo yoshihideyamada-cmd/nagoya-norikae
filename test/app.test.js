@@ -1030,6 +1030,67 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  checkLastWalk()
  await import('../js/app.js?lastWalkResume')
  checkLastWalk()
+ chooseExit('1番出口')
+ await import('../js/app.js?manualExitResume')
+ assert.match(result.text,/徒歩の出発地点　1番出口/)
+ const paths=()=>all(result).filter(e=>e.className==='walkingMapLink').map(e=>{
+  const params=new URL(e.href).searchParams
+  return [params.get('origin'),params.get('destination')]
+ })
+ const hikari='35.17917,136.97646',kibo='35.17899,136.97419',exit2='35.17577,136.96689'
+ const toHikari='栄→名城線右回り→自由が丘→徒歩→光ケ丘'
+ const walks=[
+  [toHikari+'→徒歩→希望ケ丘四丁目',[[exit2,hikari],[hikari,kibo]]],
+  [toHikari+'→市バス 基幹2 猪高車庫行→猪高車庫',[[exit2,hikari]]],
+  ['地下鉄自由ケ丘→市バス 星丘11 星ケ丘行→光ケ丘→徒歩→希望ケ丘四丁目',[[hikari,kibo]]],
+  ['名古屋駅→市バス 基幹2→光ケ丘→徒歩→自由ヶ丘→名城線左回り→栄',[[hikari,'35.17526,136.96673']]],
+  ['光ケ丘→徒歩→希望ケ丘四丁目',[[hikari,kibo]]],
+  ['名古屋→東山線→藤が丘→徒歩→本郷',[['35.18251,137.02139','35.17538,137.01348']]]
+ ]
+ for(const [i,[route,expected]] of walks.entries()){
+  readRoute(route)
+  assert.deepEqual(paths(),expected,route+' '+result.text)
+  assert.doesNotMatch(result.text,/undefined|NaN/)
+  if(route.includes('藤が丘'))assert.match(result.text,/藤が丘駅付近.*出口の位置が未登録/)
+  await import('../js/app.js?walkRestore'+i)
+  assert.deepEqual(paths(),expected,route+' 再読込 '+result.text)
+ }
+ readRoute('栄→東山線→伏見→徒歩→名古屋→桜通線→太閤通')
+ assert.doesNotMatch(result.text,/伏見で乗り換え|伏見.*桜通線の案内板/)
+ assert.match(result.text,/伏見で降りる.*番出口.*名古屋まで徒歩.*名古屋駅で乗る/s)
+ assert.equal(paths()[0][1],'35.17118,136.88391')
+ readRoute('名古屋→東山線→栄→徒歩→東新町')
+ assert.equal(paths()[0][1],'35.16951,136.91457')
+ readRoute('名古屋→東山線→栄→徒歩→未登録の施設')
+ assert.equal(paths()[0][1],'未登録の施設')
+ readRoute('09:00 発 名古屋 名古屋市営東山線 09:05 着 09:05 発 栄 徒歩 09:10 着 サカエチカ')
+ assert.match(result.text,/西改札口を出て「サカエチカ」の案内板/)
+ assert.deepEqual(paths(),[])
+ for(const [i,[text,pattern]] of [
+  ['08:10 発 金山 名古屋市営名城線右回り 3番ホーム 右側のドアが開きます 時刻表 4駅 08:19 着 栄',/3番のりば.*08:19着.*右のドアが開きます降りたら右へ/],
+  ['栄→名城線左回り→金山 4番出口',/南改札口を出る.*T字路で左へ.*4番出口から外へ/],
+  ['伏見→東山線→栄 8番出口',/西改札口を出る.*西改札から出口側へ向いた通路.*8番出口から外へ/]
+ ].entries()){
+  readRoute(text)
+  assert.match(result.text,pattern)
+  await import('../js/app.js?trainRestore'+i)
+  assert.match(result.text,pattern)
+ }
+ $('lift').checked=true
+ readRoute(toHikari)
+ assert.match(result.text,/15番ドア.*ホームのエレベーター.*通路奥のエレベーター/)
+ assert.doesNotMatch(result.text,/階段を上がる|エスカレーター/)
+ $('lift').checked=false
+ document.documentElement={dataset:{nagoyaNavitimeImport:'pending'}}
+ location.hash='#t='+encodeURIComponent(lastWalk)
+ await events.hashchange()
+ assert.match($('status').text,/選んだ経路を反映しました/)
+ checkLastWalk()
+ document.documentElement.dataset.nagoyaNavitimeImport='pending'
+ location.hash='#t='+encodeURIComponent('NAVITIME 09:00 → 09:05 乗換なし')
+ await events.hashchange()
+ assert.doesNotMatch($('status').text,/反映しました/)
+ delete document.documentElement
  $('clear').click()
  const school={name:'愛知中学校',lat:35.17785,lon:136.97646}
  ids.placeInput=new Element()

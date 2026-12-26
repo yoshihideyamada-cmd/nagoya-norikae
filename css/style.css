@@ -138,6 +138,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .transfer .meta{margin:8px 0 0}
 .raw{white-space:pre-wrap;overflow-wrap:anywhere}
 .transfer{font-size:1.25rem;border-top:2px solid var(--line);margin:12px 0 0;padding:12px 0 4px}
+.ride>.transfer:first-child{border-top:0;margin-top:0;padding-top:0}
 .stop,.pin{font-weight:700}.stop svg{fill:currentColor}
 .step details{grid-column:2}
 .step small:has(+.gateDiagram){margin-right:-6px}

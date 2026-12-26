@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         なごや乗りかえ NAVITIME自動取り込み
 // @namespace    https://yoshihideyamada-cmd.github.io/nagoya-norikae/
-// @version      1.5.0
-// @description  バス停を照合し、Safariで選んだ経路をなごや乗りかえに渡します。
+// @version      1.6.0
+// @description  バス停を照合し、経路を選ぶとなごや乗りかえへ自動で戻ります。
 // @match        https://www.navitime.co.jp/transfer/*
 // @match        https://yoshihideyamada-cmd.github.io/nagoya-norikae/*
 // @run-at       document-end
@@ -14,6 +14,7 @@
 ;(function(){
  'use strict'
  const key='nagoya-navitime-return'
+ const app='https://yoshihideyamada-cmd.github.io/nagoya-norikae/'
  const lifetime=30*60*1000
  const valid=id=>typeof id==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -99,33 +100,92 @@
   }else lookupStatus('停留所「'+unmatched.join('・')+'」は一致を確認できませんでした。NAVITIMEで停留所を選んでください。')
   return next
  }
+ function feedback(message,link=false){
+  let notice=document.getElementById('nagoya-route-status')
+  if(!notice){
+   notice=document.createElement('div')
+   notice.id='nagoya-route-status'
+   notice.setAttribute('role','status')
+   notice.style.cssText='position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:12px;right:12px;z-index:2147483647;max-width:420px;margin:auto;background:#15181e;color:white;padding:16px;border-radius:14px;border-left:6px solid #ffc400;box-shadow:0 3px 15px #0005;font:bold 16px/1.5 system-ui;text-align:center'
+   document.body.append(notice)
+  }
+  notice.textContent=message
+  // 遷移中に経路タブを選び直せるよう、通知でタップを遮らない。
+  notice.style.pointerEvents=link?'auto':'none'
+  if(link){
+   const resume=document.createElement('a')
+   resume.href=app
+   resume.textContent='なごや乗りかえに戻る'
+   resume.style.cssText='display:block;color:#ffc400;padding:10px 0'
+   notice.append(resume)
+  }
+  return notice
+ }
+ function selection(item){
+  const summaries=[...document.querySelectorAll('.js-route-summary[data-route-id]')]
+  const details=[...document.querySelectorAll('li.route > .route-detail')]
+  // 詳細のタブ列は経路の数だけ繰り返される。押した列の中で位置を求める。
+  const items=item.matches('.js-route-tab')?[...item.parentElement.querySelectorAll('.js-route-tab')]:summaries
+  const index=items.indexOf(item)
+  if(index<0||items.length!==details.length||summaries.length!==details.length)return
+  const rows=[...details[index].children].filter(row=>row.matches('.stop,.vehicle:not(.last)'))
+  const times=row=>row.querySelector('.time-list')?.innerText.trim()
+  const [from,to]=summaries[index].querySelector('.departure-arrival-time')?.textContent.match(/\d{1,2}:\d{2}/g)||[]
+  const same=(time,expected)=>time?.match(/\d{1,2}:\d{2}/)?.[0].replace(/^0/,'')===expected.replace(/^0/,'')
+  if(!from||!to||rows.length<3||!same(times(rows[0]),from)||!same(times(rows.at(-1)),to))return
+  const parts=[]
+  for(const row of rows){
+   if(row.matches('.stop')){
+    const time=times(row),place=row.querySelector('.place')?.innerText.trim()
+    if(!time||!place)return
+    parts.push(time,place)
+   }else parts.push(row.innerText.trim())
+  }
+  const text=parts.join('\n')
+  if(text.length<=20000&&parts.every(Boolean))return text
+ }
  if(typeof GM==='undefined'||typeof GM.getTab!=='function'||typeof GM.saveTab!=='function')return
  if(location.hostname==='www.navitime.co.jp'&&location.pathname.startsWith('/transfer/')){
-  let writes=GM.getTab().then(tab=>resolveBusStops(tab||{})).catch(()=>({}))
+  const loading=GM.getTab().then(tab=>resolveBusStops(tab||{})).catch(()=>({}))
+  let latest=0,writes=loading
   document.addEventListener('click',event=>{
-   if(!event.isTrusted)return
+   if(!event.isTrusted||event.button>0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return
    const item=event.target.closest?.('.js-route-summary[data-route-id],.js-route-tab')
    if(!item)return
-   const selector=item.matches('.js-route-tab')?'.js-route-tab':'.js-route-summary[data-route-id]'
-   const items=[...document.querySelectorAll(selector)]
-   const details=[...document.querySelectorAll('li.route > .route-detail')]
-   if(items.length!==details.length)return
-   const index=items.indexOf(item)
-   const rows=[...details[index].children].filter(row=>row.matches('.stop,.vehicle:not(.last)'))
-   // 検索一覧と詳細の時刻を照合してから、駅・時刻・移動区間の本文だけを受け渡す。
-   const times=row=>row?.querySelector('.time-list')?.innerText.trim()
-   const summary=document.querySelectorAll('.js-route-summary[data-route-id]')[index]
-   const [from,to]=summary?.querySelector('.departure-arrival-time')?.textContent.match(/\d{1,2}:\d{2}/g)||[]
-   if(!from||!to||!times(rows[0])?.includes(from)||!times(rows.at(-1))?.includes(to))return
-   const text=rows.map(row=>row.matches('.stop')
-    ?[times(row),row.querySelector('.place')?.innerText.trim()].filter(Boolean).join('\n')
-    :row.innerText.trim()).join('\n')
-   if(text.length>20000)return
-   writes=writes.then(async tab=>{
-    const transfer=tab[key]
-    if(!valid(transfer?.id)||transfer.expires<=Date.now())return tab
-    const next={...tab,[key]:{...transfer,text}}
-    try{await GM.saveTab(next);return next}catch{return tab}
+   const attempt=++latest
+   writes=writes.then(async()=>{
+    const initial=(await loading)[key]
+    if(!valid(initial?.id)||!(initial.expires>Date.now())||attempt!==latest)return
+    const tab=await GM.getTab(),transfer=tab?.[key]
+    if(transfer?.id!==initial.id||attempt!==latest)return
+    // NAVITIME が詳細を表示してから照合する。選び直し中の古い結果は使わない。
+    let text=selection(item)
+    if(!text){
+     await pause(250)
+     if(attempt!==latest)return
+     text=selection(item)
+    }
+    if(!text){
+     if(transfer.text)await GM.saveTab({...tab,[key]:{...transfer,text:undefined}})
+     const notice=feedback('経路を確認できませんでした。もう一度選んでください。')
+     setTimeout(()=>{if(attempt===latest)notice.remove()},3500)
+     return
+    }
+    if(transfer.text)await GM.saveTab({...tab,[key]:{...transfer,text:undefined}})
+    await GM.saveTab({...tab,[key]:{...transfer,text}})
+    if(attempt!==latest)return
+    feedback('なごや乗りかえに反映中…')
+    pause(500).then(async()=>{
+     if(attempt!==latest)return
+     const saved=(await GM.getTab())?.[key]
+     if(attempt!==latest||saved?.id!==initial.id||saved.text!==text||!(saved.expires>Date.now()))return
+     // 再検索で履歴が増えても、固定の公開先へ同じタブで戻る。
+     const fallback=()=>{if(attempt===latest)feedback('経路を保存しました。',true)}
+     setTimeout(fallback,2500)
+     try{location.replace(app)}catch{fallback()}
+    }).catch(()=>feedback('経路の保存を確認できませんでした。もう一度選んでください。'))
+   }).catch(()=>{
+    if(attempt===latest)feedback('経路を保存できませんでした。もう一度選んでください。')
    })
   },true)
   return
@@ -133,6 +193,7 @@
  if(!/^\/nagoya-norikae\/(?:index\.html|safari\.html)?$/.test(location.pathname))return
  document.documentElement.dataset.nagoyaNavitime='ready'
  document.documentElement.dataset.nagoyaBusLookup='ready'
+ document.documentElement.dataset.nagoyaAutoReturn='ready'
  window.dispatchEvent(new Event('nagoya-navitime-extension'))
  if(location.pathname.endsWith('/safari.html'))return
  let importing=false,navigating=false
@@ -177,7 +238,8 @@
      await GM.saveTab(next)
      if(location.hash||sessionStorage.getItem(key)!==id)return
      sessionStorage.removeItem(key)
-     location.hash='t='+encodeURIComponent(result.text)
+     document.documentElement.dataset.nagoyaNavitimeImport='pending'
+     location.replace('#t='+encodeURIComponent(result.text))
      return
     }
     await pause(150)

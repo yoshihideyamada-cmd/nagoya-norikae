@@ -1,5 +1,4 @@
 import {trainBand} from './positions.js'
-import {distance} from './places.js'
 
 function svg(tag,attrs,text){
  const node=document.createElementNS('http://www.w3.org/2000/svg',tag)
@@ -18,13 +17,19 @@ export function walkingDiagram(steps,sections,startName,destination){
  const south=Math.min(...points.map(p=>p.lat)),north=Math.max(...points.map(p=>p.lat))
  const dx=(east-west)*lonScale,dy=north-south
  if(!dx&&!dy)return
- const scale=Math.min(272/(dx||Infinity),140/(dy||Infinity))
+ // 真東・真北などの一直線の道は、長さのある軸だけで縮尺を決める。
+ const fitX=dx?250/dx:Infinity,fitY=dy?140/dy:Infinity
+ const scale=Math.min(fitX,fitY)
  // 縦長の経路では、短い横移動も同じ道順のまま追えるよう横幅に余裕を持たせる。
- const horizontalScale=Math.min(272/(dx||Infinity),scale*1.7)
- const project=p=>[160+((p.lon-west)*lonScale-dx/2)*horizontalScale,90+(north-p.lat-dy/2)*scale]
+ const horizontalScale=Math.min(fitX,scale*1.7)
+ const project=p=>[168+((p.lon-west)*lonScale-dx/2)*horizontalScale,90+(north-p.lat-dy/2)*scale]
+ const [x,y]=project(end)
+ // 到着旗（右へ10、上へ15）と①を区別できない周回では地図と手順を優先する。
+ const nearFlag=([cx,cy])=>Math.hypot(Math.max(x-cx,cx-x-10,0),Math.max(y-15-cy,cy-y,0))<10
+ if(nearFlag(project(start)))return
  const map=svg('svg',{viewBox:'0 0 320 180',class:'walkingDiagram',role:'img',
   'aria-label':startName+'から'+destination+'までの概略図。矢印は進行方向、番号は案内の開始地点'})
- map.append(svg('text',{x:16,y:20,class:'walkingNorth'},'↑ 北'))
+ map.append(svg('text',{x:6,y:20,class:'walkingNorth'},'↑ 北'))
  for(const path of paths){
   const trail=path.map(project)
   map.append(svg('polyline',{class:'walkingTrace',points:trail.map(p=>p.join(',')).join(' ')}))
@@ -43,19 +48,18 @@ export function walkingDiagram(steps,sections,startName,destination){
   }
   if(arrow)map.append(arrow)
  }
- const finish=project(end),marks=[]
+ const marks=[]
  for(const [i,step] of sections.entries()){
   if(!step.start)continue
   // 短い区間は番号を省き、別の位置に移して線で結ぶことはしない。
-  const point=i===0?start:paths.find(path=>distance(path[0],step.start)<=2)?.[0]
+  const point=i===0?start:step.path?.[0]
   if(!point)continue
   const [cx,cy]=project(point)
-  if(i&&[...marks,finish].some(([x,y])=>Math.hypot(cx-x,cy-y)<15))continue
+  if(nearFlag([cx,cy])||marks.some(([x,y])=>Math.hypot(cx-x,cy-y)<17))continue
   marks.push([cx,cy])
   map.append(svg('circle',{class:'walkingPoint',cx,cy,r:7.5}),
    svg('text',{class:'walkingNumber',x:cx,y:cy+3.5},String(i+1)))
  }
- const [x,y]=finish
  map.append(svg('path',{class:'walkingFinish',d:'M'+x+' '+y+'v-15l10 3-10 4'}))
  return map
 }

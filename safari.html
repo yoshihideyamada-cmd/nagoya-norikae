@@ -13,7 +13,8 @@
 <header><strong>なごや乗りかえ</strong><a href="./">アプリへ</a></header>
 <main class="about">
 <h1>Safariで経路を自動取り込み</h1>
-<p>iPhoneのSafariで一度設定すると、NAVITIMEで経路を選んで「戻る」だけで案内が出ます。</p>
+<p>NAVITIMEで経路をタップすると、なごや乗りかえに自動で戻って案内が出ます。</p>
+<p><a href="#script">設定済みの方は手順2で更新</a></p>
 <section>
 <h2>1. Userscriptsを有効にする</h2>
 <ol>
@@ -23,10 +24,10 @@
 </ol>
 </section>
 <section>
-<h2>2. 自動取り込みを追加する</h2>
-<p>Ver.1.5でバス停の自動照合を使うには、以前に設定した方もこのスクリプトを入れ直してください。</p>
+<h2 id="script">2. スクリプトを追加・更新する</h2>
+<p>自動で戻るには、Userscriptsで一度だけスクリプトを Ver.1.6.0 に更新します。</p>
 <ol>
-<li><a class="primary" href="./js/navitime.user.js" target="_blank" rel="noopener">インストール用スクリプトを開く</a></li>
+<li><a class="primary" href="./js/navitime.user.js" target="_blank" rel="noopener">スクリプトを開く</a></li>
 <li>開いたページで、Safariのアドレス欄の左にある<strong>ページメニュー → Userscripts</strong>を押し、表示された<strong>Install（インストール）</strong>または<strong>Update（更新）</strong>を押します。Userscriptsがなければ「機能拡張を管理」でオンにします。</li>
 <li>許可を聞かれたら<strong>このサイトで常に許可</strong>を選び、この設定ページに戻って再読み込みします。</li>
 </ol>
@@ -37,9 +38,9 @@
 <ol>
 <li><a href="./">なごや乗りかえをSafariで開く</a>。乗る駅と降りる駅を選び、NAVITIMEを開きます。</li>
 <li>NAVITIMEでも最初の一度だけページメニューからUserscriptsを選び、<strong>このサイトで常に許可</strong>を選びます。そのあと、一覧で使う経路をタップします。</li>
-<li>Safariの<strong>戻る</strong>を押すと、その経路で乗る位置と出口の案内が出ます。</li>
+<li>「なごや乗りかえに反映中…」と出たらそのまま待ちます。自動で戻り「選んだ経路を反映しました」と案内が出ます。</li>
 </ol>
-<p>うまく戻れない場合は、ホーム画面のアイコンから開き直さず、Safariの同じタブで戻ってください。</p>
+<p>自動で切り替わらないときは、画面下部の「なごや乗りかえに戻る」を押してください。表示がない場合はSafariの同じタブで戻れます。</p>
 </section>
 <p>選んだ経路はSafariの同じタブで一時的に保持します。取り込み後に消去されます。</p>
 </main>
