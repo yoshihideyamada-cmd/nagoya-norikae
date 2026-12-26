@@ -7,7 +7,7 @@ import {subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,terminalStand,tr
 import {railGuide,trainBand} from './positions.js'
 import {underground,indoorExitRoute} from './underground.js'
 import {walkingSections,walkingPhoto} from './walking.js'
-import {diagram,gateDiagram,walkingDiagram} from './diagram.js'
+import {diagram,gateDiagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
 import {googleClient,session,outside,bindSearch} from './google.js'
 import {takeShare,shortcutURL} from './shortcut.js'
@@ -1112,8 +1112,6 @@ function arrival(box,info,from){
   }
   holder.replaceChildren()
   const sections=walkingSections(route.steps,info.origin)
-  const diagram=walkingDiagram(sections,route.path)
-  if(diagram)holder.append(diagram)
   const used=new Set()
   const rows=sections.map((step,i)=>{
    const {text,maneuver}=step

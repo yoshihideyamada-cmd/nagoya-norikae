@@ -367,7 +367,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(turns[1].text,/右に曲がる約120m.*地図で確認/)
  assert(turns.every(e=>!e.hidden))
  assert(!all(result).some(e=>e.className==='walkPhotoPreview'))
- assert(all(result).some(e=>e.class==='walkingDiagram'))
+ assert(!all(result).some(e=>e.class==='walkingDiagram'))
  assert.doesNotMatch(result.text,/次の手順|全手順を見る/)
  const corner=new URL(all(turns[1]).find(e=>e.className==='walkPoint').href)
  assert.equal(corner.pathname,'/maps/search/')
