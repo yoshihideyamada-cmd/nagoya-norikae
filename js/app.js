@@ -936,16 +936,6 @@ function showDiagram(box,way){
 function showIndoorStep(box,station,view){
  timeline(box,'walk',view.text)
  const photo=el('figure',null,'indoorView')
- const src=client.indoorPanorama(view)
- if(src){
-  const frame=el('iframe')
-  frame.title=station+'駅 '+view.caption
-  frame.setAttribute('loading','lazy')
-  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin')
-  frame.setAttribute('tabindex','-1')
-  frame.src=src
-  photo.append(frame)
- }
  const caption=el('figcaption')
  const link=el('a','写真を開く','walkPoint')
  link.href='https://www.google.com/maps/@?'+new URLSearchParams({api:1,map_action:'pano',pano:view.pano,heading:view.heading})
@@ -954,6 +944,19 @@ function showIndoorStep(box,station,view){
  caption.append(el('span',view.caption),link)
  photo.append(caption)
  box.append(photo)
+ function addFrame(){
+  const src=client.indoorPanorama(view)
+  if(!src||photo.isConnected===false)return
+  const frame=el('iframe')
+  frame.title=station+'駅 '+view.caption
+  frame.setAttribute('loading','lazy')
+  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin')
+  frame.setAttribute('tabindex','-1')
+  frame.src=src
+  photo.replaceChildren(frame,caption)
+ }
+ if(client.enabled())addFrame()
+ else client.ready.then(addFrame)
 }
 const compass=['北','北東','東','南東','南','南西','西','北西']
 function turnIcon(maneuver,relative){
