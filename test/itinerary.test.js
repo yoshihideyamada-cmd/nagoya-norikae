@@ -229,3 +229,11 @@ test('末尾が「駅」の収録停留所をすべてバス降車・徒歩到�
   assert.equal(nodes[1].station,undefined)
  }
 })
+
+test('常滑・空港線の表記を常滑駅への折り返しと誤認しない',()=>{
+ for(const line of ['名鉄常滑・空港線','名鉄常滑線・空港線']){
+  const {nodes}=parse('聚楽園→'+line+'→金山→名城線右回り→栄')
+  assert.deepEqual(nodes.map(n=>n.name),['聚楽園','金山','栄'])
+  assert.equal(nodes[0].hint.line,'常滑線・空港線')
+ }
+})

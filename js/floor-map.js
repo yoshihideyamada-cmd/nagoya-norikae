@@ -1,3 +1,4 @@
+import {areaMap} from './exit-area.js'
 // 1フロアずつ、壁・通路・線路の上に徒歩経路を描く。向きや曲がり角を自動補間しない。
 const palette={platform:'#ffffff',hall:'#fff5d8',room:'#d3dae2',paid:'#e2f1f9',outside:'#ecf6ed',road:'#bdc9d3',bus:'#d5e3ec'}
 const blue='#006bd7',ink='#172b3d'
@@ -17,6 +18,7 @@ function svg(tag,attrs,text){
  return n
 }
 export function floorMap(p,base='./'){
+ if(p.area)return areaMap(p)
  const {points,h=210,w=340}=p
  const map=svg('svg',{viewBox:p.focus?.join(' ')||'0 0 '+w+' '+h,class:'concourse',role:'img',
   'aria-label':p.floor+'　'+p.start+'から'+p.end+'へ。'+p.title+(p.hint?'。'+p.hint:'')})
@@ -65,7 +67,7 @@ export function floorMap(p,base='./'){
   const pt=[x,y],atStart=same(pt,points[0]),atEnd=same(pt,points.at(-1))
   rect(x-11,y-11,22,22,atEnd?'#ffd324':atStart?blue:'#3b5266',4,atEnd?blue:'#fff')
   add(svg('path',{d:pictograms[type],stroke:atEnd?ink:'white','stroke-width':1.95,fill:'none',
-   transform:'translate('+(x-12)+' '+(y-12)+')'}))
+   transform:'translate('+(x-12)+' '+(y-12)+')'+(p.step==='down'&&type==='stairs'?' rotate(180 12 12)':'')}))
  }
  for(const [x,y,name,size,fill] of p.labels||[])text(x,y,name,size,fill||ink,700,'#ffffffc9')
  for(const [x,y,num,active] of p.stands||[]){

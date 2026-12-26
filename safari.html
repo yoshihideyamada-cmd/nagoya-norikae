@@ -11,38 +11,40 @@
 </head>
 <body>
 <header><strong>なごや乗りかえ</strong><a href="./">アプリへ</a></header>
-<main class="about">
-<h1>Safariで経路を自動取り込み</h1>
-<p>NAVITIMEで経路をタップすると、なごや乗りかえに自動で戻って案内が出ます。</p>
-<p><a href="#script">設定済みの方は手順2で更新</a></p>
-<section>
-<h2>1. Userscriptsを有効にする</h2>
+<main class="about setup">
+<h1>Safariで自動取り込み</h1>
+<p>なごや乗りかえから検索したときだけ、同じタブでNAVITIMEのWeb版が一度開きます。自動で戻ったら、<strong>なごや乗りかえで経路を選びます。</strong></p>
+<section id="script">
+<h2>Userscriptsの設定</h2>
+<p id="safariScriptStatus" role="status">このページではスクリプトを確認できません。iPhoneのSafariで設定してください。</p>
+<div id="safariInstall">
+<details id="safariFirst">
+<summary>初めての方はここから</summary>
 <ol>
-<li><a href="https://apps.apple.com/jp/app/userscripts/id1463298887" target="_blank" rel="noopener noreferrer">App StoreでUserscriptsを入れる</a></li>
-<li>Userscriptsを一度開く。保存先を聞かれたら「このiPhone内」のフォルダを選びます。</li>
-<li>iPhoneの「設定」→「アプリ」→「Safari」→「機能拡張」→「Userscripts」で「機能拡張を許可」をオンにします。</li>
+<li><a href="https://apps.apple.com/jp/app/userscripts/id1463298887" target="_blank" rel="noopener noreferrer">Userscriptsを入れる</a>。一度開き、保存先を聞かれたら「このiPhone内」のフォルダを選びます。</li>
+<li>iPhoneの「設定」→「アプリ」→「Safari」→「機能拡張」で、Userscriptsをオンにします。</li>
 </ol>
+</details>
+<a class="primary" href="./js/navitime.user.js?v=1.7.0" target="_blank" rel="noopener">スクリプト Ver.1.7.0 を開く</a>
+<ol>
+<li>コードが開いたら、アドレス欄の左の<strong>ページメニュー → Userscripts</strong>をタップ。</li>
+<li><strong>Update（更新）</strong>をタップ。初回は<strong>Install（インストール）</strong>です。</li>
+<li>許可を聞かれたら「このサイトで常に許可」を選び、このタブに戻ります。</li>
+</ol>
+<button type="button" id="safariCheck">再読み込みして確認</button>
+</div>
+<a class="primary" id="safariReady" href="./" hidden>なごや乗りかえで検索する</a>
 </section>
 <section>
-<h2 id="script">2. スクリプトを追加・更新する</h2>
-<p>自動で戻るには、Userscriptsで一度だけスクリプトを Ver.1.6.0 に更新します。</p>
-<ol>
-<li><a class="primary" href="./js/navitime.user.js" target="_blank" rel="noopener">スクリプトを開く</a></li>
-<li>開いたページで、Safariのアドレス欄の左にある<strong>ページメニュー → Userscripts</strong>を押し、表示された<strong>Install（インストール）</strong>または<strong>Update（更新）</strong>を押します。Userscriptsがなければ「機能拡張を管理」でオンにします。</li>
-<li>許可を聞かれたら<strong>このサイトで常に許可</strong>を選び、この設定ページに戻って再読み込みします。</li>
-</ol>
-<p id="safariScriptStatus" role="status">スクリプトがこのページで動作すると、ここに「有効」と表示されます。</p>
+<h2>初回はNAVITIMEでも許可</h2>
+<p>乗る駅と降りる駅を選んで「経路を検索」をタップ。Web版が開いたら、ページメニューからUserscriptsを選んで「このサイトで常に許可」をタップし、再読み込みします。</p>
+<details>
+<summary>Web版のまま戻らないとき</summary>
+<p>アプリで経路を選ぶには、検索前に「経路をNAVITIME側で選ぶ」をオフにします。</p>
+<p>候補をまとめて取り込めないときは、Web版の一覧で経路を1件タップしてください。その経路で自動的に戻ります。</p>
+<p>「なごや乗りかえに戻る」が表示されたらタップします。Userscriptsが見当たらないときは、ページメニューの「機能拡張を管理」でオンにしてください。</p>
+</details>
 </section>
-<section>
-<h2>3. いつもの経路で試す</h2>
-<ol>
-<li><a href="./">なごや乗りかえをSafariで開く</a>。乗る駅と降りる駅を選び、NAVITIMEを開きます。</li>
-<li>NAVITIMEでも最初の一度だけページメニューからUserscriptsを選び、<strong>このサイトで常に許可</strong>を選びます。そのあと、一覧で使う経路をタップします。</li>
-<li>「なごや乗りかえに反映中…」と出たらそのまま待ちます。自動で戻り「選んだ経路を反映しました」と案内が出ます。</li>
-</ol>
-<p>自動で切り替わらないときは、画面下部の「なごや乗りかえに戻る」を押してください。表示がない場合はSafariの同じタブで戻れます。</p>
-</section>
-<p>選んだ経路はSafariの同じタブで一時的に保持します。取り込み後に消去されます。</p>
 </main>
 </body>
 </html>

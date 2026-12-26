@@ -33,7 +33,7 @@
 <p>乗換NAVITIMEのWeb版を開くと、出発・到着の駅やバス停のコード、時刻・交通手段・歩く速さ・並び順の検索条件をNAVITIMEに渡します。入力画面を開く場合は照合できた地点の名称も渡します。目的地の施設名や現在地は送りません。</p>
 <p>Safariの拡張スクリプトは、コード表にない収録バス停を選んだとき、NAVITIMEに停留所名を問い合わせます。検索結果の座標と収録座標は端末内で照合します。</p>
 <p>共有された文章は # の後ろで渡すため、サーバーには送られません。</p>
-<p>Safariの自動取り込みを設定すると、選んだ経路を同じタブの拡張機能に一時保存して自動で戻ります。受け渡し後に一時保存した経路を消します。前回の案内を復元するため、検索条件、発着時刻、のりば、ドアの左右、出口、徒歩の経由地もこの端末に12時間保存します。</p>
+<p>Safariの自動取り込みでは、自分で開いた検索結果を同じタブで受け取り、アプリに戻って経路を選べます。候補をアプリのサーバーには送信せず、受け渡しに使った一時データは取り込み後に消します。候補の選び直しは画面を再読み込みするまでです。前回の案内を復元するため、検索条件、発着時刻、のりば、ドアの左右、出口、徒歩の経由地もこの端末に12時間保存します。</p>
 <p>「現在地」で取得した位置は、近い駅を探すために端末内だけで使います。「現在地を登録」で取得した位置は、保存を押すと自宅・職場としてこの端末に残ります。</p>
 <a href="https://www.kotsu.city.nagoya.jp/rp/emergency/" rel="noreferrer">交通局の運行情報を確認 ↗</a>
 <p>JR・名鉄・近鉄の乗る位置は、駅案内図などを使っためやすです。一部の駅は © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> の地図にあるホームと階段の位置から計算しています。各社の公式情報ではなく、電車の長さによって位置がずれることがあります。</p>
@@ -41,6 +41,7 @@
 <section><h2>出典とライセンス</h2>
 <p>バス停の位置: 名古屋市交通局 市バスデータ、東海市 らんらんバスデータ（ともに CC BY 4.0）、名鉄バスは © OpenStreetMap contributors（ODbL）を加工。</p>
 <p>対応は名古屋市バス・名鉄バス・らんらんバス。名鉄バスの本数は分かりません。</p>
+<p>駅の位置図は © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>（ODbL）の<a href="https://download.geofabrik.de/asia/japan.html">Geofabrik配布データ</a>を加工しています。青い経路線がない図は駅・出口の位置を示します。階段や通路は現地の表示をご確認ください。</p>
 <p>名古屋市交通局 乗換案内・構内図</p>
 <p>フロアごとの地図は、名古屋市交通局駅務課の<a href="https://data.bodik.jp/dataset/231002_7107070000_subway-stationlayout">地下鉄駅別構内図</a>（<a href="https://creativecommons.org/licenses/by/4.0/deed.ja">CC BY 4.0</a>）をもとに通路やホームを平面化し、歩く向きを加えました。画面に合わせて距離を調整しています。</p>
 <p>名古屋駅は<a href="https://www.meitetsu.co.jp/train/station_info/line01/station/1201.html">名鉄名古屋駅</a>、<a href="https://www.kotsu.city.nagoya.jp/rp/reader/trp0004210.htm">地下鉄からの乗り換え</a>、<a href="https://www.kotsu.city.nagoya.jp/rp/reader/trp0005176.htm">名古屋駅バスターミナルの案内</a>を参照しました。</p>

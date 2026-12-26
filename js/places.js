@@ -4,7 +4,7 @@ export function distance(a,b){
 const minutes=meters=>meters*1.3/67
 export const busKey=name=>norm(name).replace(/(?:\([^()]*\)|〔[^〕]*〕|\[[^\]]*\])+$/,'').replace(/[ゖけ]/g,'が')
 export function busEligible(goal,nearest){
- return !!goal&&!goal.stationKeys&&!goal.center&&!goal.ways&&!goal.exitNumber&&
+ return !!goal&&!goal.stationKeys&&!goal.center&&!goal.mallExit&&!goal.ways&&!goal.exitNumber&&
   Number.isFinite(goal.lat)&&Number.isFinite(goal.lon)&&minutes(nearest??Infinity)>=12
 }
 export function busCandidates(goal,nearest,stops,extra=[]){
@@ -46,6 +46,86 @@ const facilities={
 const aliases={名古屋:'名駅 めいえき 名古屋駅 なごやえき',...facilities}
 export const norm=s=>s.normalize('NFKC').replace(/[\s\u{e0100}-\u{e01ef}]/gu,'').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)).toLowerCase()
 export const prefectures={21:'岐阜県',22:'静岡県',23:'愛知県',24:'三重県'}
+
+// 施設名と地域名は区別する。名古屋地下街はサンロード、名駅地下街はメイチカ。
+// https://www.city.nagoya.jp/jigyou/toshikeikaku/1025979/1034633.html
+const mallNames={
+ サカエチカ:['栄','さかえちか','栄チカ','sakaechika'],
+ 森の地下街:['栄','もりのちかがい','栄森の地下街','さかえもりのちかがい','栄地下街','さかえちかがい'],
+ セントラルパーク:['栄','せんとらるぱーく','センパ','central park'],
+ ユニモール:['名古屋','ゆにもーる','unimall'],
+ サンロード:['名古屋','さんろーど','名古屋地下街','なごやちかがい','sunroad'],
+ エスカ:['名古屋','えすか','新幹線地下街エスカ','しんかんせんちかがいえすか','esca'],
+ ゲートウォーク:['名古屋','げーとうぉーく','げーとうおーく','テルミナ','gate walk'],
+ メイチカ:['名古屋','めいちか','名駅地下街','めいえきちかがい','meichika'],
+ ダイナード:['名古屋','だいなーど','大名古屋ビル地下街'],
+ ミヤコ地下街:['名古屋','みやこちかがい','ミヤコ'],
+ 'イートイン・ストリート':['名古屋','いーといんすとりーと','イートインストリート'],
+ ルーセントアベニュー:['名古屋','るーせんとあべにゅー','lucent avenue'],
+ 伏見地下街:['伏見','ふしみちかがい','伏見駅地下街','ふしみえきちかがい'],
+ 金山地下街:['金山','かなやまちかがい'],
+ キタチカ:['名古屋','きたちか','新名フード地下街']
+}
+const mallPrefixes={
+ 名古屋:['名古屋駅','なごやえき','名古屋','なごや','名駅','めいえき'],
+ 栄:['栄駅','さかええき','栄','さかえ'],
+ 伏見:['伏見駅','ふしみえき','伏見','ふしみ'],
+ 金山:['金山駅','かなやまえき','金山','かなやま']
+}
+function mallKeys(name){
+ const [,kana,...other]=mallNames[name]||[]
+ const names=[name,kana,...other].filter(Boolean)
+ if(!name.endsWith('地下街'))names.push(name+'地下街',(kana||name)+'ちかがい')
+ return [...new Set(names.map(norm))]
+}
+
+// 地下街出口の位置は駅の番号出口とは別。同番号が2か所あれば、地下経路案内と同じ東西表記にする。
+function mallExits(nodes){
+ const pairs=new Map(),result=[]
+ for(const [id,p] of Object.entries(nodes)){
+  if(p.type!=='exit'||!p.mall||!p.ref||!Number.isFinite(p.lat)||!Number.isFinite(p.lon))continue
+  const key=p.mall+'/'+p.ref
+  if(!pairs.has(key))pairs.set(key,[])
+  pairs.get(key).push({id,p})
+ }
+ for(const rows of pairs.values())for(const [i,{id,p}] of rows.sort((a,b)=>a.p.lon-b.p.lon).entries()){
+  const side=rows.length===2?i?'東側':'西側':''
+  const name=p.mall+' '+p.ref+'出口'+(side?'（'+side+'）':'')
+  const mallStation=p.station||mallNames[p.mall]?.[0]
+  const code=norm(String(p.ref))
+  // 省略形の「U2」などは候補を選ぶ検索専用。徒歩の終点照合は東西を含む正式名だけにする。
+  const exitKeys=[code,...mallKeys(p.mall).map(k=>k+code)]
+  if(side)exitKeys.push(...exitKeys.map(k=>k+side))
+  result.push({name,mallStation,mallExit:id,lat:p.lat,lon:p.lon,
+   landmark:true,operators:['施設'],trains:[],keys:[norm(name)],exitKeys})
+ }
+ return result
+}
+
+function mallQuery(q){
+ const compact=q.replace(/・/g,'').replace(/\(([東西]側)\)$/,'$1')
+ const code=compact.replace(/([a-z])[-‐](?=\d)/,'$1')
+  .replace(/(?:出入り口|出入口|出口|入口)(?=[a-z]\d*[a-z]?$|\d+[a-z]?$)/,'')
+  .replace(/(?:番)?(?:出入り口|出入口|出口|入口|でぐち|いりぐち|でいりぐち|番)(?=[東西]側$|$)/,'')
+ return {compact,code}
+}
+function mallMatch(g,query){
+ const station=g.mallStation||mallNames[g.name]?.[0]
+ const q=g.mallExit?query.code:query.compact
+ const values=[q]
+ for(const prefix of mallPrefixes[station]||[])if(q.startsWith(prefix)&&q!==prefix)values.push(q.slice(prefix.length))
+ if(!g.mallExit){
+  if(values.some(v=>g.keys.includes(v)))return 0
+  if(values.some(v=>v==='地下街'||v==='ちかがい'))return 2
+  return 3
+ }
+ // S1、S10a、S10b などを部分一致させない。出口記号のない施設名では出口を並べない。
+ for(const v of values){
+  if(g.exitKeys.includes(v))return 0
+  if(/\d$/.test(v)&&g.exitKeys.some(k=>k.slice(0,-1)===v&&/[a-z]$/.test(k)))return 1
+ }
+ return 3
+}
 export function places({stops,railStations=[],links=[],terminals=[],underground}){
  const groups=[],byName=new Map()
  function group(s){
@@ -102,14 +182,15 @@ export function places({stops,railStations=[],links=[],terminals=[],underground}
    const center=ids.find(id=>id.endsWith('中'))||ids[Math.floor(ids.length/2)]
    if(center)malls.push([info.name||area,center])
   }
-  const centers=malls.map(([name,center])=>({name,center,kana:name==='森の地下街'?'もりのちかがい':name,...underground.nodes[center]}))
+  const centers=malls.filter(([,center])=>underground.nodes[center])
+   .map(([name,center])=>({name,center,kana:mallNames[name]?.[1]||name,...underground.nodes[center]}))
   // 東海市「庁舎の概要・アクセス」「地域強靱化計画」第2章（世界測地系）
   const hall={name:'東海市役所',kana:'とうかいしやくしょ',address:'愛知県東海市中央町一丁目1番地',lat:35+1/60+23/3600,lon:136+54/60+9/3600}
   for(const p of [...underground.landmarks,...centers,hall]){
-   const keys=[p.name,p.kana]
-   if(p.name==='セントラルパーク')keys.push('セントラルパーク地下街')
-   groups.push({...p,landmark:true,operators:['施設'],trains:[],keys:keys.map(norm)})
+   const keys=p.center?mallKeys(p.name):[p.name,p.kana].map(norm)
+   groups.push({...p,landmark:true,operators:['施設'],trains:[],keys})
   }
+  groups.push(...mallExits(underground.nodes))
  }
  for(const t of terminals)groups.push({...t,landmark:true,operators:['バス'],trains:[],keys:[t.name,t.kana,...t.aliases].map(norm)})
  return groups
@@ -119,10 +200,14 @@ export function suggest(groups,input,limit=10){
  if(!q)return []
  const hits=[]
  const base=q.replace(/(?:駅|えき)$/,'')
+ const mall=mallQuery(q)
  for(const g of groups){
   const station=base!==q&&!!g.stationKeys?.includes(base)
-  let match=station?0:3
-  for(const s of g.keys)if(s.includes(q))match=Math.min(match,s===q?0:s.startsWith(q)?1:2)
+  let match=station?0:g.center||g.mallExit?mallMatch(g,mall):3
+  // 地域名を含む別名は完全一致だけ。「栄」と打っただけで地下街が駅や施設を押し出さないようにする。
+  if(!g.mallExit)for(const s of g.center?[norm(g.name),norm(g.kana||g.name)]:g.keys){
+   if(s.includes(q))match=Math.min(match,s===q?0:s.startsWith(q)?1:2)
+  }
   if(match<3)hits.push({g,station,rank:g.ways&&q.includes('ばす')?-1:match*3+(g.rail?0:g.stationKeys?1:2)})
  }
  return hits.sort((a,b)=>b.station-a.station||a.rank-b.rank).slice(0,limit).map(({g})=>{

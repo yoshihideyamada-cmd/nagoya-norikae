@@ -135,7 +135,7 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,ex
  const lift=elevator&&by(door,'ev')
  if(!reason)reason=lift?'エレベーターの近く':'階段・エスカレーターの近く'
  else if(lift)reason+='（エレベーターの近く）'
- const approach=lift&&gateName?{liftNote:'ホームのエレベーターで'+gateName+'へ'}:platformWalk(platform,dir,gate,door)
+ const approach=lift&&gateName?{liftNote:gateName==='東改札口'&&gate?.exits.length===0?'東山線1番ホームまでエレベーターを利用':'ホームのエレベーターで'+gateName+'へ'}:platformWalk(platform,dir,gate,door)
  return {...approach,...(approximate?{approximate}:{}),door,second,car:Math.ceil(door/doorsPerCar),doorsPerCar,doorsPerTrain,reason}
 }
 
@@ -194,7 +194,7 @@ export function transferReason(board,route,next,lift){
  return next.name+'への'+kind+'の近く。電車の'+where+'で降りる'
 }
 
-export function subwayGuide(guide,graph,ride,next,target,time,elevator,route){
+export function subwayGuide(guide,graph,ride,next,target,time,elevator,route,date){
  const {to,dir}=ride
  const platform=guide.platforms[to.code]
  const link=next&&distance(to,next.from)<800&&guide.links?.find(l=>l.platform===to.code&&l.operators.includes(next.op))
@@ -221,9 +221,9 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator,route){
  const local=Object.fromEntries(Object.entries(guide.exits[to.name]||{}).filter(([n])=>
   !numbered||gates.some(g=>g.exits.includes(n))))
  const near=nearestExit(local,gates,target,time)
- const way=graph.lookup(to,target,time)
+ const way=graph.lookup(to,target,time,date)
  if(way?.direct||way?.center)return {way,board:boardFor({gateName:way.gate})}
- const exits=graph.outdoor(to,target,time)
+ const exits=graph.outdoor(to,target,time,date)
  for(const [number,origin] of Object.entries(local)){
   if(!isOpen(origin,time)||!Number.isFinite(distance(origin,target)))continue
   const gate=exitGate(platform,dir,number,elevator)
@@ -237,7 +237,8 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator,route){
   x.m=distance(x.origin,target)
  }
  exits.sort((a,b)=>(elevator&&Number(b.lift)-Number(a.lift))||a.m-b.m)
- const candidates=exits.filter(x=>!elevator||!exits[0].lift||x.lift).slice(0,5)
+ const specific=target.mallExit&&exits.find(x=>x.mallExit===target.mallExit)
+ const candidates=specific?[specific]:exits.filter(x=>!elevator||!exits[0].lift||x.lift).slice(0,5)
  if(!candidates.length)return single?soleGate():{board:boardFor({}),closed:way?.closed||near.closed}
  function select(x){
   const board=boardFor({gateName:x?.way.gate,exit:x?.number})

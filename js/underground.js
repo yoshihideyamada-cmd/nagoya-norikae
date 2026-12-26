@@ -32,12 +32,26 @@ export function indoorExitRoute(station,line,way,number,lift){
 }
 
 const minute=s=>s.split(':').reduce((h,m)=>60*h+Number(m))
-export function passable({open,close},time){
+// 内閣府「国民の祝日について」振替休日・国民の休日を含む。
+const holidays={
+ 2026:'01-01 01-12 02-11 02-23 03-20 04-29 05-03 05-04 05-05 05-06 07-20 08-11 09-21 09-22 09-23 10-12 11-03 11-23',
+ 2027:'01-01 01-11 02-11 02-23 03-21 03-22 04-29 05-03 05-04 05-05 07-19 08-11 09-20 09-23 10-11 11-03 11-23'
+}
+export function passable({open,close,margin=15,closedSundays,closedHolidays,closedDates},time,date){
+ if(closedSundays||closedHolidays){
+  const day=new Date((date||new Date(Date.now()+9*3600000).toISOString().slice(0,10))+'T00:00:00Z')
+  if(!Number.isFinite(+day))return false
+  if(time>=1440)day.setUTCDate(day.getUTCDate()+1)
+  const calendar=holidays[day.getUTCFullYear()]
+  const iso=day.toISOString().slice(0,10)
+  if(closedDates&&iso>=closedDates[0]&&iso<=closedDates[1])return false
+  if(closedSundays&&day.getUTCDay()===0||closedHolidays&&(!calendar||calendar.includes(day.toISOString().slice(5,10))))return false
+ }
  const start=open?minute(open):0
  if(!close)return time%1440>=start
  let end=minute(close)
  if(end<=start)end+=1440
- return ((time-start)%1440+1440)%1440<end-start-15
+ return ((time-start)%1440+1440)%1440<end-start-margin
 }
 
 // 複数の改札を始点にして、各節までの最短経路と案内板の順を保存する。
@@ -64,8 +78,8 @@ export function underground({nodes,edges,areas,cues={}},guide){
   adj.get(a).push({to:b,area,m})
   adj.get(b).push({to:a,area,m})
  }
- function paths(station,line,time){
-  const open=Object.keys(areas).filter(k=>time==null||passable(areas[k],time))
+ function paths(station,line,time,date){
+  const open=Object.keys(areas).filter(k=>time==null||passable(areas[k],time,date))
   const key=[station,line,...open].join('/')
   if(trees.has(key))return trees.get(key)
   const found=new Map(),pending=new Set()
@@ -80,6 +94,7 @@ export function underground({nodes,edges,areas,cues={}},guide){
    pending.delete(id)
    const p=found.get(id)
    for(const {to,area,m} of adj.get(id)){
+    if(station==='国際センター'&&area!=='ユニモール'||station==='久屋大通'&&area!=='セントラルパーク')continue
     if(!open.includes(area)||found.has(to)&&found.get(to).m<=p.m+m)continue
     const step={id:to,area:areas[area].name||area,label:nodes[to].label}
     found.set(to,{gate:p.gate,start:p.start,m:p.m+m,path:[...p.path,step]})
@@ -89,7 +104,7 @@ export function underground({nodes,edges,areas,cues={}},guide){
   trees.set(key,found)
   return found
  }
- function choose(station,target,time,code){
+ function choose(station,target,time,code,date){
   if(!gates.has(station))return
   const line=code==='JR'?'JR':code[0]
   const exits=line==='JR'?{}:guide.exits[station]
@@ -117,7 +132,7 @@ export function underground({nodes,edges,areas,cues={}},guide){
    }
    return winner
   }
-  const tree=paths(station,line,time)
+  const tree=paths(station,line,time,date)
   const direct=target.enter?.filter(e=>tree.has(e.node)&&isOpen(e,time))
    .map(e=>tree.get(e.node)).sort((a,b)=>a.m-b.m)[0]
   const center=target.center&&tree.get(target.center)
@@ -137,19 +152,19 @@ export function underground({nodes,edges,areas,cues={}},guide){
   return {...result,...instructions(result,target,cues)}
  }
  const service=stop=>stop.operator==='JR'?'JR':stop.code
- function lookup(stop,target,time){
-  if(gates.has(stop.name))return choose(stop.name,target,time,service(stop))
+ function lookup(stop,target,time,date){
+  if(gates.has(stop.name))return choose(stop.name,target,time,service(stop),date)
  }
- function outdoor(stop,target,time){
+ function outdoor(stop,target,time,date){
   const options=[]
   if(!gates.has(stop.name))return options
   const code=service(stop)
-  for(const [id,path] of paths(stop.name,code==='JR'?code:code[0],time)){
+  for(const [id,path] of paths(stop.name,code==='JR'?code:code[0],time,date)){
    const exit=nodes[id]
    if(exit.type!=='exit'||!isOpen(exit,time))continue
    const side=sides.get(exit)||''
    const way={...path,exit,side}
-   options.push({origin:exit,way:{...way,...instructions(way,target,cues)},label:exit.mall+' '+exit.ref+'出口'+side})
+   options.push({origin:exit,mallExit:id,way:{...way,...instructions(way,target,cues)},label:exit.mall+' '+exit.ref+'出口'+side})
   }
   return options
  }
@@ -158,10 +173,24 @@ export function underground({nodes,edges,areas,cues={}},guide){
 
 export function instructions(r,target,cues){
  const turns={}
- if(r.center)return {steps:[r.gate+'を出て「'+target.name+'」の案内板のほうへ']}
+ if(r.start?.startsWith('伏見東')){
+  const ref=r.exit?.ref
+  const steps=['東改札口を出る','左手に店が並ぶ伏見地下街を直進']
+  if(ref){
+   const cue={A:'左のA階段を上がり、左へ',B:'Aを過ぎ、左のB階段を上がって右へ',
+    C:'A・Bを過ぎて、左のC階段へ',D:'Cを過ぎて、左のD階段へ',E:'Dを過ぎて突き当たりを左へ。右手のE階段へ'}
+   steps.push(cue[ref],'伏見地下街の'+ref+'出口から外へ出る')
+  }else steps.push('A・Bの階段を過ぎると地下街の中央です')
+  return {steps,turns}
+ }
  const steps=[],e=r.exit
- const name=e?e.mall+'の'+e.ref+'出口'+(r.side||'')+(e.toward?'（'+e.toward+'方面）':''):'駅の'+exitLabel(r.number)
- if(r.gate)steps.push(r.gate+'を出る')
+ const name=r.center?target.name:e?e.mall+'の'+e.ref+'出口'+(r.side||'')+(e.toward?'（'+e.toward+'方面）':''):'駅の'+exitLabel(r.number)
+ if(r.start==='国際中'){
+  steps.push('改札口を出て正面の突き当たりを左へ','1番出口の階段を通り過ぎ、4番出口との分岐で右、すぐ左。上りスロープからユニモールへ')
+ }else if(r.start?.startsWith('久屋南')){
+  if(r.start==='久屋南S')steps.push('中央西寄りの階段で名城線2番ホームへ。「南改札口」の表示をたどる')
+  steps.push('南改札口を出る','すぐ左のセントラルパークに入る')
+ }else if(r.gate)steps.push(r.gate+'を出る')
  const path=r.path
  for(const [i,p] of path.entries()){
   const from=i?path[i-1].id:r.start,to=path[i+1]?.id
@@ -174,10 +203,11 @@ export function instructions(r,target,cues){
   if(p.area!==path[i-1]?.area){
    const next=path.slice(i+1).find(x=>x.area!==p.area)
    if(next)steps.push(p.area+'を通って「'+next.area+'」の案内板のほうへ')
-   else if(!i)steps.push('「'+p.area+'」の案内板のほうへ')
+   else if(!i&&r.start!=='国際中'&&!r.start?.startsWith('久屋南'))steps.push('「'+p.area+'」の案内板のほうへ')
   }
   if(p.label)steps.push(p.label+'を通る')
  }
+ if(r.center){steps.push(target.name+'に到着');return {steps,turns}}
  steps.push(r.direct?target.name+'へは外に出ずに地下から入れます':name+'から外へ出る')
  return {steps,turns}
 }

@@ -1,11 +1,12 @@
 const prefix='nagoya-norikae-'
-const version='df28ec0adcfe4b1f'
+const version='99f301c8d61e8050'
 const release=''
 const cacheName=prefix+version
 const assets=['./','./index.html','./about.html','./setup.html','./safari.html','./js/setup.js','./js/safari-setup.js','./js/navitime.user.js','./css/style.css','./manifest.webmanifest','./js/boot.js',
  './js/update.js','./js/shortcut.js','./js/diagram.js','./js/concourse.js','./js/subway-layouts.js','./js/floor-map.js','./js/station-plans-a.js',
  './js/station-plans-b.js','./js/station-kanayama.js','./js/station-nagoya.js','./js/station-links.js','./js/station-bridges.js','./data/plans/kanayama-1f.svg','./data/shortcut.json','./data/bus-stops.json',
- './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/lines.js','./js/guide.js','./js/exits.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/walking.js','./js/google.js','./js/settings.js','./js/install.js',
+ './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/route-cards.js','./js/lines.js','./js/guide.js','./js/exits.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/walking.js','./js/google.js','./js/settings.js','./js/install.js',
+ './js/fushimi-plans.js','./js/mall-plan.js','./js/platform-exit.js','./js/exit-plans.js','./js/exit-area.js','./js/kanayama-exits.js','./js/subway-exit-plans.js','./data/station-areas.json',
  './data/transfers.json','./data/stations.json','./data/navitime-codes.json','./data/rail-exits.json','./data/station-guide.json','./data/underground.json','./icons/sign.svg','./icons/sign-180.png','./icons/sign-192.png','./icons/sign-512.png']
 const releaseAsset=path=>release&&path==='./'?release+'index.html':
  release&&/^\.\/(?:[^/]+\.html$|css\/|js\/|data\/)/.test(path)&&path!=='./js/navitime.user.js'?release+path.slice(2):path

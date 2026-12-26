@@ -191,6 +191,11 @@ export function parseItinerary(text,net){
  const names=stationNames(net.stations),lines=new Map()
  for(const r of net.routes)for(const key of r.name.split('・')){
   lines.set(key,r.name)
+  // 複合路線名の前半を途中の駅と取り違えない（名鉄常滑・空港線など）。
+  if(r.name.includes('線・')){
+   lines.set(r.name,r.name)
+   lines.set(r.name.replaceAll('線・','・'),r.name)
+  }
   if(r.op==='JR')lines.set(key.replace(/線$/,'本線'),r.name)
  }
  if(!/【乗換】|[発着]\s*【|【[^】]+】\s*\d{1,2}:\d{2}[発着]/.test(text)){

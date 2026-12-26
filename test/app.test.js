@@ -207,7 +207,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  const out=south.out
  delete south.out
  $('read').click()
- assert.match($('result').text,/高畑.*前から6両目18番ドア.*名古屋で降りるホームを、電車の後ろの方向へ進む南改札口を出る/)
+ assert.match($('result').text,/高畑.*前から6両目18番ドア.*名古屋で降りるホームを、電車の後ろの方向へ進む.*7番出口の位置.*南改札口を出る/)
  south.out=out
  $('source').value='栄→東山線→名古屋 7番出口'
  $('read').click()
@@ -226,6 +226,13 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   return $('result').text
  }
  assert.match(readRoute('栄→名城線左回り→金山 4番出口'),/南改札口を出る.*T字路で左へ.*左折したあとの通路.*4番出口の階段を上がる.*右へ曲がった先の階段.*4番出口から外へ/)
+ const closedExit=guide.exits.上前津['8']
+ const savedClose={...closedExit}
+ Object.assign(closedExit,{open:'01:00',close:'01:01',closedDates:['2000-01-01','2099-01-01']})
+ const alternative=readRoute('金山→名城線右回り→上前津 8番出口')
+ assert.match(alternative,/8番出口は閉まって/)
+ assert.match(alternative,/改札口を出る.*駅の(?!8番)\d+番出口から外へ/)
+ guide.exits.上前津['8']=savedClose
  assert.match(readRoute('金山→名城線右回り→矢場町 4番出口'),/南改札口を出る.*「4番出口」の左へ.*左に曲がる手前.*左折したあとの通路.*4番出口から外へ/)
  assert.match(readRoute('伏見→東山線→栄 8番出口'),/西改札口を出る.*「1・2・7・8出口」の表示.*西改札から出口側へ向いた通路/)
  assert.match(readRoute('名古屋→東山線→伏見 8番出口'),/15番ドア.*降りたら左へ電車の後ろのほう。階段で向かいのホームへ渡り、エスカレーターか階段を上がる.*中改札口を出る/)
@@ -1064,7 +1071,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  readRoute('名古屋→東山線→栄→徒歩→未登録の施設')
  assert.equal(paths()[0][1],'未登録の施設')
  readRoute('09:00 発 名古屋 名古屋市営東山線 09:05 着 09:05 発 栄 徒歩 09:10 着 サカエチカ')
- assert.match(result.text,/西改札口を出て「サカエチカ」の案内板/)
+ assert.match(result.text,/西改札口を出る.*すき家.*Phenix.*サカエチカに到着/s)
  assert.deepEqual(paths(),[])
  for(const [i,[text,pattern]] of [
   ['08:10 発 金山 名古屋市営名城線右回り 3番ホーム 右側のドアが開きます 時刻表 4駅 08:19 着 栄',/3番のりば.*08:19着.*右のドアが開きます降りたら右へ/],
@@ -1156,7 +1163,11 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  function checkReal(){
   assert.match(result.text,/金山駅で乗る.*前から2両目5番ドア.*自由ヶ丘で降りる.*階段.*改札.*2番出口を出て、バス停「地下鉄自由ケ丘」1番のりばへ（約70m）.*16:36発 猪高車庫行.*名古屋市営 出入庫\(猪\.名\)・1番のりば.*前乗り・先払い.*16:42 光ケ丘で降りる.*愛知中学校/s)
   assert.match(result.text,/地下鉄自由ケ丘で乗る.*光ケ丘から目的地まで.*愛知中学校/s)
-  assert.ok(all(result).some(e=>e.class==='gateDiagram'))
+  const floors=all(result).filter(e=>e.class==='concourse')
+  assert.equal(floors.length,4)
+  assert.match(floors[0]['aria-label'],/B3/)
+  assert.match(floors.at(-1)['aria-label'],/改札口.*2番出口/)
+  assert(floors.every(svg=>svg.children.some(e=>e['data-route']==='walk')))
   assert.equal(all(result).find(e=>e.className==='exitSign').firstChild.text,'2')
   if(!store.has('nagoya-places-key'))assert.equal(walkingOrigin(),'35.17917,136.97646')
   assert.doesNotMatch(result.text,/案内板で確認|ほかの出口/)

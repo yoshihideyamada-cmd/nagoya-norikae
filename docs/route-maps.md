@@ -23,3 +23,18 @@
 - [名古屋駅市バスターミナル](https://www.kotsu.city.nagoya.jp/rp/reader/trp0005176.htm)の東側入口を使用するのは、東山線から1〜6番への通常経路。その他は南側レーン中央入口から車路を横切らずに歩く。[名鉄バスセンター](https://www.meitetsu-bus.co.jp/rosen/meibc)は1〜8番が3階、21〜24番が4階。[オアシス21](https://www.kotsu.city.nagoya.jp/rp/reader/trp0000800.htm)は銀河の広場から西側入口を経由する。のりば不明時は番号を決めつけない。
 - 金山1階は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)、[総合駅の位置図](https://www.kaigo-wel.city.nagoya.jp/view/wel/docs/2020030200032/file_contents/map_kanayama.pdf)、[名鉄](https://www.meitetsu.co.jp/train/station_info/line01/station/1171.html)、[JR](https://railway.jr-central.co.jp/station-guide/tokai/kanayama/map.html)、[ループ金山](https://www.do758.co.jp/building/loopkanayama.html)、[地下鉄の乗り換え](https://www.kotsu.city.nagoya.jp/rp/reader/TRP0001065.htm)、[ホーム](https://www.kotsu.city.nagoya.jp/rp/reader/trp0001062.htm)を参照。JRのりかえ口と、地下鉄へ向かう場合の改札外の自由通路を区別した。
 - `node --test test/concourse.test.js` で収録した各乗り換えについて階の順、通路内の経路線、文字の重なり、各のりばとEVを確認する。行き先の番線を特定できない場合は改札や案内板など確認できる地点までを表示する。旧版の[写真の出典](archived-photos.md)はリポジトリのみで保管する。
+
+## 降りた駅から出口まで
+
+- 地下鉄87駅（99駅コード）、JR302駅、名鉄276駅、近鉄103駅の計768駅を事業者別に扱う。同名の乗り換え駅を含む。選んだ出口が変わったときは降車方向、改札、徒歩の開始地点と一緒に図を更新する。地下街への経路は既存の通路図を使う。
+- 金山では名鉄・JR・地下鉄の改札に合わせて各階をつなぐ。[地下鉄の出口](https://www.kotsu.city.nagoya.jp/rp/reader/trp0001063.htm)と[南北自由通路](https://www.kotsu.city.nagoya.jp/rp/reader/trp0001065.htm)は別経路。ほかの地下鉄13駅30出入口については、交通局の駅別案内を照合した範囲を `js/subway-exit-plans.js` に収録。駅別の参照先番号は同ファイルの各関数に記載。
+- 通路が不明な区間は、降車時に電車を背にした向きで示すホーム図と、北を上にした駅周辺の位置図を区別する。開くドアの左右や設備を特定できない場合はその方向の矢印を出さない。黄色の範囲は概算。位置図の道路、線路、建物は階の異なるものが重なる。
+- `data/station-areas.json` は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の [Geofabrik配布データ](https://download.geofabrik.de/asia/japan.html) を加工したデータベースで、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で配布する。生成手順は `tools/station-areas.py` の先頭に記載。[久屋大通](https://www.kotsu.city.nagoya.jp/rp/reader/trp0001109.htm)・[上前津](https://www.kotsu.city.nagoya.jp/rp/reader/trp0001081.htm)は地下通路の接続が確認できた18経路を追加。段差のない経路としては使わない。
+- `node --test test/exit-plans.test.js test/route-audit.test.js` で駅ごとの描画、選択した出口の印、乗車方向と階の移動、昼夜と出口変更を検査する。経路の現地踏査や工事・通行止めの検知は含まない。
+
+## 地下街への接続
+
+- 伏見地下街は[交通局のホーム案内](https://www.kotsu.city.nagoya.jp/rp/reader/trp0004201.htm)と[東改札口への案内](https://www.kotsu.city.nagoya.jp/rp/reader/trp0004202.htm)、[地下街のアクセス](https://fushimi-chikagai.jp/access)、[店舗配置](https://fushimi-underground-mall.nagoya/floor/)を参照。出入口A〜Eと通路は © OpenStreetMap contributors の way 231343335 と枝道を加工した。駅の番号出口、ヨリマチフシミとは別。階段や店舗の目印は現地で確認する。
+- 東改札口の利用時間は月曜〜土曜の7時30分から23時まで。日曜、[国民の祝日と休日](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)、[年末年始の休業](https://fushimi-chikagai.jp/news/HtSm2rbR)を除く。検索の指定日、指定がない場合は日本時間の当日を使用。祝日データは2026・2027年分。未収録の年は直通を提案しない。店舗の営業時間や臨時の開閉は別途確認が必要。
+- [国際センター駅からユニモール](https://kotsu.city.nagoya.jp/rp/READER/trp0001173.htm)と、[久屋大通駅南改札口](https://kotsu.city.nagoya.jp/rp/reader/trp0001102.htm)から[セントラルパーク](https://www.centralpark.co.jp/access/)への接続を追加。地下街の目的地も経由する場所を省略しない。
+- `node --test test/mall-routes.test.js test/mall-search.test.js` で施設・出入口名、伏見の4ホームと階段・EV、東改札口の利用時間と休業時の代替案内を検査する。

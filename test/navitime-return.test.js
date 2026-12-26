@@ -41,9 +41,9 @@ function safari(){
    replaced.push(location.href)
   }
   const summaries=['09','10'].map(hour=>({
-   hour,matches:()=>false,
+   hour,dataset:{routeId:hour},matches:()=>false,
    times:{textContent:hour+':03→'+hour+':12'},
-   querySelector(){return this.times}
+   querySelector(selector){return selector==='.departure-arrival-time'?this.times:null}
   }))
   const tabs=summaries.map(()=>{
    const parentElement={querySelectorAll:()=>items}
@@ -287,7 +287,7 @@ test('未照合のバス停は同名の鉄道駅・遠方・別事業者を避�
   let tab={[key]:{id,expires:Date.now()+60000,stops:[{side:'dnv',bus:stop}]}}
   const status={}
   const fetches=[]
-  vm.runInNewContext(source,{location,URL,URLSearchParams,AbortSignal,
+  vm.runInNewContext(source,{location,URL,URLSearchParams,AbortSignal,window:new EventTarget(),
    document:{addEventListener(){},getElementById:()=>status},
    GM:{getTab:async()=>tab,saveTab:async value=>{tab=value}},
    fetch:async url=>{
@@ -311,4 +311,77 @@ test('未照合のバス停は同名の鉄道駅・遠方・別事業者を避�
  assert.equal(undecided.location.pathname,'/transfer/')
  assert.equal(undecided.location.searchParams.has('dnvStationCode'),false)
  assert.match(undecided.status.textContent,/三軒家.*一致を確認できません/)
+})
+
+const search=navitime+'?orvStationCode=00001879&dnvStationCode=00005479&basis=0'
+async function startAuto(url=search){
+ const browser=safari(),original=browser.load(app)
+ assert.equal(original.dataset.nagoyaRouteChoices,'ready')
+ assert(original.click({href:search,dataset:{navitimeChoices:'ready'}}))
+ await browser.tick()
+ assert.equal(original.location.href,search)
+ return {browser,page:browser.load(url)}
+}
+test('同じ検索の全候補をタップなしでアプリに一度だけ渡す。URLに経路を残さない',async()=>{
+ const {browser,page}=await startAuto()
+ page.details[0].children[1].innerText+=' 時刻表'
+ await browser.tick(370)
+ assert.deepEqual(page.replaced,[])
+ await browser.tick(20)
+ assert.deepEqual(page.replaced,[app])
+ const returned=browser.load(app)
+ returned.show()
+ await browser.tick()
+ const {request,choices}=JSON.parse(returned.dataset.nagoyaCandidates)
+ assert.equal(request,search)
+ assert.equal(choices.length,2)
+ assert.deepEqual(choices[1].places,['名古屋','栄'])
+ assert.match(choices[0].text,/名古屋市営東山線/)
+ assert.doesNotMatch(choices[0].text,/時刻表/)
+ assert.deepEqual(returned.replaced,[])
+ assert.equal(browser.session.has(key),false)
+ assert.deepEqual(browser.tab,{keep:'他の設定'})
+ const reload=browser.load(app)
+ await browser.tick(1000)
+ assert.equal(reload.dataset.nagoyaCandidates,undefined)
+})
+test('検索条件の不一致、欠けた詳細、同時刻で照合不能な別便、期限切れは自動で戻らない',async()=>{
+ for(const change of ['date','detail','time','route','same','expired']){
+  const {browser,page}=await startAuto(change==='date'?search+'&minute=10':search)
+  if(change==='detail')page.details.pop()
+  if(change==='time')page.summaries[1].times.textContent='10:03→10:15'
+  if(change==='route')page.details[0].parentElement={dataset:{routeId:'other'}}
+  if(change==='same')page.summaries[0].times.textContent=page.summaries[1].times.textContent
+  if(change==='expired')browser.tab[key].expires=0
+  await browser.tick(5000)
+  assert.equal(browser.tab[key].choices,undefined,change)
+  assert.deepEqual(page.replaced,[],change)
+ }
+})
+test('一覧と詳細の並びが異なる場合は親要素のIDで照合。自動復帰直前の手選択を優先する',async()=>{
+ const {browser,page}=await startAuto()
+ for(const [i,d] of page.details.entries())d.parentElement={dataset:{routeId:page.summaries[i].hour}}
+ page.details.reverse()
+ await browser.tick(220)
+ assert.match(browser.tab[key].choices[0].text,/^09:03/)
+ page.click(page.summaries[1])
+ await browser.tick(1000)
+ assert.equal(browser.tab[key].choices,undefined)
+ assert.match(browser.tab[key].text,/^10:03/)
+ assert.deepEqual(page.replaced,[app])
+})
+
+test('改札と出口が徒歩の前にある場合も、徒歩区間とその先のバス乗り場を区別する',async()=>{
+ const {browser,page}=await startAuto()
+ const rows=page.details[0].children
+ const vehicle=innerText=>({innerText,matches:s=>s.includes('.vehicle')})
+ rows.splice(2,0,{matches:s=>s.includes('.stop'),
+  querySelector:s=>({innerText:s==='.place'?'名鉄名古屋':'09:05 着 09:05 発'})},
+  vehicle('北改札\n１０番口を出て直進\n徒歩\n570m\n10番のりば\nに向かう'),
+  {matches:s=>s.includes('.stop'),querySelector:s=>({innerText:s==='.place'?'名古屋駅〔名古屋市営バスターミナル〕':'09:07 着 09:08 発'})},
+  vehicle('名古屋市営 基幹２\n猪高車庫行\n運賃後払い'))
+ await browser.tick(600)
+ const text=browser.tab[key].choices[0].text
+ assert.match(text,/名鉄名古屋\n徒歩\n09:07 着/)
+ assert.match(text,/名古屋市営 基幹2 猪高車庫行 運賃後払い 10番のりば/)
 })

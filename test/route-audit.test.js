@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import areas from '../data/station-areas.json' with {type:'json'}
+import {exitPlans} from '../js/exit-plans.js'
 import data from '../data/stations.json' with {type:'json'}
 import guide from '../data/station-guide.json' with {type:'json'}
 import railExits from '../data/rail-exits.json' with {type:'json'}
@@ -25,7 +27,7 @@ function checkPath({way,origin,label},ride,time,id){
  let from=way.start
  for(const step of way.path){
   const edge=mall.edges.find(({a,b})=>a===from&&b===step.id||b===from&&a===step.id)
-  assert(edge&&passable(mall.areas[edge.area],time),id+' '+from+'→'+step.id)
+  assert(edge&&passable(mall.areas[edge.area],time,'2026-12-28'),id+' '+from+'→'+step.id)
   from=step.id
  }
  assert.equal(mall.nodes[from],origin,id)
@@ -35,6 +37,17 @@ function checkPath({way,origin,label},ride,time,id){
 
 function checkGuide(info,ride,time,lift,id){
  const {board,way,origin,label,number}=info
+ const maps=exitPlans(ride,info,lift,areas,guide,railExits)
+ if(!way?.path?.length){
+  assert(maps.length,id+' 地図がない')
+  for(const p of maps){
+   assert(p.start&&p.end&&p.floor&&p.title,id+' 地図見出し')
+   if(p.area){
+    assert(located(p.area),id+' 駅形状がない')
+    assert(p.pins.some(pin=>['target','area'].includes(pin.kind)),id+' 選択した出口がない')
+   }else assert(p.points.length>=2,id+' 通路なし')
+  }
+ }
  const platform=guide.platforms[ride.to.code]
  if(board?.door!=null){
   assert.equal(board.doorsPerTrain,platform.doorsPerTrain,id)
@@ -116,7 +129,7 @@ for(const [op,minStations] of [['地下鉄',99],['JR',302],['名鉄',276],['近�
     for(const [lat,lon] of offsets){
      const id=[op,to.code,to.name,ride.previous,ride.dir,time,lift,lat,lon].join('/')
      const target={lat:to.lat+lat,lon:to.lon+lon}
-     const info=metro?subwayGuide(guide,graph,ride,null,target,time,lift):
+     const info=metro?subwayGuide(guide,graph,ride,null,target,time,lift,undefined,'2026-12-28'):
       railGuide(data.positions,railExits,ride,lift,null,target,graph,time)
      checkGuide(info,ride,time,lift,id)
      if(info.board)boards++

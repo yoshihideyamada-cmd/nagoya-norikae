@@ -350,3 +350,30 @@ summary,.check{padding:12px 8px}
 #transportOptions legend{padding-right:8px}
 #transportList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,133px),1fr));font-size:.875rem}
 #transportList label{justify-content:flex-start;gap:6px}
+
+#routePicker{padding-top:12px}
+#routePicker>.close{float:right;margin:0 0 4px 8px}
+#routeTitle{padding:6px 0;margin:0 0 2px}
+#routeList{clear:both}
+#routeContext{color:var(--muted);font-weight:600;margin:2px 0 12px}
+#reopenChoices{width:100%;margin:10px 0;background:var(--card);border-radius:12px}
+#routeList .journeyChoice{display:grid;gap:6px;padding:14px;text-align:left;justify-content:normal;border-radius:16px;margin:10px 0;line-height:1.4}
+.journeyTime,.journeyFacts,.journeyLines{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.journeyTime strong{font-size:1.38rem;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.journeyTime span:last-child{margin-left:auto;font-size:.95rem}
+.journeyFacts{font-size:.92rem;font-weight:600;color:var(--muted);gap:14px}
+.journeyVia{font-size:.95rem;font-weight:700}
+.journeyLines{font-size:.82rem;font-weight:500}
+.journeyLines [data-service]{display:inline-flex;align-items:center;gap:5px}
+.journeyLines [data-service]:before{content:'';width:5px;height:1em;border-radius:4px;background:var(--rail-color,var(--muted));flex:none}
+[data-service="名鉄"]{--rail-color:#dc3545}
+[data-service="名城線"]{--rail-color:#9651b8}
+[data-service="東山線"]{--rail-color:#eeb000}
+[data-service="鶴舞線"]{--rail-color:#139fc6}
+[data-service="桜通線"]{--rail-color:#df3992}
+[data-service="JR"]{--rail-color:#ed7e1c}
+[data-service="バス"]{--rail-color:#28a570}
+
+.mallLinks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0 6px}
+.mallLinks strong{width:100%;font-size:.94rem;color:var(--muted)}
+.mallLinks button{background:var(--field);border-radius:12px;padding:10px 14px}

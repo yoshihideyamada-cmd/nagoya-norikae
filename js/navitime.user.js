@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         なごや乗りかえ NAVITIME自動取り込み
 // @namespace    https://yoshihideyamada-cmd.github.io/nagoya-norikae/
-// @version      1.6.0
-// @description  バス停を照合し、経路を選ぶとなごや乗りかえへ自動で戻ります。
+// @version      1.7.0
+// @description  検索後に同じタブでなごや乗りかえへ戻り、アプリで経路を選べます。
 // @match        https://www.navitime.co.jp/transfer/*
 // @match        https://yoshihideyamada-cmd.github.io/nagoya-norikae/*
 // @run-at       document-end
@@ -92,10 +92,11 @@
    changed=true
   }
   const {stops:done,...keep}=transfer
+  if(changed&&['orv','dnv'].every(side=>code(url.searchParams.get(side+'StationCode'))))url.pathname='/transfer/searchlist'
+  if(keep.request&&keep.target===location.href)keep.target=url.href
   const next={...tab,[key]:{...keep,unmatched}}
   await GM.saveTab(next)
   if(changed){
-   if(['orv','dnv'].every(side=>code(url.searchParams.get(side+'StationCode'))))url.pathname='/transfer/searchlist'
    location.replace(url.href)
   }else lookupStatus('停留所「'+unmatched.join('・')+'」は一致を確認できませんでした。NAVITIMEで停留所を選んでください。')
   return next
@@ -121,9 +122,23 @@
   }
   return notice
  }
+ // 詳細と一覧をIDで対応させる。IDが無い同時刻の便は順番だけで決めない。
+ function ordered(summaries,details){
+  if(!summaries.length||summaries.length!==details.length)return
+  const ids=summaries.map(s=>s.dataset?.routeId)
+  if(new Set(ids).size!==ids.length||ids.some(id=>!id))return
+  const keys=details.map(d=>d.dataset?.routeId||d.parentElement?.dataset?.routeId)
+  if(keys.some(Boolean)){
+   if(new Set(keys).size!==ids.length||!ids.every(id=>keys.includes(id)))return
+   return ids.map(id=>details[keys.indexOf(id)])
+  }
+  const times=summaries.map(s=>s.querySelector('.departure-arrival-time')?.textContent.match(/\d{1,2}:\d{2}/g)?.map(v=>v.padStart(5,'0')).join('/'))
+  if(new Set(times).size===times.length)return details
+ }
  function selection(item){
   const summaries=[...document.querySelectorAll('.js-route-summary[data-route-id]')]
-  const details=[...document.querySelectorAll('li.route > .route-detail')]
+  const details=ordered(summaries,[...document.querySelectorAll('li.route > .route-detail')])
+  if(!details)return
   // 詳細のタブ列は経路の数だけ繰り返される。押した列の中で位置を求める。
   const items=item.matches('.js-route-tab')?[...item.parentElement.querySelectorAll('.js-route-tab')]:summaries
   const index=items.indexOf(item)
@@ -144,10 +159,113 @@
   const text=parts.join('\n')
   if(text.length<=20000&&parts.every(Boolean))return text
  }
+ // 自分で開始した1回の検索と、同じタブで開いた結果だけを照合する。
+ function searchMatches(transfer){
+  if(!transfer?.target||location.pathname!=='/transfer/searchlist'||transfer.unmatched?.length)return false
+  const actual=new URL(location.href),wanted=new URL(transfer.target)
+  if(wanted.pathname!==actual.pathname||actual.origin!==wanted.origin)return false
+  for(const side of ['orv','dnv'])if(!code(wanted.searchParams.get(side+'StationCode')))return false
+  actual.searchParams.sort()
+  wanted.searchParams.sort()
+  return actual.search===wanted.search
+ }
+ // 広告、リンク、時刻表へのボタン、お知らせは渡さず、移動に使う項目を取り出す。
+ function service(row){
+  const body=row.innerText.normalize('NFKC').replace(/時刻表/g,' ')
+  const fields=body.split(/\n|\s*\|\s*/).map(x=>x.trim()).filter(Boolean)
+  // 徒歩区間では改札と出口が先頭に並び、その後に次のバス乗り場が出ることがある。
+  if(fields.some(x=>/^徒歩(?:$|\s|\d)/.test(x))){
+   const stand=body.match(/\d+\s*番(?:のりば|乗り場|乗場)/)?.[0]
+   return stand?'徒歩 '+stand:'徒歩'
+  }
+  return fields.filter((x,i)=>!i||/行き?$|方面$|番(?:ホーム|のりば|乗り場|乗場)|ドアが開|^\d+駅$|乗り|から乗車|払い|バス|^名古屋市営|^直通/.test(x))
+   .filter(x=>!/[【】]|https?:|時刻表|お知らせ|ダイヤ改正/.test(x))
+   .map(x=>x.replace(/\d{1,2}:\d{2}\s*[発着]/g,' ').replace(/\s+/g,' ').trim())
+   .filter(Boolean).join(' ')
+ }
+ function routeFacts(item,detail){
+  if(detail.dataset?.routeId&&detail.dataset.routeId!==item.dataset.routeId)return
+  const times=item.querySelector('.departure-arrival-time')?.textContent.match(/\d{1,2}:\d{2}/g)
+  const rows=[...detail.children].filter(r=>r.matches('.stop,.vehicle:not(.last)'))
+  if(!times||times.length<2||rows.length<3||rows.length%2===0)return
+  const places=[],parts=[]
+  let stand=''
+  for(const [i,row] of rows.entries()){
+   if(i%2){
+    if(row.matches('.stop'))return
+    let line=service(row)
+    if(!line||line.length>600)return
+    // のりばは歩行区間ではなく、次の乗車区間に対応する。
+    if(line.startsWith('徒歩 ')){
+     stand=line.slice(3)
+     line='徒歩'
+    }else if(stand){
+     if(!/番(?:ホーム|のりば|乗り場|乗場)|線(?:快速|特急|急行|普通|\s|$)/.test(line))line+=' '+stand
+     stand=''
+    }
+    parts.push(line)
+    continue
+   }
+   if(!row.matches('.stop'))return
+   const t=row.querySelector('.time-list')?.innerText.normalize('NFKC')
+   const stamps=[...(t||'').matchAll(/(\d{1,2}:\d{2})\s*([発着])/g)]
+   const place=row.querySelector('.place')?.innerText.trim().replace(/\s+/g,'')
+   if(!place||place.length>100||stamps.map(v=>v[2]).join('')!==(!i?'発':i===rows.length-1?'着':'着発'))return
+   places.push(place)
+   parts.push(...stamps.map(m=>m[1]+' '+m[2]),place)
+  }
+  const same=(a,b)=>a.replace(/^0/,'')===b.replace(/^0/,'')
+  if(!same(parts[0].split(' ')[0],times[0])||!same(parts.at(-2).split(' ')[0],times[1]))return
+  const price=item.querySelector('.price')?.innerText?.match(/[\d,]+円/)?.[0]||''
+  const text=parts.join('\n')
+  if(text.length<=20000)return {text,places,price}
+ }
+ function candidates(){
+  const summaries=[...document.querySelectorAll('.js-route-summary[data-route-id]')]
+  const details=ordered(summaries,[...document.querySelectorAll('li.route > .route-detail')])
+  if(!details)return
+  const choices=summaries.map((s,i)=>routeFacts(s,details[i]))
+  if(choices.every(Boolean))return choices
+ }
  if(typeof GM==='undefined'||typeof GM.getTab!=='function'||typeof GM.saveTab!=='function')return
  if(location.hostname==='www.navitime.co.jp'&&location.pathname.startsWith('/transfer/')){
   const loading=GM.getTab().then(tab=>resolveBusStops(tab||{})).catch(()=>({}))
   let latest=0,writes=loading
+  // 一覧と全区間が揃い、連続して同じ内容になってから戻る。取得のための再検索はしない。
+  async function collect(){
+   const initial=(await loading)[key]
+   const active=()=>!latest&&valid(initial?.id)&&initial.expires>Date.now()&&searchMatches(initial)
+   if(!active()||initial.text||initial.choices)return
+   let previous=''
+   for(let tick=0;tick<21&&active();tick++){
+    const choices=candidates()
+    const current=choices&&JSON.stringify(choices)
+    if(current&&current===previous){
+     const tab=await GM.getTab(),transfer=tab?.[key]
+     if(!active()||transfer?.id!==initial.id||!(transfer.expires>Date.now())||transfer.text||transfer.choices||!searchMatches(transfer))return
+     writes=writes.then(async()=>{
+      if(!active())return
+      await GM.saveTab({...tab,[key]:{...transfer,choices}})
+      if(!active())return
+      const stored=(await GM.getTab())?.[key]
+      if(!active()||stored?.id!==initial.id||JSON.stringify(stored.choices)!==current)return
+      feedback('なごや乗りかえで経路を選べます。戻ります…')
+      await pause(180)
+      const saved=(await GM.getTab())?.[key]
+      if(!active()||saved?.id!==initial.id||!saved.choices)return
+      const fallback=()=>{if(active())feedback('候補を受け取りました。',true)}
+      setTimeout(fallback,2500)
+      try{location.replace(app)}catch{fallback()}
+     }).catch(()=>{if(active())feedback('この画面で経路を選んでください。')})
+     return
+    }
+    previous=current
+    await pause(200)
+   }
+   if(active())feedback('この画面で経路を選ぶと、アプリに戻ります。')
+  }
+  collect().catch(()=>{})
+  window.addEventListener('pagehide',()=>{latest++})
   document.addEventListener('click',event=>{
    if(!event.isTrusted||event.button>0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return
    const item=event.target.closest?.('.js-route-summary[data-route-id],.js-route-tab')
@@ -158,6 +276,10 @@
     if(!valid(initial?.id)||!(initial.expires>Date.now())||attempt!==latest)return
     const tab=await GM.getTab(),transfer=tab?.[key]
     if(transfer?.id!==initial.id||attempt!==latest)return
+    if(transfer.choices){
+     delete transfer.choices
+     await GM.saveTab(tab)
+    }
     // NAVITIME が詳細を表示してから照合する。選び直し中の古い結果は使わない。
     let text=selection(item)
     if(!text){
@@ -194,9 +316,15 @@
  document.documentElement.dataset.nagoyaNavitime='ready'
  document.documentElement.dataset.nagoyaBusLookup='ready'
  document.documentElement.dataset.nagoyaAutoReturn='ready'
+ document.documentElement.dataset.nagoyaRouteChoices='ready'
  window.dispatchEvent(new Event('nagoya-navitime-extension'))
  if(location.pathname.endsWith('/safari.html'))return
  let importing=false,navigating=false
+ document.addEventListener('click',event=>{
+  if(!navigating||!event.target.closest?.('#navitime'))return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+ },true)
  document.addEventListener('click',event=>{
   const link=event.target.closest?.('#navitime')
   if(!event.isTrusted||event.defaultPrevented||!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return
@@ -213,7 +341,8 @@
     const tab=await GM.getTab()
     const buses=JSON.parse(link.dataset?.navitimeBusStops||'[]')
     const stops=['orv','dnv'].map((side,i)=>({side,bus:buses[i]})).filter(stop=>validStop(stop.bus))
-    await GM.saveTab({...tab,[key]:{id,expires:Date.now()+lifetime,stops}})
+    const request=link.dataset?.navitimeChoices==='ready'?url.href:undefined
+    await GM.saveTab({...tab,[key]:{id,expires:Date.now()+lifetime,stops,request,target:request}})
    }catch{
     try{sessionStorage.removeItem(key)}catch{}
    }
@@ -230,7 +359,8 @@
    for(let attempt=0;attempt<4;attempt++){
     const tab=await GM.getTab()
     const result=tab?.[key]
-    if(result?.id===id&&result.expires>Date.now()&&typeof result.text==='string'&&result.text.length<=20000){
+    const choices=Array.isArray(result?.choices)&&result.choices.length&&typeof result.request==='string'
+    if(result?.id===id&&result.expires>Date.now()&&(choices||typeof result.text==='string'&&result.text.length<=20000)){
      // 設定変更やリロードで新しい検索が始まった場合は古い結果を渡さない。
      if(location.hash||sessionStorage.getItem(key)!==id)return
      const next={...tab}
@@ -238,6 +368,11 @@
      await GM.saveTab(next)
      if(location.hash||sessionStorage.getItem(key)!==id)return
      sessionStorage.removeItem(key)
+     if(choices){
+      document.documentElement.dataset.nagoyaCandidates=JSON.stringify({request:result.request,choices:result.choices})
+      window.dispatchEvent(new Event('nagoya-navitime-candidates'))
+      return
+     }
      document.documentElement.dataset.nagoyaNavitimeImport='pending'
      location.replace('#t='+encodeURIComponent(result.text))
      return

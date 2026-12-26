@@ -55,8 +55,7 @@ test('施設・地下街の読み、表記ゆれと重複',()=>{
   assert.deepEqual(find(q).operators,['施設'],q)
  }
  assert.equal(suggest(groups,'オアシス21').length,1)
- assert.equal(lookup('サカエチカ').steps.length,1)
- assert.match(lookup('サカエチカ').steps[0],/西改札口を出て「サカエチカ」の案内板/)
+ assert.match(lookup('サカエチカ').steps.join(),/西改札口を出る.*Phenix.*サカエチカに到着/)
  assert.equal(lookup('セントラルパーク').gate,'中改札口')
 })
 test('通行時間、直結と駅出口の選択、閉鎖時だけの注意',()=>{
