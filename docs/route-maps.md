@@ -18,6 +18,15 @@
 
 ## 構内の案内
 
+### ホームから出口まで
+
+- [JR 302駅](indoor-jr.md)・[名鉄276駅](indoor-meitetsu.md)・[近鉄103駅](indoor-kintetsu.md)・[地下鉄87駅、99駅コード](../data-src/indoor-subway.json)。会社ごとに数える。地下鉄の refs は名古屋市交通局の[駅の案内](https://www.kotsu.city.nagoya.jp/rp/reader/trp0000462.htm)の文書番号。例として [堀田駅の改札から地上](https://www.kotsu.city.nagoya.jp/rp/reader/trp0001279.htm) を参照。
+- [高蔵寺駅構内図](https://railway.jr-central.co.jp/station-guide/tokai/kozoji/map.html)と[春日井市の高蔵寺駅周辺資料](https://www.city.kasugai.lg.jp/_res/projects/default_project/_page_/001/023/707/3kaisiryo1-1.pdf)を参照。改札階は改札を出る向きが上。到着番線が不明ならホーム別の通路を併記する。北口バス乗り場が未定なら個別の階段へは誘導しない。
+- 通路の分岐を確認できる区間は長さを調整した平面図。設備の関係だけ判明した区間は上から下に読む順路図で、実際の曲がり角を表さない。ホームの位置関係で経路が変わり、番線が不明な場合は条件別に示す。階段を避ける設定は全区間の段差解消を保証しない。
+- `node --test test/indoor-audit.test.js test/exit-plans.test.js` は全路線の到着方向と各駅の選択可能な降車出口・通常と階段を避ける設定を組み合わせ、図の有無、線の範囲、階の接続を検査する。駅同士の全発着の組み合わせや現地の正確さを実証する検査ではない。
+
+### 構内図と乗り換えの資料
+
 - 名古屋市交通局駅務課「[地下鉄駅別構内図](https://data.bodik.jp/dataset/231002_7107070000_subway-stationlayout)」（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)）と[各駅の乗り換え案内](subway-exits.md)を参照し、平面に再構成して進む線と矢印を追加した。通路の長さは画面に合わせて調整している。改札内外、階段やEV、分岐、のりばを目印にして現地の案内を優先する。現地での全経路の踏査や工事のリアルタイム反映はしていない。
 - [名鉄名古屋駅](https://www.meitetsu.co.jp/train/station_info/line01/station/1201.html)と[地下鉄の乗り換え](https://www.kotsu.city.nagoya.jp/rp/reader/trp0004210.htm)、[各出口への経路](https://www.kotsu.city.nagoya.jp/rp/reader/trp0004209.htm)、[駅前の通路](https://www.kaigo-wel.city.nagoya.jp/view/wel/docs/2020030200032/file_contents/map_meieki.pdf)、[近鉄名古屋駅](https://www.kintetsu.co.jp/soukatsu/kounai/pdf/nagoya.pdf)を照合。名鉄の北改札から市バスに向かう通常の経路は12番出口から桜通口前を通る。JRの桜通改札と桜通口は別の場所で、名鉄の西改札からは広小路口を経由する。
 - [名古屋駅市バスターミナル](https://www.kotsu.city.nagoya.jp/rp/reader/trp0005176.htm)の東側入口を使用するのは、東山線から1〜6番への通常経路。その他は南側レーン中央入口から車路を横切らずに歩く。[名鉄バスセンター](https://www.meitetsu-bus.co.jp/rosen/meibc)は1〜8番が3階、21〜24番が4階。[オアシス21](https://www.kotsu.city.nagoya.jp/rp/reader/trp0000800.htm)は銀河の広場から西側入口を経由する。のりば不明時は番号を決めつけない。

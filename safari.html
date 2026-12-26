@@ -13,7 +13,7 @@
 <header><strong>なごや乗りかえ</strong><a href="./">アプリへ</a></header>
 <main class="about setup">
 <h1>Safariで自動取り込み</h1>
-<p>なごや乗りかえから検索したときだけ、同じタブでNAVITIMEのWeb版が一度開きます。自動で戻ったら、<strong>なごや乗りかえで経路を選びます。</strong></p>
+<p>なごや乗りかえから検索したときだけ、Safariの背後のタブでNAVITIMEのWeb版を開きます。候補が届いたら、<strong>なごや乗りかえで経路を選びます。</strong></p>
 <section id="script">
 <h2>Userscriptsの設定</h2>
 <p id="safariScriptStatus" role="status">このページではスクリプトを確認できません。iPhoneのSafariで設定してください。</p>
@@ -25,7 +25,7 @@
 <li>iPhoneの「設定」→「アプリ」→「Safari」→「機能拡張」で、Userscriptsをオンにします。</li>
 </ol>
 </details>
-<a class="primary" href="./js/navitime.user.js?v=1.7.0" target="_blank" rel="noopener">スクリプト Ver.1.7.0 を開く</a>
+<a class="primary" href="./js/navitime.user.js?v=1.8.0" target="_blank" rel="noopener">スクリプト Ver.1.8.0 を開く</a>
 <ol>
 <li>コードが開いたら、アドレス欄の左の<strong>ページメニュー → Userscripts</strong>をタップ。</li>
 <li><strong>Update（更新）</strong>をタップ。初回は<strong>Install（インストール）</strong>です。</li>
@@ -37,11 +37,11 @@
 </section>
 <section>
 <h2>初回はNAVITIMEでも許可</h2>
-<p>乗る駅と降りる駅を選んで「経路を検索」をタップ。Web版が開いたら、ページメニューからUserscriptsを選んで「このサイトで常に許可」をタップし、再読み込みします。</p>
+<p>初回だけ「検索条件」で「経路をNAVITIME側で選ぶ」をオンにして検索します。Web版が開いたら、ページメニューからUserscriptsを選んで「このサイトで常に許可」をタップします。なごや乗りかえに戻り、先ほどの項目をオフにして検索してください。</p>
 <details>
-<summary>Web版のまま戻らないとき</summary>
+<summary>この画面に候補が出ないとき</summary>
 <p>アプリで経路を選ぶには、検索前に「経路をNAVITIME側で選ぶ」をオフにします。</p>
-<p>候補をまとめて取り込めないときは、Web版の一覧で経路を1件タップしてください。その経路で自動的に戻ります。</p>
+<p>背後のタブを読み込めないときは「経路をNAVITIME側で選ぶ」をオンにして検索し、Web版の一覧で経路を1件タップしてください。その経路で自動的に戻ります。</p>
 <p>「なごや乗りかえに戻る」が表示されたらタップします。Userscriptsが見当たらないときは、ページメニューの「機能拡張を管理」でオンにしてください。</p>
 </details>
 </section>

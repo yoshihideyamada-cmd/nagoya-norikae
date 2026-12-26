@@ -10,7 +10,7 @@ const exit=/(?:([A-Z]?\d+[a-z]?)番?出口|出口\s*([A-Z]?\d+[a-z]?))/i
 const last=(s,re)=>[...s.matchAll(re)].at(-1)?.[0]
 const unsupported=s=>/バス|新幹線|リニモ|あおなみ線|ゆとりーとライン|[一-龥ぁ-んァ-ヶa-zA-Z]+線/.test(s.replace(platform,''))
 const warning='ここが読み取れませんでした'
-const otherMode=/徒歩|新幹線|フェリー|船舶|船便|船(?=\s|$)|リニモ|あおなみ線/
+const otherMode=/徒歩|(?<!東海道)新幹線|フェリー|船舶|船便|船(?=\s|$)|リニモ|あおなみ線/
 // 正式表記が存在する場合はそれを優先し、別表記で同名になる駅も候補のまま残す。
 function stationNames(stations){
  const names=new Map()
@@ -308,7 +308,7 @@ export function parseItinerary(text,net){
   const dir=/右回り|右まわり/.test(segment)?'up':/左回り|左まわり/.test(segment)?'down':undefined
   node.hint={op:op?.toUpperCase(),line,dir}
   if(next)node.original=originalPart(m,next)
-  const other=terminalAt(net,m.name)||/バス|新幹線/.test(segment)||!line&&unsupported(segment)
+  const other=terminalAt(net,m.name)||/バス|(?<!東海道)新幹線/.test(segment)||!line&&unsupported(segment)
   if(other||next&&/徒歩/.test(segment)&&!line)node.raw=originalPart(m,next)
   if(!m.candidates.length&&!node.raw&&!nodes.at(-1)?.raw)errors.push(warning+'（'+m.name+'）')
   const prior=nodes.at(-1)

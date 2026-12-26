@@ -1,3 +1,4 @@
+import {level} from './indoor.js'
 import {plansA} from './station-plans-a.js'
 import {plansB} from './station-plans-b.js'
 import {kanayama1F} from './station-kanayama.js'
@@ -26,9 +27,10 @@ export function transferPlans(r,preferLift=false){
 }
 
 export function floorChange(from,to){
+ if(from.link)return from.link
  if(to.area)return to.route?'続いて 改札から出口へ':'続いて 出入口の位置を確認'
  if(from.floor===to.floor)return '続いて '+to.floor
- const level=f=>f==='踊り場'?-1.5:f==='M1F'?0.5:f.startsWith('B')?-Number(f.slice(1)):parseInt(f)
+ if(level(from.floor)==null||level(to.floor)==null)return to.floor+'へ進む'
  const action=to.floor==='地下通路'||level(from.floor)>level(to.floor)?'下りる':'上がる'
  const device=(from.end+' '+to.start).match(/エスカレーター|エレベーター|EV|階段/)?.[0]||
   ({lift:'EV',escalator:'エスカレーター',stairs:'階段'})[from.marks?.find(([x,y])=>x===from.points.at(-1)[0]&&y===from.points.at(-1)[1])?.[2]]

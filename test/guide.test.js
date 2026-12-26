@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import guide from '../data/station-guide.json' with {type:'json'}
+import indoor from '../data-src/indoor-subway.json' with {type:'json'}
 import original from '../data-src/station-guide.json' with {type:'json'}
 import stations from '../data/stations.json' with {type:'json'}
 import {boarding,railBoard,stationGates,isOpen,nearestExit} from '../js/guide.js'
@@ -44,7 +45,7 @@ test('改札なし、情報なし',()=>{
  assert(!boarding(p.H10,'up',{exit:'99'}))
 })
 test('元データと一致し、全ホームの乗り口と次候補は編成内',()=>{
- assert.deepEqual(guide,original)
+ assert.deepEqual(guide,{...original,indoor})
  for(const platform of Object.values(p))for(const dir of ['up','down'])for(const elevator of [true,false]){
   const choices=[{},...platform.gates.flatMap(g=>g.exits.map(exit=>({exit}))),
    ...platform.transfers.filter(t=>t.dir===dir).map(t=>({transfer:{symbol:t.toLine,from:{up:t.toDir==='up'}}}))]

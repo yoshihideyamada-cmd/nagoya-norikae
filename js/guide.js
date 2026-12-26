@@ -46,7 +46,8 @@ export function gateApproach(platform,dir,gateName,board,reportedSide){
  const out=gate?.out?.[dir]?.[board.door]
  if(!out)return
  const by=platform[dir].find(x=>x.door===board.door)?.by
- return approach(out,platform.move,reportedSide,platform.doorSide,by,gate.via?.[dir]?.[board.door],gate.walk?.[dir])
+ const step=gate?.move||platform.move
+ return approach(out,step,reportedSide,platform.doorSide,by,gate.via?.[dir]?.[board.door],gate.walk?.[dir])
 }
 function approach(out,step,reportedSide,doorSide,by,via,walk){
  if(!out)return

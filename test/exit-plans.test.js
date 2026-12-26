@@ -92,15 +92,22 @@ test('地下鉄の改札と出口ごとに該当する平面図・降車時の�
     const info=result.select(x)
     const maps=exitPlans(ride,info,lift,areas,guide,rail)
     const id=to.name+' '+info.label
-    if(!maps[0].area||maps[0].route)paths.add(id)
+    if(maps.some(m=>m.route||!m.area&&!m.sequence&&m.start.includes("改札")))paths.add(id)
     if(!maps[0].area){
      for(const [i,map] of maps.entries()){
       if(i)assert.doesNotMatch(floorChange(maps[i-1],map),/NaN|undefined/)
       const svg=floorMap(map)
       assert(svg.children.some(e=>e['data-route']==='walk'),id)
+      if(map.area){
+       assert(map.route.length>=2)
+       assert.equal(map.start,info.way.gate)
+       assert.equal(map.end,info.label)
+       continue
+      }
       const [l,t,w,h]=svg.viewBox.split(' ').map(Number)
       for(const [x,y] of map.points)assert(x>=l&&y>=t&&x<=l+w&&y<=t+h,id)
-      seen.add(JSON.stringify(map))
+      if(!map.sequence)seen.add(JSON.stringify(map))
+      if(i===0&&!map.sequence&&map.step)platforms.add(code)
      }
     }else{
      const a=gateApproach(platform,dir,info.way.gate,info.board)

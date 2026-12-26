@@ -3,6 +3,9 @@ import {areaMap} from './exit-area.js'
 const palette={platform:'#ffffff',hall:'#fff5d8',room:'#d3dae2',paid:'#e2f1f9',outside:'#ecf6ed',road:'#bdc9d3',bus:'#d5e3ec'}
 const blue='#006bd7',ink='#172b3d'
 const pictograms={
+ train:'M5 17V6Q5 3 12 3T19 6V17H5M5 11H19M8 14h1m6 0h1M8 18l-3 3m11-3 3 3',
+ walk:'M15 4a1.5 1.5 0 1 1 0-.1M4 12 6 8l5-1 5 5h5M12 8l-3 6 5 2 2 6m-7-8-5 7',
+ exit:'M13 4H4v16h9M9 12h12l-4-4m4 4-4 4',
  stairs:'M3 19h6v-5h5V9h5V4h3 M3 12l8-8H5m6 0v6',
  escalator:'M3 16h4L16 6h5v4h-3L9 20H3z M6 11V7m0-3v.2',
  lift:'M4 21V10h16v11z M12 11v10M8 8V2M5 5l3-3 3 3M16 2v6m-3-3 3 3 3-3',
@@ -20,7 +23,7 @@ function svg(tag,attrs,text){
 export function floorMap(p,base='./'){
  if(p.area)return areaMap(p)
  const {points,h=210,w=340}=p
- const map=svg('svg',{viewBox:p.focus?.join(' ')||'0 0 '+w+' '+h,class:'concourse',role:'img',
+ const map=svg('svg',{viewBox:p.focus?.join(' ')||'0 0 '+w+' '+h,class:'concourse',role:'img','data-view':p.sequence?'sequence':'plan',
   'aria-label':p.floor+'　'+p.start+'から'+p.end+'へ。'+p.title+(p.hint?'。'+p.hint:'')})
  const add=(...nodes)=>map.append(...nodes)
  const rect=(x,y,width,height,fill,rx=3,stroke='none')=>add(svg('rect',{x,y,width,height,rx,fill,stroke}))
@@ -43,21 +46,25 @@ export function floorMap(p,base='./'){
  }
  const marks=p.marks||[]
  const same=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<2*u
- line(points,'white',10*u)
- line(points,blue,6.5*u,{'data-route':'walk'})
- for(let i=1;i<points.length;i++){
-  const [x,y]=points[i-1],[a,b]=points[i],dx=a-x,dy=b-y,len=Math.hypot(dx,dy)
-  if(len<23*u)continue
-  const count=Math.max(1,Math.round(len/(53*u)))
-  for(let j=0;j<count;j++){
-   const t=(j+.5)/count
-   const cx=x+dx*t,cy=y+dy*t
-   add(svg('path',{transform:'translate('+cx+' '+cy+') rotate('+Math.atan2(dy,dx)*180/Math.PI+') scale('+u+')',
-    d:'M-3 -5 L2 0 -3 5',stroke:blue,'stroke-width':5,fill:'none'}))
-   add(svg('path',{transform:'translate('+cx+' '+cy+') rotate('+Math.atan2(dy,dx)*180/Math.PI+') scale('+u+')',
-    d:'M-3 -4 L1 0 -3 4',stroke:'#fff','stroke-width':2.4,fill:'none'}))
+ function trace(points){
+  line(points,'white',10*u)
+  line(points,blue,6.5*u,{'data-route':'walk'})
+  for(let i=1;i<points.length;i++){
+   const [x,y]=points[i-1],[a,b]=points[i],dx=a-x,dy=b-y,len=Math.hypot(dx,dy)
+   if(len<23*u)continue
+   const count=Math.max(1,Math.round(len/(53*u)))
+   for(let j=0;j<count;j++){
+    const t=(j+.5)/count
+    const cx=x+dx*t,cy=y+dy*t
+    add(svg('path',{transform:'translate('+cx+' '+cy+') rotate('+Math.atan2(dy,dx)*180/Math.PI+') scale('+u+')',
+     d:'M-3 -5 L2 0 -3 5',stroke:blue,'stroke-width':5,fill:'none'}))
+    add(svg('path',{transform:'translate('+cx+' '+cy+') rotate('+Math.atan2(dy,dx)*180/Math.PI+') scale('+u+')',
+     d:'M-3 -4 L1 0 -3 4',stroke:'#fff','stroke-width':2.4,fill:'none'}))
+   }
   }
  }
+ for(const branch of p.branches||[])trace(branch)
+ trace(points)
  for(const pt of [points[0],points.at(-1)]){
   if(marks.some(m=>same(m,pt)))continue
   const [cx,cy]=pt

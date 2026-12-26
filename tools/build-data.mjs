@@ -109,6 +109,18 @@ for(const row of busStops.stops){
  assert(meitetsu?count===null:Number.isInteger(count)&&count>=0,name)
  assert(Array.isArray(routes)&&routes.every(string)&&(meitetsu||routes.length),name)
 }
+// 新富士と岐阜羽島は在来線を持たない。収録区間内の新幹線の駅順。
+positions.lines.JR.東海道新幹線='熱海 三島 新富士 静岡 掛川 浜松 豊橋 三河安城 名古屋 岐阜羽島'.split(' ')
+guide.indoor=read('indoor-subway')
+railExits.indoor={JR:read('indoor-jr'),名鉄:read('indoor-meitetsu'),近鉄:read('indoor-kintetsu')}
+for(const station of railExits.stations){
+ const route=railExits.indoor[station.operator][station.name]
+ assert(route?.routes?.length,station.operator+station.name)
+ for(const r of route.routes){
+  assert(r.via.length>=2&&r.via.every(pair=>pair.length===2&&strings(pair)),station.name)
+ }
+}
+for(const stop of stops)assert(guide.indoor[stop.code]?.station===stop.name,stop.name)
 const files={'bus-stops':busStops,transfers,'rail-exits':railExits,stations:{stops,lines,through,railStations,positions,links,navitimeNames:read('navitime-names')},
  'station-guide':guide,underground:read('underground'),shortcut:read('shortcut'),google:{key:''}}
 let size=0

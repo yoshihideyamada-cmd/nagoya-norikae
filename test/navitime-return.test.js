@@ -13,10 +13,11 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve))
 const otherId='87654321-1234-1234-1234-123456789012'
 
 // 1つのSafariタブ上でのページ遷移を再現。GMとsessionStorageは遷移後も共有する。
-function safari(){
+function safari(background=false){
  let now=100000
+ const values=new Map(),opened=[]
  const timers=[],session=new Map()
- const env={tab:{keep:'他の設定'},session,failSave:false}
+ const env={tab:{keep:'他の設定'},session,failSave:false,values,opened}
  async function tick(ms=0){
   const end=now+ms
   await flush()
@@ -30,7 +31,7 @@ function safari(){
   }
   now=end
  }
- function load(url,storage=session){
+ function load(url,storage=session,owner=env){
   const location=new URL(url),events=new Map(),window=new EventTarget(),replaced=[]
   const page={location,window,replaced}
   location.assign=href=>{location.href=href}
@@ -64,7 +65,8 @@ function safari(){
    addEventListener:(name,listener)=>events.set(name,listener),
    querySelectorAll:selector=>selector.includes('route-detail')?details:
     selector==='.js-route-tab'?tabs.flat():summaries,
-   body:{append:element=>elements.set(element.id,element)},
+   querySelector:()=>null,
+   body:{append:element=>elements.set(element.id,element),prepend:element=>elements.set(element.id,element)},
    getElementById:id=>elements.get(id),
    createElement:tag=>({
     tag,style:{},children:[],setAttribute(k,v){this[k]=v},
@@ -73,11 +75,23 @@ function safari(){
     set textContent(value){this.text=value;this.children=[]},
     get textContent(){return this.text}
    })}
-  vm.runInNewContext(source,{location,window,document,URL,crypto:{randomUUID:()=>id},
+  vm.runInNewContext(source,{location,window,document,URL,URLSearchParams,AbortSignal,
+   fetch:async()=>({ok:true,json:async()=>env.lookup||[]}),crypto:{randomUUID:()=>id},
    sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
-   GM:{getTab:async()=>structuredClone(env.tab),saveTab:async value=>{
+   GM:{...(background?{
+    listValues:async()=>[...values.keys()],
+    getValue:async k=>structuredClone(values.get(k)),
+    setValue:async(k,v)=>{values.set(k,structuredClone(v))},
+    deleteValue:async k=>{values.delete(k)},
+    openInTab:async (url,hidden)=>{
+     if(env.failOpen)throw Error('tab blocked')
+     opened.push({url,hidden})
+    },
+    closeTab:async(...args)=>{assert.deepEqual(args,[]);page.closed=(page.closed||0)+1}
+   }:{}),
+   getTab:async()=>structuredClone(owner.tab),saveTab:async value=>{
     if(env.failSave===true||env.failSave==='route'&&value[key]?.text)throw Error('storage unavailable')
-    env.tab=structuredClone(value)
+    owner.tab=structuredClone(value)
    }},
    Event,Date:{now:()=>now},setTimeout:(fn,delay)=>timers.push({fn,at:now+delay})})
   function click(item,extra={}){
@@ -384,4 +398,167 @@ test('改札と出口が徒歩の前にある場合も、徒歩区間とその�
  const text=browser.tab[key].choices[0].text
  assert.match(text,/名鉄名古屋\n徒歩\n09:07 着/)
  assert.match(text,/名古屋市営 基幹2 猪高車庫行 運賃後払い 10番のりば/)
+})
+
+const bgLink={href:search,dataset:{navitimeChoices:'ready',navitimeBackground:'ready'}}
+async function backgroundSearch(change,link=bgLink){
+ const browser=safari(true),home=browser.load(app)
+ const results=[]
+ assert.equal(home.dataset.nagoyaBackground,'ready')
+ for(const evt of ['start','candidates','no-result'])
+  home.window.addEventListener('nagoya-navitime-'+evt,()=>results.push(evt))
+ change?.(browser)
+ assert(home.click(link))
+ await browser.tick()
+ const child={tab:{},storage:new Map()}
+ const loadChild=url=>browser.load(url,child.storage,child)
+ return {browser,home,results,child,loadChild}
+}
+test('背面の専用タブで検索し、呼び出し元の画面・URL・他のタブを変えずに候補を一度受信',async()=>{
+ const {browser,home,results,child,loadChild}=await backgroundSearch()
+ assert.deepEqual(results,['start'])
+ assert.equal(browser.opened.length,1)
+ const [{url,hidden}]=browser.opened
+ assert.equal(hidden,true)
+ assert.equal(url,app+'safari.html#nagoya-search='+id)
+ assert.equal(browser.values.size,1)
+ const relay=loadChild(url)
+ await browser.tick()
+ assert.deepEqual(relay.replaced,[search])
+ assert.equal(child.tab[key].background,true)
+ assert.deepEqual(browser.tab,{keep:'他の設定'})
+ // 既に引き受けた検索の中継URLは、別のタブで再利用できない。
+ const replay=browser.load(url,new Map(),{tab:{}})
+ const unrelated=browser.load(search,new Map(),{tab:{}})
+ const page=loadChild(search)
+ await browser.tick(310)
+ assert.deepEqual(results,['start','candidates'])
+ assert.equal(page.closed,1)
+ assert.equal(child.tab[key],undefined)
+ assert.deepEqual(page.replaced,[])
+ assert.equal(home.location.href,app)
+ assert.deepEqual(home.replaced,[])
+ assert.deepEqual(replay.replaced,[])
+ assert.equal(replay.closed,undefined)
+ assert.equal(unrelated.closed,undefined)
+ assert.deepEqual(unrelated.replaced,[])
+ const payload=JSON.parse(home.dataset.nagoyaCandidates)
+ assert.equal(payload.request,search)
+ assert.equal(payload.choices.length,2)
+ assert.deepEqual(payload.choices[0].places,['名古屋','栄'])
+ assert.equal(browser.session.has(key),false)
+ assert.equal(browser.values.size,0)
+ home.show()
+ await browser.tick(30000)
+ assert.deepEqual(results,['start','candidates'])
+})
+test('背面検索中に条件変更・中止・別タブへの遷移が起きても前の条件の結果は反映しない',async()=>{
+ for(const change of ['cancel','leave','request','other','expired','route','unmatched']){
+  const {browser,home,results,child,loadChild}=await backgroundSearch()
+  const [{url}]=browser.opened
+  loadChild(url)
+  await browser.tick()
+  const page=loadChild(change==='other'?search+'&minute=10':search)
+  await browser.tick(50)
+  const job=[...browser.values.values()][0]
+  if(change==='cancel')browser.session.delete(key)
+  if(change==='leave')home.window.dispatchEvent(new Event('pagehide'))
+  if(change==='request')job.request=search+'&minute=30'
+  if(change==='expired')job.expires=0
+  if(change==='route')page.details.pop()
+  if(change==='unmatched')child.tab[key].id=otherId
+  await browser.tick(30000)
+  assert.deepEqual(results,['cancel','leave'].includes(change)?['start']:['start','no-result'],change)
+  assert.equal(home.location.href,app)
+  assert.equal(home.dataset.nagoyaCandidates,undefined)
+  assert.equal(browser.values.size,0)
+  assert.equal(browser.opened.length,1)
+  if(['other','unmatched'].includes(change))assert.equal(page.closed,undefined)
+  if(['route','cancel','leave'].includes(change))assert.equal(page.closed,1)
+ }
+})
+test('背面タブを開けない・許可がない場合は自動再検索せず、同じ画面で検索をやり直せる',async()=>{
+ for(const failed of [true,false]){
+  const {browser,home,results}=await backgroundSearch(b=>{b.failOpen=failed})
+  await browser.tick(30000)
+  assert.deepEqual(results,['start','no-result'])
+  assert.equal(browser.values.size,0)
+  assert.equal(browser.opened.length,failed?0:1)
+  assert.equal(home.location.href,app)
+  assert.equal(browser.session.has(key),false)
+  browser.failOpen=false
+  assert(home.click(bgLink))
+  await browser.tick()
+  assert.equal(browser.opened.length,failed?1:2)
+  assert.deepEqual(results,['start','no-result','start'])
+ }
+})
+test('拡張が旧版またはWeb版を指定した場合は既存の同一タブで検索する',async()=>{
+ for(const [enabled,choices] of [[false,true],[true,false]]){
+  const browser=safari(enabled),home=browser.load(app)
+  assert(home.click({href:search,dataset:{...bgLink.dataset,navitimeChoices:choices?'ready':'off'}}))
+  await browser.tick()
+  assert.equal(home.location.href,search)
+  assert.equal(browser.opened.length,0)
+  assert.equal(browser.values.size,0)
+ }
+})
+
+test('中止後に遅れて表示された専用タブは破棄し、無関係なタブの照合情報には触れない',async()=>{
+ const {browser,home,results,loadChild}=await backgroundSearch()
+ const [{url}]=browser.opened
+ loadChild(url)
+ await browser.tick()
+ browser.session.delete(key)
+ await browser.tick(500)
+ const child=loadChild(search)
+ const state={tab:{[key]:{id:otherId,expires:900000}}}
+ const ordinary=browser.load(search,new Map(),state)
+ await browser.tick(500)
+ assert.equal(child.closed,1)
+ assert.equal(ordinary.closed,undefined)
+ assert.equal(state.tab[key].id,otherId)
+ assert.equal(home.dataset.nagoyaCandidates,undefined)
+ assert.equal(browser.values.size,0)
+ assert.deepEqual(results,['start'])
+})
+
+test('背面で路線バスの照合先に移った場合も最初の検索条件と同じリクエストとして一度だけ受け取る',async()=>{
+ const bus={name:'栄',lat:35.168,lon:136.908,operators:['名古屋市営']}
+ const href='https://www.navitime.co.jp/transfer/?orvStationCode=00001879&dnvStationName='+encodeURIComponent(bus.name)+'&basis=1&hour=12'
+ const link={href,dataset:{...bgLink.dataset,navitimeBusStops:JSON.stringify([null,bus])}}
+ const {browser,home,results,loadChild}=await backgroundSearch(b=>{
+  b.lookup=[{name:'栄〔名古屋市営バス〕',types:['shuttle_busstop'],id:'00999999',coord:bus}]
+ },link)
+ loadChild(browser.opened[0].url)
+ await browser.tick()
+ const form=loadChild(href)
+ await browser.tick(1000)
+ assert.equal(form.replaced.length,1)
+ assert.equal(form.closed,undefined)
+ const searchURL=new URL(form.replaced[0])
+ assert.equal(searchURL.pathname,'/transfer/searchlist')
+ assert.equal(searchURL.searchParams.get('dnvStationCode'),'00999999')
+ assert.equal(searchURL.searchParams.get('basis'),'1')
+ assert.equal(searchURL.searchParams.get('hour'),'12')
+ const page=loadChild(form.replaced[0])
+ await browser.tick(1000)
+ assert.deepEqual(results,['start','candidates'])
+ assert.equal(JSON.parse(home.dataset.nagoyaCandidates).request,href)
+ assert.equal(home.location.href,app)
+ assert.equal(page.closed,1)
+ assert.equal(browser.values.size,0)
+})
+
+test('Safariの途中終了で残った期限切れの連携だけを片付ける',async()=>{
+ const browser=safari(true)
+ const old=key+':background:'+id,active=key+':background:'+otherId
+ browser.values.set(old,{id,expires:0})
+ browser.values.set(active,{id:otherId,expires:Date.now()+99999})
+ browser.values.set('other',{expires:0})
+ browser.load(app)
+ await browser.tick()
+ assert.equal(browser.values.has(old),false)
+ assert.equal(browser.values.has(active),true)
+ assert.equal(browser.values.has('other'),true)
 })

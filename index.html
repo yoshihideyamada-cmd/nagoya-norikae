@@ -20,7 +20,7 @@
 </head>
 <body>
 <header id="appHeader">
-<h1>なごや乗りかえ<small class="appVersion">Ver.1.27</small></h1>
+<h1>なごや乗りかえ<small class="appVersion">Ver.1.28</small></h1>
 <button id="restart" aria-label="最初に戻る"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-7v-7h-4v7H3z"/></svg>最初へ</button>
 <button id="menu" aria-label="その他のメニュー" aria-haspopup="dialog">•••</button>
 </header>
@@ -29,6 +29,27 @@
 <button id="summary" hidden><span id="routeText"></span><small>変更</small></button>
 <section id="editor">
 <button id="undo" hidden>前の画面に戻す</button>
+<div id="searchOptions" role="group" aria-label="検索の前提条件">
+<div class="conditionRow"><label for="searchWhen">出発・到着</label>
+<select id="searchWhen">
+<option value="now">今すぐ出発</option><option value="nowArrival">今の時刻に到着</option>
+<option value="departure">日時指定で出発</option><option value="arrival">日時指定で到着</option>
+<option value="last">終電・終バス</option><option value="first">始発</option>
+</select></div>
+<div id="searchClock" hidden>
+<label>日付<input type="date" id="searchDate" required></label>
+<label id="timeBox">時刻<input type="time" id="searchTime" required></label>
+</div>
+<details id="searchMore"><summary><span>検索条件</span><small id="optionSummary"></small></summary>
+<div class="conditionRow"><label for="searchOrder">並び順</label>
+<select id="searchOrder"><option value="4">おすすめ</option><option value="0">時間が短い順</option><option value="1">運賃が安い順</option><option value="2">乗り換えが少ない順</option></select></div>
+<div class="conditionRow"><label for="searchSpeed">歩く速さ</label>
+<select id="searchSpeed"><option value="156">かなりゆっくり</option><option value="125">ゆっくり</option><option value="100" selected>標準</option><option value="83">速め</option><option value="66">かなり速め</option></select></div>
+<label id="webMode" class="check" hidden><input type="checkbox" id="preferWeb">経路をNAVITIME側で選ぶ</label>
+<fieldset id="transportOptions"><legend>利用する交通手段</legend>
+<div id="transportList"></div></fieldset>
+</details>
+</div>
 <div id="beforeTrip"><div id="search">
 <h2><label id="goalTitle" for="goal">どこへ行く？</label></h2>
 <div class="searchBox">
@@ -62,27 +83,7 @@
 <small id="busCredit" class="credit" hidden>Google Maps</small>
 <small id="busSearch" role="status" hidden>近くのバス停を探しています…</small>
 <div id="arrivals" class="chips"></div></div>
-<div id="searchOptions" hidden>
-<div class="conditionRow"><label for="searchWhen">時刻</label>
-<select id="searchWhen">
-<option value="now">今すぐ出発</option><option value="nowArrival">今の時刻に到着</option>
-<option value="departure">日時指定で出発</option><option value="arrival">日時指定で到着</option>
-<option value="last">終電・終バス</option><option value="first">始発</option>
-</select></div>
-<div id="searchClock" hidden>
-<label>日付<input type="date" id="searchDate" required></label>
-<label id="timeBox">時刻<input type="time" id="searchTime" required></label>
-</div>
-<details id="searchMore"><summary><span>検索条件</span><small id="optionSummary"></small></summary>
-<div class="conditionRow"><label for="searchOrder">並び順</label>
-<select id="searchOrder"><option value="4">おすすめ</option><option value="0">時間が短い順</option><option value="1">運賃が安い順</option><option value="2">乗り換えが少ない順</option></select></div>
-<div class="conditionRow"><label for="searchSpeed">歩く速さ</label>
-<select id="searchSpeed"><option value="156">かなりゆっくり</option><option value="125">ゆっくり</option><option value="100" selected>標準</option><option value="83">速め</option><option value="66">かなり速め</option></select></div>
-<label id="webMode" class="check" hidden><input type="checkbox" id="preferWeb">経路をNAVITIME側で選ぶ</label>
-<fieldset id="transportOptions"><legend>利用する交通手段</legend>
-<div id="transportList"></div></fieldset>
-</details>
-</div>
+<button id="railOnly" hidden>アプリ内で鉄道経路を見る（時刻表なし）</button>
 <p id="copied" role="status"></p>
 <label id="manualCopy" hidden>選択した駅名をコピーしてください<input id="copyName" readonly></label>
 </section>
@@ -92,8 +93,9 @@
 <div id="actions">
 <button id="startStation" class="primary" hidden>乗る駅を選ぶ</button>
 <a id="navitime" hidden href="https://www.navitime.co.jp/transfer/" target="_self" rel="noreferrer" aria-describedby="hint">乗換NAVITIMEのWeb版を開く</a>
-<small id="hint" hidden></small>
-<a id="updateScript" href="./safari.html" hidden>アプリで経路を選べるように更新</a>
+<button id="cancelSearch" hidden>検索を中止</button>
+<small id="hint" role="status" hidden></small>
+<a id="updateScript" href="./safari.html" hidden>画面を移動せずに検索する設定</a>
 <button id="paste" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h4"/></svg>検索結果を貼り付け</button>
 </div>
 <button id="reopenChoices" hidden>経路候補を見る</button>

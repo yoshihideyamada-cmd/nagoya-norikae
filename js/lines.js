@@ -55,7 +55,7 @@ export function network(data,groups){
    const steps=(j-i+n)%n
    if(r.through&&!(i<r.codes.indexOf('M01')&&j>r.codes.indexOf('M01')))continue
    const up=r.dir==='up',circle=up?'右回り':'左回り'
-   const head=r.ring||r.through&&up?circle+'・'+r.stops[(i+1)%n].name:r.names?.at(-1)||r.stops.at(-1).name
+   const head=r.name==='東海道新幹線'?(up?'東京':'新大阪'):r.ring||r.through&&up?circle+'・'+r.stops[(i+1)%n].name:r.names?.at(-1)||r.stops.at(-1).name
    const line=r.name+(r.through?' → '+data.lines[up?'M':'E'].name:'')
    const label=(r.symbol?'':r.op+' ')+line+'（'+head+'方面）'
    out.push({...r,line,label,steps,from:{...a,code:r.codes?.[i],up},to:{...b,code:r.codes?.[j],up},

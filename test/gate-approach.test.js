@@ -41,11 +41,12 @@ test('全改札で設備、降車方向、図のホームと矢印が一致す�
    continue
   }
   const via=gate.via?.[dir]?.[number]
+  const up=code==='H15'&&gate.name==='東改札口'?false:platform.move==='up'
   const action=via||[by.includes('es')&&'エスカレーター',by.includes('st')&&'階段'].filter(Boolean).join('か')+
-   (platform.move==='up'?'を上がる':'を下りる')
+   (up?'を上がる':'を下りる')
   const icons=nodes.filter(n=>n.fill==='var(--button)')
   assert.equal(icons.length,by.filter(t=>t==='es'||t==='st').length,id)
-  assert.equal(gateLabel.textContent,via?'改札へ':platform.move==='up'?'上の階の改札へ':'下の階の改札へ',id)
+  assert.equal(gateLabel.textContent,via?'改札へ':up?'上の階の改札へ':'下の階の改札へ',id)
   assert.ok(!nodes.some(n=>n.textContent==='改札'),id)
   assert.ok(svg['aria-label'].includes(gateLabel.textContent),id)
   if(via||a.walk)assert.ok(a.detail.endsWith(action),id)

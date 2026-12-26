@@ -1,14 +1,20 @@
 // ==UserScript==
 // @name         なごや乗りかえ NAVITIME自動取り込み
 // @namespace    https://yoshihideyamada-cmd.github.io/nagoya-norikae/
-// @version      1.7.0
-// @description  検索後に同じタブでなごや乗りかえへ戻り、アプリで経路を選べます。
+// @version      1.8.0
+// @description  なごや乗りかえの画面を保ったまま、検索したWeb版の候補を受け取ります。
 // @match        https://www.navitime.co.jp/transfer/*
 // @match        https://yoshihideyamada-cmd.github.io/nagoya-norikae/*
 // @run-at       document-end
 // @noframes
 // @grant        GM.getTab
 // @grant        GM.saveTab
+// @grant        GM.openInTab
+// @grant        GM.closeTab
+// @grant        GM.getValue
+// @grant        GM.setValue
+// @grant        GM.deleteValue
+// @grant        GM.listValues
 // ==/UserScript==
 
 ;(function(){
@@ -228,13 +234,86 @@
   if(choices.every(Boolean))return choices
  }
  if(typeof GM==='undefined'||typeof GM.getTab!=='function'||typeof GM.saveTab!=='function')return
+ // 1回の検索につき、呼び出し元と専用タブで一時的に共有する。駅名や条件を中継URLに入れない。
+ const supportsBackground=['openInTab','closeTab','getValue','setValue','deleteValue'].every(n=>typeof GM[n]==='function')
+ const jobKey=id=>key+':background:'+id
+ const relay='#nagoya-search='
+ const waitForResults=25000
+ const current=(record,id)=>record?.id===id&&valid(id)&&Number.isFinite(record.expires)&&record.expires>Date.now()
+ const allowed=url=>url.origin==='https://www.navitime.co.jp'&&['/transfer/','/transfer/searchlist'].includes(url.pathname)&&
+  !url.username&&!url.password&&!url.hash
+ async function clearJob(id){
+  try{await GM.deleteValue(jobKey(id))}catch{}
+ }
+ // 中継タブは、直前にアプリで準備した検索を一度だけ引き受ける。
+ async function receiveJob(id){
+  if(!supportsBackground||!valid(id))return
+  const job=await GM.getValue(jobKey(id))
+  if(!current(job,id)||job.state!=='pending'||!allowed(new URL(job.request)))return
+  const href=location.href,tab=await GM.getTab()||{}
+  if(tab[key])return
+  const transfer={id,expires:job.expires,request:job.request,target:job.request,stops:job.stops,background:true}
+  await GM.saveTab({...tab,[key]:transfer})
+  if((await GM.getTab())?.[key]?.id!==id||location.href!==href)return
+  const pending=await GM.getValue(jobKey(id))
+  if(!current(pending,id)||pending.state!=='pending'||pending.request!==job.request)return
+  const running={id,expires:job.expires,request:job.request,state:'running'}
+  await GM.setValue(jobKey(id),running)
+  if(location.href===href&&current(running,id))location.replace(job.request)
+ }
+ async function closeWorker(tab,href){
+  // 自分で開き、検索との照合ができたタブのみ対象。別ページへ移動した場合は触れない。
+  if(location.href!==href)return
+  const next={...tab}
+  delete next[key]
+  await GM.saveTab(next)
+  if(location.href===href)await GM.closeTab()
+ }
+ async function sendChoices(transfer,choices){
+  const {id,request,expires}=transfer
+  if(!supportsBackground||!transfer.background||!valid(id))return
+  const href=location.href
+  const tab=await GM.getTab()
+  if(!tab?.[key]?.background||tab[key].id!==id||tab[key].target!==transfer.target)return
+  const job=await GM.getValue(jobKey(id))
+  const matches=searchMatches(transfer)
+  if(location.href!==href||(!matches&&href!==transfer.target))return
+  if(!job&&current(transfer,id))return closeWorker(tab,href)
+  if(!current(job,id)||job.state!=='running'||job.request!==request||job.expires!==expires)return
+  const ok=matches&&Array.isArray(choices)&&choices.length
+  await GM.setValue(jobKey(id),{id,request,expires,state:ok?'result':'failed',choices:ok?choices:[]})
+  await closeWorker(tab,href)
+ }
+ function deliver(request,choices){
+  document.documentElement.dataset.nagoyaCandidates=JSON.stringify({request,choices})
+  window.dispatchEvent(new Event('nagoya-navitime-candidates'))
+ }
  if(location.hostname==='www.navitime.co.jp'&&location.pathname.startsWith('/transfer/')){
-  const loading=GM.getTab().then(tab=>resolveBusStops(tab||{})).catch(()=>({}))
-  let latest=0,writes=loading
+  const pageUrl=location.href
+  const loading=GM.getTab().then(async tab=>{
+   const transfer=tab?.[key]
+   if(transfer?.background){
+    if(!supportsBackground||!current(transfer,transfer.id))return {}
+    const job=await GM.getValue(jobKey(transfer.id))
+    if(!job&&transfer.target===pageUrl)await closeWorker(tab,pageUrl)
+    if(!current(job,transfer.id)||job.state!=='running'||job.request!==transfer.request)return {}
+    if(transfer.target!==pageUrl&&!searchMatches(transfer))return tab
+   }
+   return resolveBusStops(tab||{})
+  }).catch(()=>({}))
+  let latest=0,writes=loading,worker=false
+  loading.then(tab=>{worker=!!tab[key]?.background})
   // 一覧と全区間が揃い、連続して同じ内容になってから戻る。取得のための再検索はしない。
   async function collect(){
    const initial=(await loading)[key]
    const active=()=>!latest&&valid(initial?.id)&&initial.expires>Date.now()&&searchMatches(initial)
+   // 置換直後の検索フォームのDOMを新しい検索結果と取り違えない。
+   if(initial?.background&&location.href!==pageUrl)return
+   if(initial?.background&&!active()){
+    // 未登録のバス停が解決した直後は、新しいページで結果を受け取る。
+    if(!latest&&location.href===pageUrl&&initial.target===pageUrl)await sendChoices(initial)
+    return
+   }
    if(!active()||initial.text||initial.choices)return
    let previous=''
    for(let tick=0;tick<21&&active();tick++){
@@ -245,6 +324,7 @@
      if(!active()||transfer?.id!==initial.id||!(transfer.expires>Date.now())||transfer.text||transfer.choices||!searchMatches(transfer))return
      writes=writes.then(async()=>{
       if(!active())return
+      if(transfer.background)return sendChoices(transfer,choices)
       await GM.saveTab({...tab,[key]:{...transfer,choices}})
       if(!active())return
       const stored=(await GM.getTab())?.[key]
@@ -256,12 +336,13 @@
       const fallback=()=>{if(active())feedback('候補を受け取りました。',true)}
       setTimeout(fallback,2500)
       try{location.replace(app)}catch{fallback()}
-     }).catch(()=>{if(active())feedback('この画面で経路を選んでください。')})
+     }).catch(()=>{if(active()&&!initial.background)feedback('この画面で経路を選んでください。')})
      return
     }
     previous=current
     await pause(200)
    }
+   if(active()&&initial.background)return sendChoices(initial)
    if(active())feedback('この画面で経路を選ぶと、アプリに戻ります。')
   }
   collect().catch(()=>{})
@@ -269,11 +350,11 @@
   document.addEventListener('click',event=>{
    if(!event.isTrusted||event.button>0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return
    const item=event.target.closest?.('.js-route-summary[data-route-id],.js-route-tab')
-   if(!item)return
+   if(!item||worker)return
    const attempt=++latest
    writes=writes.then(async()=>{
     const initial=(await loading)[key]
-    if(!valid(initial?.id)||!(initial.expires>Date.now())||attempt!==latest)return
+    if(initial?.background||!valid(initial?.id)||!(initial.expires>Date.now())||attempt!==latest)return
     const tab=await GM.getTab(),transfer=tab?.[key]
     if(transfer?.id!==initial.id||attempt!==latest)return
     if(transfer.choices){
@@ -313,14 +394,85 @@
   return
  }
  if(!/^\/nagoya-norikae\/(?:index\.html|safari\.html)?$/.test(location.pathname))return
+ if(location.pathname.endsWith('/safari.html')&&location.hash.startsWith(relay)){
+  receiveJob(location.hash.slice(relay.length)).catch(()=>{})
+  return
+ }
+ if(supportsBackground)document.documentElement.dataset.nagoyaBackground='ready'
  document.documentElement.dataset.nagoyaNavitime='ready'
  document.documentElement.dataset.nagoyaBusLookup='ready'
  document.documentElement.dataset.nagoyaAutoReturn='ready'
  document.documentElement.dataset.nagoyaRouteChoices='ready'
  window.dispatchEvent(new Event('nagoya-navitime-extension'))
  if(location.pathname.endsWith('/safari.html'))return
+ // Safariの強制終了で残った検索だけを次回起動時に削除する。
+ async function cleanExpired(){
+  if(!supportsBackground||typeof GM.listValues!=='function')return
+  for(const name of await GM.listValues()){
+   if(!name.startsWith(jobKey('')))continue
+   const id=name.slice(jobKey('').length)
+   if(!valid(id))continue
+   const old=await GM.getValue(name)
+   if(old?.id===id&&old.expires<=Date.now())await clearJob(id)
+  }
+ }
+ cleanExpired().catch(()=>{})
  let importing=false,navigating=false
+ let activeId
+ function done(id,choices,request){
+  if(activeId!==id)return
+  activeId=undefined
+  navigating=false
+  clearJob(id)
+  if(sessionStorage.getItem(key)!==id)return
+  sessionStorage.removeItem(key)
+  if(choices)deliver(request,choices)
+  else window.dispatchEvent(new Event('nagoya-navitime-no-result'))
+ }
+ async function background(url,link){
+  let id,started=false
+  try{
+   id=crypto.randomUUID()
+   const request=url.href,expires=Date.now()+waitForResults
+   const active=()=>activeId===id&&sessionStorage.getItem(key)===id&&Date.now()<expires
+   sessionStorage.setItem(key,id)
+   started=true
+   activeId=id
+   window.dispatchEvent(new Event('nagoya-navitime-start'))
+   setTimeout(()=>done(id),waitForResults)
+   const stops=busStops(link)
+   await GM.setValue(jobKey(id),{id,request,expires,stops,state:'pending'})
+   if(!active()){await clearJob(id);return}
+   await GM.openInTab(app+'safari.html'+relay+id,true)
+   while(active()){
+    await pause(250)
+    if(!active())break
+    const job=await GM.getValue(jobKey(id))
+    if(!active()||!current(job,id)||job.request!==request||job.expires!==expires)break
+    if(job.state==='result'&&Array.isArray(job.choices)&&job.choices.length){
+     done(id,job.choices,request)
+     return
+    }
+    if(job.state!=='pending'&&job.state!=='running')break
+   }
+  }catch{
+   if(!started){
+    navigating=false
+    window.dispatchEvent(new Event('nagoya-navitime-no-result'))
+   }
+  }finally{if(started)done(id)}
+ }
+ function busStops(link){
+  const buses=JSON.parse(link.dataset?.navitimeBusStops||'[]')
+  return ['orv','dnv'].map((side,i)=>({side,bus:buses[i]})).filter(stop=>validStop(stop.bus))
+ }
+ window.addEventListener('pagehide',()=>{
+  if(!activeId)return
+  try{if(sessionStorage.getItem(key)===activeId)sessionStorage.removeItem(key)}catch{}
+  done(activeId)
+ })
  document.addEventListener('click',event=>{
+  if(activeId&&sessionStorage.getItem(key)!==activeId)done(activeId)
   if(!navigating||!event.target.closest?.('#navitime'))return
   event.preventDefault()
   event.stopImmediatePropagation()
@@ -333,14 +485,17 @@
   event.preventDefault()
   if(navigating)return
   navigating=true
+  if(supportsBackground&&link.dataset?.navitimeBackground==='ready'&&link.dataset.navitimeChoices==='ready'&&allowed(url)){
+   background(url,link)
+   return
+  }
   // 検索の識別子はタブの拡張機能と自サイト内だけに置き、NAVITIMEのURLには足さない。
   async function openRoute(){
    try{
     const id=crypto.randomUUID()
     sessionStorage.setItem(key,id)
     const tab=await GM.getTab()
-    const buses=JSON.parse(link.dataset?.navitimeBusStops||'[]')
-    const stops=['orv','dnv'].map((side,i)=>({side,bus:buses[i]})).filter(stop=>validStop(stop.bus))
+    const stops=busStops(link)
     const request=link.dataset?.navitimeChoices==='ready'?url.href:undefined
     await GM.saveTab({...tab,[key]:{id,expires:Date.now()+lifetime,stops,request,target:request}})
    }catch{
@@ -369,8 +524,7 @@
      if(location.hash||sessionStorage.getItem(key)!==id)return
      sessionStorage.removeItem(key)
      if(choices){
-      document.documentElement.dataset.nagoyaCandidates=JSON.stringify({request:result.request,choices:result.choices})
-      window.dispatchEvent(new Event('nagoya-navitime-candidates'))
+      deliver(result.request,result.choices)
       return
      }
      document.documentElement.dataset.nagoyaNavitimeImport='pending'
@@ -385,6 +539,7 @@
  }
  const check=()=>importRoute().catch(()=>{})
  window.addEventListener('pageshow',()=>{
+  if(activeId)return
   navigating=false
   check()
  })
