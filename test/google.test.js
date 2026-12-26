@@ -182,6 +182,11 @@ test('キーなしの比較と埋め込み、徒歩地図の座標と場所ID',a
  assert.equal(url.origin+url.pathname,'https://www.google.com/maps/embed/v1/directions')
  assert.deepEqual(Object.fromEntries(url.searchParams),{key:'key',origin:'35,136',destination:'place_id:a&b',mode:'walking',language:'ja',region:'JP'})
  assert.equal(new URL(embedUrl('key',...points)).searchParams.get('destination'),'35.1,136')
+ assert.equal(new URL(embedUrl('key',...points)).searchParams.get('center'),null)
+ const short=new URL(embedUrl('key',points[0],{lat:35.001,lon:136,placeId:'near'})).searchParams
+ assert.equal(short.get('destination'),'place_id:near')
+ assert.equal(short.get('center'),'35.000880,136.000000')
+ assert.equal(short.get('zoom'),'17')
 })
 test('変換中・住所・駅名は送らず、350msで候補を取得し同じセッションで確定',async t=>{
  const {calls,store}=mock(t),client=googleClient(),s=session(client)

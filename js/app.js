@@ -1077,7 +1077,7 @@ const walkingErrors={
 }
 function arrival(box,info,from){
  const name=destination.facility||destination.name
- const preview=el('div'),holder=el('div')
+ const preview=el('div'),holder=el('div'),mapLink=el('div')
  box.append(el('h3',from+'から目的地まで','transfer'))
  const startName=info.label||info.way?.exit?.ref||from
  if(info.origin&&!info.way?.direct&&!info.way?.center){
@@ -1086,12 +1086,11 @@ function arrival(box,info,from){
   if(info.origin.cue)start.append(el('small',info.origin.cue))
   box.append(start)
  }
- box.append(holder,preview)
+ box.append(preview,holder,mapLink)
  timeline(holder,'pin',(info.seconds!=null?'歩いて約'+Math.ceil(info.seconds/60)+'分　':'')+name)
  if(info.way?.direct||info.way?.center)return
- const walking={preview,pending:info.pending}
+ const walking={preview,mapLink,pending:info.pending}
  if(!info.origin||info.pending||!client.enabled()||!(showing||pasted))return walking
- walking.loading=true
  const status=el('p','徒歩の道順を取得中…','walkStatus')
  status.setAttribute('role','status')
  const retry=button('徒歩の道順を再取得',()=>loadSteps(),'walkRetry')
@@ -1118,7 +1117,11 @@ function arrival(box,info,from){
    const caption=el('figcaption')
    caption.append(el('span','① 出発　'+startName),el('span','⚑ 到着　'+name))
    overview.append(path,caption)
-   holder.append(overview)
+   if(walking.mapAvailable){
+    const numbered=el('details',null,'walkNumbered')
+    numbered.append(el('summary','番号付きの道順を表示'),overview)
+    holder.append(numbered)
+   }else holder.append(overview)
   }
   const used=new Set()
   const rows=sections.map((step,i)=>{
@@ -1219,12 +1222,13 @@ function routeMap(box,bar,origin,title,by,walking){
  const fallback=by==='walking'&&walking&&mapsLink('Google マップで徒歩ルートを開く')
  if(fallback)fallback.className='walkingMapLink'
  if(!url){
-  if(fallback)walking.preview.append(fallback)
+  if(fallback)walking.mapLink.append(fallback)
   const link=activeSlot?button(by==='walking'?'歩く道':'地図を開く',
    ()=>window.open(directions,'_blank','noopener,noreferrer'),by==='walking'?'':'primary'):mapsLink('歩く道')
   bar.append(link)
   return
  }
+ if(walking)walking.mapAvailable=true
  function show(){
   const frame=el('iframe')
   frame.title=title+'から目的地までの徒歩経路'
@@ -1234,12 +1238,16 @@ function routeMap(box,bar,origin,title,by,walking){
   holder.replaceChildren(frame)
  }
  const holder=el('div',null,'walkingMap')
- if(walk.map||walking&&!walking.pending)show()
+ if(walk.map??(walking&&!walking.pending))show()
  const overview=walking&&el('details',null,'walkOverview')
  if(overview){
-  overview.open=!!walk.map||!walking.loading&&!walking.pending
-  overview.ontoggle=()=>{if(overview.open&&!holder.firstChild)show()}
-  overview.append(el('summary','徒歩ルート全体の地図'),holder)
+  const state=walk
+  overview.open=state.map??!walking.pending
+  overview.ontoggle=()=>{
+   if(!walking.pending)state.map=overview.open
+   if(overview.open&&!holder.firstChild)show()
+  }
+  overview.append(el('summary','Google マップの徒歩ルート'),holder)
   if(fallback)overview.append(fallback)
   walking.overview=overview
  }

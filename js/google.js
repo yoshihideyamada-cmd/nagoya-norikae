@@ -227,8 +227,16 @@ export function embedUrl(key,origin,target){
  const coords=p=>Number.isFinite(p?.lat)&&Number.isFinite(p.lon)?p.lat+','+p.lon:null
  const destination=target.placeId?'place_id:'+target.placeId:coords(target)
  if(!key||!coords(origin)||!destination)return
- return 'https://www.google.com/maps/embed/v1/directions?'+new URLSearchParams({
+ const params=new URLSearchParams({
   key,origin:coords(origin),destination,mode:'walking',language:'ja',region:'JP'})
+ if(coords(target)&&distance(origin,target)<=220){
+  // 上部の出発・到着欄が短い徒歩ルートにかぶらないよう、地図の中心を北に寄せる。
+  const lat=(origin.lat+target.lat)/2+0.00038
+  const lon=(origin.lon+target.lon)/2
+  params.set('center',lat.toFixed(6)+','+lon.toFixed(6))
+  params.set('zoom','17')
+ }
+ return 'https://www.google.com/maps/embed/v1/directions?'+params
 }
 
 export function bindSearch(input,search){
