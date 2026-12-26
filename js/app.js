@@ -964,49 +964,33 @@ function showIndoorPhoto(box,station,view){
  else client.ready.then(addFrame)
 }
 const northGatePhoto={
- file:'meitetsu-nagoya-north-gate.jpg',label:'緑の「北改札口」表示（改札の外から）',
- source:'MT-Meitetsu_Nagoya_Station-NORTH_TicketGate.jpg',author:'ButuCC',edit:'縮小'
+ file:'meitetsu-nagoya-north-gate.jpg',label:'緑の「北改札口」表示（改札の外から）'
 }
 const meitetsuPlatformPhoto={
- file:'meitetsu-nagoya-platform.jpg',label:'降車ホームから岐阜・犬山側を見たところ',
- source:'MT-Meitetsu_Nagoya_Station-Platform_Track_No.2_and_3.jpg',author:'ButuCC',edit:'縮小'
+ file:'meitetsu-nagoya-platform.jpg',label:'降車ホームから岐阜・犬山側を見たところ'
 }
 const gateTowerPhoto={
- file:'nagoya-gate-tower.jpg',label:'桜通口側のJRゲートタワー。1階を進む',
- source:'JR_Gate_Tower_Entrance_201706.jpg',author:'Wpcpey',edit:'縮小'
+ file:'nagoya-gate-tower.jpg',label:'桜通口側のJRゲートタワー。1階を進む'
 }
 const stand10Photo={
- file:'nagoya-city-bus-10.jpg',label:'青い「10」の表示',
- source:'Nagoya_Station_City_Bus_Terminal_20170401-01.jpg',author:'円周率３パーセント',edit:'切り抜き'
+ file:'nagoya-city-bus-10.jpg',label:'青い「10」の表示'
 }
 const transferPhotos={
- '中央改札を出る':{file:'kanayama-meitetsu-central.jpg',label:'名鉄の中央改札（通路から見た目印）',
-  source:'MT-Kanayama_Station-CentralTicketGate_2023.jpg',author:'ButuCC',edit:'縮小'},
- passage:{file:'kanayama-concourse.jpg',label:'赤い梁が目印の南北自由通路',
-  source:'NGO_Atsuta_c20260818_1639.jpg',author:'円周率３パーセント',edit:'切り抜き'},
- '地下鉄の南改札口を入る':{file:'kanayama-subway-south.jpg',label:'地下鉄の南改札口。紫の名城線表示が目印',
-  source:'Kanayama_Sta_20220101-05.jpg',author:'円周率３パーセント',edit:'縮小'}
+ '中央改札を出る':{file:'kanayama-meitetsu-central.jpg',label:'名鉄の中央改札（通路から見た目印）'},
+ passage:{file:'kanayama-concourse.jpg',label:'赤い梁が目印の南北自由通路'},
+ '地下鉄の南改札口を入る':{file:'kanayama-subway-south.jpg',label:'地下鉄の南改札口。紫の名城線表示が目印'}
 }
 const phenixPhoto={
- file:'sakae-phenix-square.jpg',label:'Phenixスクエアの青い柱',
- source:'Daido-tokushuko-Phenix-square-001.jpg',author:'HQA02330',edit:'縮小'
+ file:'sakae-phenix-square.jpg',label:'Phenixスクエアの青い柱'
 }
 const sakaeS8Stairs={pano:'ErsoGEbfePq-pjz4jryGsw',heading:270,caption:'S8出口の階段を地上へ'}
-function showStationPhoto(box,{file,label,source,author,edit}){
+function showStationPhoto(box,{file,label}){
  const photo=el('figure',null,'indoorView stationPhoto')
  const picture=el('img')
  picture.src=assetBase+'data/photos/'+file
  picture.alt=label
  picture.loading='lazy'
- const caption=el('figcaption')
- const credit=el('small')
- const license=el('a','CC BY-SA 4.0')
- license.href='https://creativecommons.org/licenses/by-sa/4.0/'
- const original=el('a','元の写真')
- original.href='https://commons.wikimedia.org/wiki/File:'+source
- credit.append(el('span',author+' /'),license,el('span',edit),original)
- caption.append(el('span',label),credit)
- photo.append(picture,caption)
+ photo.append(picture,el('figcaption',label))
  box.append(photo)
 }
 const isMeitetsuNorthGate=(ride,gate)=>ride.op==='名鉄'&&ride.to.name==='名鉄名古屋'&&/^(北改札|北改札口)$/.test(gate)
@@ -1503,10 +1487,6 @@ function render(focus=false){
    if(type==='gate'&&indoor?.afterGate)for(const view of indoor.steps)showIndoorStep(box,r.to.name,view)
    if(!i&&info.way.path?.length)showDiagram(box,info.way)
    if(end)exitRow=row
-  }
-  if(mall.cuesDate&&Object.keys(info.way?.turns||{}).length){
-   const [year,month]=mall.cuesDate.split('-')
-   box.append(el('small','お店は変わることがあります('+year+'年'+Number(month)+'月確認)','credit'))
   }
   if(nearby){
    const number=info.way?.exit?.ref||info.number

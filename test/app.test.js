@@ -335,7 +335,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  chooseExit('S6b番出口')
  assert.match(result.firstChild.text,/18番ドア.*西改札口/)
  assert.match(result.text,/サカエチカのS6b番出口.*から外へ出る/)
- assert(find('お店は変わることがあります(2026年12月確認)'))
+ assert.doesNotMatch(result.text,/お店は変わる/)
  assert(find('「すき家」'))
  assert.equal(origin(),point.lat+','+point.lon)
  chooseExit('3番出口')
@@ -1060,6 +1060,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await events.hashchange()
  assert.match(result.text,/聚楽園駅で乗る.*名鉄名古屋で降りる.*電車の前のほうへ.*北改札を出る.*桜通口.*11番を通り過ぎ.*10番のりばで.*基幹2 猪高車庫行.*光ケ丘で降りる/s)
  assert.doesNotMatch(result.text,/降りたら右へ/)
+ assert.doesNotMatch(result.text,/ButuCC|Wpcpey|円周率|CC BY-SA|元の写真/)
  assert.deepEqual(all(result).filter(e=>e.src?.includes('/photos/')).map(e=>e.src.split('/').at(-1)),
   ['meitetsu-nagoya-platform.jpg','meitetsu-nagoya-north-gate.jpg','nagoya-gate-tower.jpg','nagoya-city-bus-10.jpg'])
  $('summary').click()
