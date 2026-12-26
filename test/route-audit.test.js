@@ -6,7 +6,7 @@ import railExits from '../data/rail-exits.json' with {type:'json'}
 import mall from '../data/underground.json' with {type:'json'}
 import {places,distance} from '../js/places.js'
 import {network} from '../js/lines.js'
-import {subwayGuide,isOpen,walkingStart} from '../js/guide.js'
+import {exitLabel,subwayGuide,isOpen,walkingStart} from '../js/guide.js'
 import {railGuide} from '../js/positions.js'
 import {underground,passable} from '../js/underground.js'
 
@@ -54,13 +54,14 @@ function checkGuide(info,ride,time,lift,id){
  }
  if(board?.spot)assert(board.spot.pos>=0&&board.spot.pos<=1,id)
  if(way?.gate)assert(way.steps[0].includes(way.gate),id)
- if(!origin)return
+ assert(origin,id+' 出口・改札・駅前の座標なし')
+ if(origin.from)assert(origin.from.includes(ride.previous),id+' 反対ホームの出口')
  assert(located(origin)&&distance(origin,ride.to)<=2000,id)
  assert(isOpen(origin,time),id+' 閉鎖中の出口')
  assert(label&&way.steps.at(-1).includes(way.exit?.ref||label),id)
  if(way.exit)checkPath(info,ride,time,id)
  else if(platform){
-  assert.equal(label,number+'番出口',id)
+  assert.equal(label,exitLabel(number),id)
   assert.equal(guide.exits[ride.to.name][number],origin,id)
   assert(platform.gates.some(g=>g.name===way.gate&&g.exits.includes(number)),id)
  }else{
@@ -94,13 +95,13 @@ test('地下直結の施設・地下街に着いたら地上からの徒歩を�
  }
 })
 
-// 出口・改札の実座標が駅代表点に退行した場合は、補完で隠さず失敗させる。
-for(const [op,minStations,minExact] of [['地下鉄',99,92],['JR',302,15],['名鉄',276,5],['近鉄',103,2]]){
+// 出口・改札・駅前の座標が駅代表点に退行した場合は、補完で隠さず失敗させる。
+for(const [op,minStations] of [['地下鉄',99],['JR',302],['名鉄',276],['近鉄',103]]){
  test(op+' 全駅の降車位置から出口・徒歩開始までを昼夜・通常/エレベーター・東西南北で監査',t=>{
   const metro=op==='地下鉄'
   const stops=metro?data.stops.map(({code})=>({...net.byCode.get(code),code})):
    net.stations.filter(s=>s.trains.includes(op))
-  const exact=new Set(),missing=[]
+  const served=new Set(),missing=[]
   let total=0,estimated=0,boards=0
   if(metro)assert.deepEqual(new Set(stops.map(s=>s.code)),new Set(Object.keys(guide.platforms)))
   else for(const rail of data.railStations.filter(s=>s.op===op))
@@ -138,7 +139,7 @@ for(const [op,minStations,minExact] of [['地下鉄',99,92],['JR',302,15],['名�
      const start=walkingStart(info,to)
      assert(located(start.origin)&&start.label,id)
      if(info.origin){
-      exact.add(to.code||to.name)
+      served.add(to.code||to.name)
       assert.equal(start.origin,info.origin,id)
       assert.equal(start.label,info.label,id)
       assert(!start.estimated,id)
@@ -153,10 +154,36 @@ for(const [op,minStations,minExact] of [['地下鉄',99,92],['JR',302,15],['名�
   }
   const unit=metro?'駅コード':'駅'
   t.diagnostic(op+' '+stops.length+unit+' 計'+total+'条件、乗車位置あり'+boards+
-   '、出口・改札の座標あり'+exact.size+unit+'（'+(total-estimated)+'条件）、駅代表点で補完'+estimated+
+   '、徒歩開始地点あり'+served.size+unit+'（'+(total-estimated)+'条件）、駅代表点で補完'+estimated+
    '条件、座標未収録'+missing.length+'駅'+missing.join('・'))
-  assert(stops.length-missing.length>=minStations&&exact.size>=minExact)
+  assert(stops.length>=minStations)
+  assert.equal(estimated,0)
+  assert.equal(served.size,stops.length)
   assert.deepEqual(missing,[],op+' 駅の座標が不足')
   if(metro)assert.equal(total,stops.length*2*times.length*2*offsets.length)
  })
 }
+
+test('地下鉄の全出口に位置があり、各改札と双方向に対応する',()=>{
+ const stations=Object.keys(guide.exits)
+ assert.equal(stations.length,87)
+ assert(Object.values(guide.exits).flatMap(Object.keys).length>=388)
+ for(const name of stations){
+  const gates=data.stops.filter(s=>net.byCode.get(s.code).name===name).flatMap(({code})=>guide.platforms[code].gates)
+  const entries=guide.exits[name]
+  for(const g of gates)for(const ref of g.exits)assert(located(entries[ref]),name+' '+ref)
+  for(const [ref,e] of Object.entries(entries)){
+   assert(located(e)&&gates.some(g=>g.exits.includes(ref)),name+' '+ref)
+  }
+ }
+})
+test('出口の時間帯・臨時閉鎖を日本時間で判定。名前の出口に番号を付けない',()=>{
+ const e={closedDates:['2027-01-18','2027-01-22']}
+ const day=Date.parse('2027-01-17T21:00:00+09:00')
+ assert(isOpen(e,1380,day))
+ assert(!isOpen(e,1450,day))
+ assert(!isOpen(e,720,day+86400000*5))
+ assert(isOpen(e,720,day+86400000*6))
+ assert.equal(exitLabel('北口'),'北口')
+ assert.equal(exitLabel('3'),'3番出口')
+})

@@ -88,9 +88,12 @@ test('通行時間、直結と駅出口の選択、閉鎖時だけの注意',()=
  }
  const exits={...guide.exits.名古屋}
  delete exits[7]
+ exits[6]={...exits[6],closedDates:undefined}
  const alternate=underground(data,{...guide,exits:{...guide.exits,名古屋:exits}})
  assert.equal(alternate.lookup(nagoya,find('ミッドランド'),1330).exit.ref,'G2')
- assert.equal(alternate.lookup(nagoya,find('ミッドランド'),1420).number,'4')
+ // 名古屋駅6番出口の位置を追加。臨時閉鎖中は利用可能な別の出口へ。
+ const alt=alternate.lookup(nagoya,find('ミッドランド'),1420)
+ assert.equal(alt.number,'6')
  assert(!lookup('ミッドランド',1330,nagoya).steps.join().includes('undefined'))
  const point=data.nodes['出口サカエチカS6b']
  const way=graph.lookup(sakae,point,1330)

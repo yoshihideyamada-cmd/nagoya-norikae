@@ -202,24 +202,24 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  $('line0').children.find(b=>b.text.includes('伏見')).click()
  assert.equal($('station1').value,'伏見')
  assert.match($('result').text,/鶴舞線への階段の近く/)
- $('source').value='栄→東山線→名古屋 6番出口'
+ $('source').value='栄→東山線→名古屋 7番出口'
  const south=guide.platforms.H08.gates.find(g=>g.name==='南改札口')
  const out=south.out
  delete south.out
  $('read').click()
  assert.match($('result').text,/高畑.*前から6両目18番ドア.*名古屋で降りるホームを、電車の後ろの方向へ進む南改札口を出る/)
  south.out=out
- $('source').value='栄→東山線→名古屋 6番出口'
+ $('source').value='栄→東山線→名古屋 7番出口'
  $('read').click()
  assert.match($('result').text,/名古屋で降りる降りたら右へ電車の後ろのほうへ、ホームの端まで歩く。階段を上がる.*南改札口を出る/)
  assert.doesNotMatch($('result').text,/ホームを、/)
  $('source').value='栄→東山線→名古屋→桜通線→太閤通'
  $('read').click()
- assert.match($('result').text,/桜通線への階段の近く.*名古屋で乗り換え東山線→桜通線①階段で中改札口の階へ.*③続けて階段で、桜通線のホームへ④桜通線 太閤通方面に乗る改札は出ません駅の案内板も見てください桜通線/)
+ assert.match($('result').text,/桜通線への階段の近く.*名古屋で乗り換え東山線→桜通線.*①階段で中改札口の階へ.*③続けて階段で、桜通線のホームへ④桜通線 太閤通方面に乗る改札は出ません駅の案内板も見てください桜通線/)
  assert.doesNotMatch($('result').firstChild.text,/降りたら|ホームの端まで歩く/)
  $('source').value='栄→東山線→名古屋→名鉄名古屋本線→名鉄岐阜'
  $('read').click()
- assert.match($('result').text,/前から6両目18番ドア.*南改札口の近く.*後ろの方向へ進む名古屋で乗り換え東山線→名鉄線①南改札口を出る②「名鉄線」の案内板のほうへ進む③名鉄名古屋駅の北改札口に入り.*名鉄 名古屋本線/)
+ assert.match($('result').text,/前から6両目18番ドア.*南改札口の近く.*後ろの方向へ進む名古屋で乗り換え東山線→名鉄線.*①南改札口を出る②「名鉄線」の案内板のほうへ進む③名鉄名古屋駅の北改札口に入り.*名鉄 名古屋本線/)
  const readRoute=text=>{
   $('source').value=text
   $('read').click()
@@ -245,7 +245,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   const text='名古屋→東山線→栄→名城線'+dir+'回り→大曽根'
   const result=readRoute(text)
   assert(result.includes(door+'番ドアあたり前123456後ろ名城線への階段の近く。電車の'+where),result)
-  assert.match(result,/栄で乗り換え東山線→名城線①近くの「名城線」の階段を下りる②下りた所が、名城線/)
+  assert.match(result,/栄で乗り換え東山線→名城線.*①近くの「名城線」の階段を下りる②下りた所が、名城線/)
   assert.equal(result.split('駅の案内板も見てください').length,2)
   $('lift').checked=true
   assert(readRoute(text).includes(ev+'番ドアあたり前123456後ろ名城線へのエレベーターの近く'))
@@ -1045,13 +1045,13 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   ['地下鉄自由ケ丘→市バス 星丘11 星ケ丘行→光ケ丘→徒歩→希望ケ丘四丁目',[[hikari,kibo]]],
   ['名古屋駅→市バス 基幹2→光ケ丘→徒歩→自由ヶ丘→名城線左回り→栄',[[hikari,'35.17526,136.96673']]],
   ['光ケ丘→徒歩→希望ケ丘四丁目',[[hikari,kibo]]],
-  ['名古屋→東山線→藤が丘→徒歩→本郷',[['35.18251,137.02139','35.17538,137.01348']]]
+  ['名古屋→東山線→藤が丘→徒歩→本郷',[['35.18206,137.021','35.17538,137.01348']]]
  ]
  for(const [i,[route,expected]] of walks.entries()){
   readRoute(route)
   assert.deepEqual(paths(),expected,route+' '+result.text)
   assert.doesNotMatch(result.text,/undefined|NaN/)
-  if(route.includes('藤が丘'))assert.match(result.text,/藤が丘駅付近.*出口の位置が未登録/)
+  if(route.includes('藤が丘'))assert.match(result.text,/藤が丘で降りる.*南改札口を出る.*徒歩の出発地点　1番出口/)
   await import('../js/app.js?walkRestore'+i)
   assert.deepEqual(paths(),expected,route+' 再読込 '+result.text)
  }
@@ -1138,8 +1138,13 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(result.text,/聚楽園駅で乗る.*名鉄名古屋で降りる.*電車の前のほうへ.*北改札を出る.*桜通口.*11番を通り過ぎ.*10番のりばで.*基幹2 猪高車庫行.*光ケ丘で降りる/s)
  assert.doesNotMatch(result.text,/降りたら右へ/)
  assert.doesNotMatch(result.text,/ButuCC|Wpcpey|円周率|CC BY-SA|元の写真/)
- assert.deepEqual(all(result).filter(e=>e.src?.includes('/photos/')).map(e=>e.src.split('/').at(-1)),
-  ['meitetsu-nagoya-platform.jpg','meitetsu-nagoya-north-gate.jpg','nagoya-gate-tower.jpg','nagoya-city-bus-10.jpg'])
+ assert(!all(result).some(e=>e.src?.includes('/photos/')))
+ const indoor=all(result).find(e=>e.className==='concoursePreview')
+ assert.match(indoor.firstChild['aria-label'],/北改札.*JR桜通口.*南側レーン中央入口.*10番のりば/)
+ indoor.click()
+ assert($('largeMap').open)
+ $('largeMap').firstChild.click()
+ assert(!$('largeMap').open)
  $('summary').click()
  assert.equal($('to').value,'光ケ丘（バス停）')
  $('source').value='▽08:00発【金山】\n｜地下鉄名城線左回り\n△08:25着【自由ヶ丘】\n｜徒歩\n▽08:29発【地下鉄自由ケ丘】\n｜名古屋市営バス 星丘11 星ケ丘行\n▼08:33着【光が丘（愛知県）】'

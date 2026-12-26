@@ -198,8 +198,6 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .indoorView iframe{display:block;width:100%;height:200px;background:var(--field);pointer-events:none}
 .indoorView figcaption{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px}
 .indoorView a{display:inline-flex;align-items:center;min-height:44px}
-.stationPhoto img{display:block;width:100%;max-height:210px;object-fit:contain;border-radius:12px;background:var(--field)}
-.stationPhoto figcaption{display:block;padding-top:6px}
 .walkOverview>summary,.walkNumbered>summary{min-height:44px;padding:9px 0}
 .credit{padding-left:32px}
 .mapPreview{width:100%;display:block;padding:0 0 6px;background:var(--field);overflow:hidden}
@@ -311,3 +309,10 @@ summary,.check{padding:12px 8px}
 .setupCards span{color:var(--route);background:var(--field);border-radius:6px;padding:2px 4px}
 .setupCards{--route:#0067ae}
 @media(prefers-color-scheme:dark){.setupCards{--route:#60ccff}}
+
+.exitSign[data-long] strong{font-size:1.05rem;overflow-wrap:anywhere;max-width:100%}
+.concoursePreview{display:block;width:100%;padding:0 0 8px;margin:10px 0 14px;background:var(--field);border-radius:14px}
+.concoursePreview small{font-size:.82rem;color:var(--muted);text-align:center}
+.concourse{height:auto;stroke:none;--hall:#e1e6ed;--trail:#0068ba;display:block;width:100%;max-width:480px;margin:auto;line-height:1}
+@media(prefers-color-scheme:dark){.concourse{--hall:#363e49;--trail:#1489e6}}
+#largeMap .concourse{max-width:760px;max-height:calc(100dvh - 100px);flex:1}

@@ -1,4 +1,5 @@
 import {distance} from './places.js'
+import {isOpen} from './exits.js'
 
 export const position=p=>p<.18?'いちばん前のほう':p<.40?'前より':p<=.60?'まん中あたり':p<=.82?'後ろより':'いちばん後ろのほう'
 export function trainBand(text){
@@ -25,8 +26,9 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
  function select(x){
   const gate=gateName(x?.way?.gate||x?.gate)
   const steps=gate?[gate+'を出る']:[]
-  if(x?.outside&&x.origin?.approach)steps.push(x.origin.approach)
-  if(x?.outside)steps.push(x.label+'から外へ')
+  const approach=lift&&x?.origin?.liftApproach||x?.origin?.approach
+  if(x?.outside&&approach)steps.push(approach)
+  if(x?.outside)steps.push(x.origin.approximate?x.label+'へ進む':x.label+'から外へ')
   const way=x?.way||{gate,steps}
   const boardingGate=gate||single
   const result={...x,way,board:undefined}
@@ -58,9 +60,10 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
   const fallback=select()
   return fallback?.board?fallback:{needsGoal:!!entry}
  }
- const options=(points,outside)=>points.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon))
+ const options=(points,outside)=>points.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&isOpen(p,time)&&
+  (!p.from||p.from.includes(ride.previous)))
   .map(origin=>({origin,label:outside?origin.name:gateName(origin.name),
-   gate:outside?gateName(lift&&origin.liftGate||origin.gate):origin.name,outside,m:distance(origin,target)}))
+   gate:outside?gateName(lift&&origin.liftGate||origin.gate):origin.name,outside,lift:origin.elevator,m:distance(origin,target)}))
   .sort((a,b)=>a.m-b.m)
  let choices=options(exits,true)
  if(!choices.length)choices=options(gates,false)
@@ -71,6 +74,7 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
   for(const x of graph.outdoor(stop,target,time))choices.push({...x,m:distance(x.origin,target)})
   choices.sort((a,b)=>a.m-b.m)
  }
- const candidates=choices.slice(0,5)
+ const accessible=lift&&choices.some(x=>x.lift===true)
+ const candidates=choices.filter(x=>!accessible||x.lift===true).slice(0,5)
  return {...select(candidates[0]||{gate:single}),exits:choices,candidates,select}
 }

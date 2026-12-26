@@ -1,5 +1,5 @@
 import {distance} from './places.js'
-import {isOpen} from './guide.js'
+import {isOpen,exitLabel} from './guide.js'
 
 // 地下1階をストリートビューでたどり、交通局の改札別アクセスガイドと照合した区間。
 const exitPhotos={
@@ -160,7 +160,7 @@ export function instructions(r,target,cues){
  const turns={}
  if(r.center)return {steps:[r.gate+'を出て「'+target.name+'」の案内板のほうへ']}
  const steps=[],e=r.exit
- const name=e?e.mall+'の'+e.ref+'出口'+(r.side||'')+(e.toward?'（'+e.toward+'方面）':''):'駅の'+r.number+'番出口'
+ const name=e?e.mall+'の'+e.ref+'出口'+(r.side||'')+(e.toward?'（'+e.toward+'方面）':''):'駅の'+exitLabel(r.number)
  if(r.gate)steps.push(r.gate+'を出る')
  const path=r.path
  for(const [i,p] of path.entries()){

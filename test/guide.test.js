@@ -33,7 +33,7 @@ test('出口の開閉時刻、日付またぎ、一部の座標、閉鎖時の�
  assert(nearestExit({1:exits[1]},p.H10.gates,exits[2],600).partial)
  assert(!nearestExit({},[],exits[2],600).best)
  const gates=stationGates(p,stations.stops)
- assert(nearestExit(guide.exits.丸の内,gates.丸の内,guide.exits.丸の内[1],600).partial)
+ assert(!nearestExit(guide.exits.丸の内,gates.丸の内,guide.exits.丸の内[1],600).partial)
 })
 test('改札なし、情報なし',()=>{
  const noGates={...p.H11,gates:[]}

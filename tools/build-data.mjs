@@ -1,3 +1,4 @@
+import {exitLabel} from '../js/exits.js'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 
@@ -16,6 +17,34 @@ const railExits=fs.existsSync('data-src/rail-exits.json')?read('rail-exits'):{st
 const transfers=read('transfers')
 const string=x=>typeof x==='string'&&x.trim().length>0
 const guide=read('station-guide')
+const access=read('rail-access')
+railExits.source=access.source
+railExits.stations.push(...access.stations)
+// 地下鉄と名鉄が同じ改札を使う駅は、営業時間を含めて一つの原本を参照する。
+for(const code of ['T01','T20','K01']){
+ const {name}=stops.find(x=>x.code===code)
+ let station=railExits.stations.find(x=>x.operator==='名鉄'&&x.name===name)
+ if(!station){
+  station={operator:'名鉄',name,gates:[]}
+  railExits.stations.push(station)
+ }
+ station.exits=Object.entries(guide.exits[name]).map(([ref,origin])=>{
+  const gate=guide.platforms[code].gates.find(g=>g.exits.includes(ref))
+  assert(gate,name+ref)
+  return {...origin,gate:gate.name,name:exitLabel(ref)}
+ })
+}
+const stationKeys=new Set()
+for(const {operator,name,gates,exits} of railExits.stations){
+ const key=operator+'/'+name
+ assert(!stationKeys.has(key)&&exits.length+gates.length>0,key)
+ stationKeys.add(key)
+ for(const p of [...exits,...gates]){
+  assert(string(p.name)&&Number.isFinite(p.lat)&&Number.isFinite(p.lon),key)
+  if(p.from)assert(Array.isArray(p.from)&&p.from.length&&p.from.every(string),key)
+ }
+}
+for(const {op,name} of railStations)assert(stationKeys.has(op+'/'+name),op+'/'+name)
 const validOut=x=>['front','rear','across','level'].includes(x)
 function checkSide(entry,id){
  if('doorSide' in entry)assert(['left','right'].includes(entry.doorSide),id+' doorSide')

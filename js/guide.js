@@ -1,18 +1,10 @@
 import {distance} from './places.js'
 import {position} from './positions.js'
+import {exitLabel,isOpen} from './exits.js'
+export {exitLabel,isOpen}
 
 const family=line=>line==='E'?'M':line
 const direction=stop=>stop.up?'up':'down'
-const minutes=s=>s.split(':').reduce((h,m)=>60*Number(h)+Number(m))
-export function isOpen({open,close},arrival){
- // 片側しか記載がない場合は運行日の端までとする。
- const start=open?minutes(open):240
- let end=close?minutes(close):1680
- if(end<=start)end+=1440
- if(!open&&!close)return true
- const t=arrival%1440
- return [t,t+1440].some(x=>x>=start&&x<end)
-}
 export function nearestExit(exits,gates,target,arrival){
  const sorted=Object.entries(exits||{}).filter(([,p])=>Number.isFinite(p.lat)&&Number.isFinite(p.lon))
   .map(([number,p])=>({number,...p,m:distance(p,target)})).sort((a,b)=>a.m-b.m)
@@ -33,7 +25,7 @@ export function subwayExitWay(gate,origin,number,elevator){
  const steps=gate?[gate+'を出る']:[]
  const approach=elevator&&origin?.liftApproach||origin?.approach
  if(approach)steps.push(approach)
- steps.push('駅の'+number+'番出口から外へ出る')
+ steps.push('駅の'+exitLabel(number)+'から外へ出る')
  return {gate,steps}
 }
 
@@ -106,10 +98,10 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,ex
   gate=gates.find(g=>g.name===gateName)
   if(!gate)return
   doors=gate?.[dir]
-  reason=(exit?'駅の'+exit+'番出口に通じる':'')+gateName+'が近い'
+  reason=(exit?'駅の'+exitLabel(exit)+'に通じる':'')+gateName+'が近い'
  }else if(exit){
   gate=exitGate(platform,dir,exit)
-  if(gate){doors=gate[dir];reason='駅の'+exit+'番出口に通じる'+gate.name+'が近い'}
+  if(gate){doors=gate[dir];reason='駅の'+exitLabel(exit)+'に通じる'+gate.name+'が近い'}
  }
  // 改札が一つなら、改札別の階段の表から漏れたホームのEVも候補にできる。
  if(elevator&&gateName&&gate&&gates.length===1){
@@ -182,7 +174,7 @@ export function terminalWay(terminal,ride){
 export function terminalStand(terminal,node){
  if(terminal?.name!=='名古屋駅 市バスターミナル'||!node?.busFrom)return
  const platform=node.platform?.normalize('NFKC').match(/^(\d{1,2})\s*番/)?.[1]
- if(platform)return platform
+ if(platform)return +platform>=1&&+platform<=12?String(+platform):undefined
  if(node.bus?.code?.normalize('NFKC')==='基幹2'&&node.bus.bound?.startsWith('猪高車庫'))return '10'
 }
 export function transferReason(board,route,next,lift){
@@ -226,7 +218,7 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator,route){
  for(const [number,origin] of Object.entries(local)){
   if(!isOpen(origin,time)||!Number.isFinite(distance(origin,target)))continue
   const gate=exitGate(platform,dir,number,elevator)
-  exits.push({number,origin,label:number+'番出口',way:subwayExitWay(gate?.name,origin,number,elevator)})
+  exits.push({number,origin,label:exitLabel(number),way:subwayExitWay(gate?.name,origin,number,elevator)})
  }
  function hasLift(gate){
   return gate?.[dir].some(n=>platform[dir].some(x=>x.door===n&&x.by.includes('ev')))

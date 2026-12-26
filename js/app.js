@@ -3,10 +3,11 @@ import {nearby,navitimeURL} from './search.js'
 import {places,suggest,norm,distance,busEligible,busCandidates,busArrival,busKey} from './places.js'
 import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes} from './itinerary.js'
-import {subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,terminalStand,transferReason,exitGate,gateApproach,subwayExitWay,walkingStart} from './guide.js'
+import {exitLabel,subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,terminalStand,transferReason,exitGate,gateApproach,subwayExitWay,walkingStart} from './guide.js'
 import {railGuide,trainBand} from './positions.js'
 import {underground,indoorExitRoute} from './underground.js'
 import {walkingSections,walkingPhoto} from './walking.js'
+import {concourseMap,cityBusSteps} from './concourse.js'
 import {diagram,gateDiagram,walkingDiagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
 import {googleClient,session,outside,bindSearch} from './google.js'
@@ -548,7 +549,7 @@ function searchGoal(composing){
  const exit=number&&station&&guide.exits[station.name]?.[number]
  if(exit&&Number.isFinite(exit.lat)&&Number.isFinite(exit.lon)&&(ride?ride.symbol:station.operators?.includes('地下鉄'))){
   lookup.reset()
-  const g={name:station.name+'駅 '+number+'番出口',exitStation:station.name,exitNumber:number,lat:exit.lat,lon:exit.lon}
+  const g={name:station.name+'駅 '+exitLabel(number),exitStation:station.name,exitNumber:number,lat:exit.lat,lon:exit.lon}
   status.textContent=pick
   list.replaceChildren(button(g.name,()=>chooseGoal(g)))
   return
@@ -664,7 +665,7 @@ function field(i,n,quick=false){
  if(!n.station&&n.candidates?.length)show(n.candidates)
  if(!n.station&&n.name&&!n.candidates)show(matches(n.name))
  const facts=[n.arrival&&n.arrival+'着',n.time&&(n.time+(n.kind||'')),n.service,n.platform,n.bound,
-  n.exit&&i<nodes.length-1&&n.exit+'番出口'].filter(Boolean)
+  n.exit&&i<nodes.length-1&&exitLabel(n.exit)].filter(Boolean)
  if(!quick&&facts.length)wrap.append(el('small',facts.join('　')))
  return wrap
 }
@@ -923,11 +924,12 @@ function exitSign(row,x,step){
  const e=x.way?.exit,number=e?.ref||x.number
  const name=number||x.label
  const caption=e?e.mall+'の出口'+(x.way.side||'')+(e.toward?'・'+e.toward+'方面':''):
-  step?.includes('乗りかえ')?'乗りかえ':number?'駅の出口':step?'外へ出る':''
+  step?.includes('乗りかえ')?'乗りかえ':number?'駅の出口':x.origin?.approximate?'駅前の目印':step?'外へ出る':''
  const sign=el('span',null,'exitSign')
+ if(name.length>4)sign.setAttribute('data-long','true')
  sign.setAttribute('aria-hidden','true')
  sign.append(el('strong',name),el('span',caption))
- const spoken=(number?number+'番出口':name)+' '+caption
+ const spoken=(e?number+'番出口':number?exitLabel(number):name)+' '+caption
  if(step)row.replaceChildren(icon('exit'),sign,el('span',
   e?step.replace(number+'出口',number+'番出口'):step==='乗りかえ'?spoken:step,'sr'))
  else{
@@ -974,36 +976,7 @@ function showIndoorPhoto(box,station,view){
  if(client.enabled())addFrame()
  else client.ready.then(addFrame)
 }
-const northGatePhoto={
- file:'meitetsu-nagoya-north-gate.jpg',label:'緑の「北改札口」表示（改札の外から）'
-}
-const meitetsuPlatformPhoto={
- file:'meitetsu-nagoya-platform.jpg',label:'降車ホームから岐阜・犬山側を見たところ'
-}
-const gateTowerPhoto={
- file:'nagoya-gate-tower.jpg',label:'桜通口側のJRゲートタワー。1階を進む'
-}
-const stand10Photo={
- file:'nagoya-city-bus-10.jpg',label:'青い「10」の表示'
-}
-const transferPhotos={
- '中央改札を出る':{file:'kanayama-meitetsu-central.jpg',label:'名鉄の中央改札（通路から見た目印）'},
- passage:{file:'kanayama-concourse.jpg',label:'赤い梁が目印の南北自由通路'},
- '地下鉄の南改札口を入る':{file:'kanayama-subway-south.jpg',label:'地下鉄の南改札口。紫の名城線表示が目印'}
-}
-const phenixPhoto={
- file:'sakae-phenix-square.jpg',label:'Phenixスクエアの青い柱'
-}
 const sakaeS8Stairs={pano:'ErsoGEbfePq-pjz4jryGsw',heading:270,caption:'S8出口の階段を地上へ'}
-function showStationPhoto(box,{file,label}){
- const photo=el('figure',null,'indoorView stationPhoto')
- const picture=el('img')
- picture.src=assetBase+'data/photos/'+file
- picture.alt=label
- picture.loading='lazy'
- photo.append(picture,el('figcaption',label))
- box.append(photo)
-}
 const isMeitetsuNorthGate=(ride,gate)=>ride.op==='名鉄'&&ride.to.name==='名鉄名古屋'&&/^(北改札|北改札口)$/.test(gate)
 const compass=['北','北東','東','南東','南','南西','西','北西']
 function turnIcon(maneuver,relative){
@@ -1094,6 +1067,7 @@ function arrival(box,info,from,target,via=false){
  if(info.origin&&!info.way?.direct&&!info.way?.center){
   const start=el('div',null,'walkStart')
   start.append(el('strong','徒歩の出発地点　'+startName))
+  if(info.origin.approximate)start.append(el('small','地図は出入口に近い歩道や駅前からの目安です。'))
   if(info.estimated)start.append(el('small','出口の位置が未登録のため、地図は駅付近からの目安です。'))
   if(info.origin.cue)start.append(el('small',info.origin.cue))
   box.append(start)
@@ -1291,6 +1265,8 @@ function nextBoarding(ride,node){
 }
 function directions(box,route,ride,next,nextLeg,terminal,lift,busLeg){
  const stand=terminalStand(terminal,busLeg)
+ const platform=next&&ridePlatform(next,nextLeg)
+ const plan=()=>concourseMap(route,terminal,stand,lift,platform,next?.symbol)
  const heading=el('h3',terminal?'バス乗り場へ':ride.to.name+'で乗り換え','transfer')
  if(next){
   const badge=r=>{
@@ -1304,17 +1280,35 @@ function directions(box,route,ride,next,nextLeg,terminal,lift,busLeg){
  }
  box.append(heading)
  if(terminal)box.append(el('strong',terminal.name),el('small',terminal.place))
+ const preview=button(null,()=>{
+  const dialog=$('largeMap')
+  dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),plan())
+  dialog.showModal()
+ },'concoursePreview')
+ const city=terminal?.name==='名古屋駅 市バスターミナル'
+ const title=city||route.station==='金山'&&route.to==='M'?'構内略図':'乗り換えの階と通路'
+ preview.setAttribute('aria-label',title+'を拡大')
+ preview.append(plan(),el('small',title+'を拡大'))
+ box.append(preview)
  const steps=[...(lift&&route.liftApproach||route.approach||[])]
  const gate=lift&&route.liftGate||route.gate
  if(gate)steps.push(gate+'を出る')
- steps.push(...(lift&&route.lift||route.steps))
+ const east=city&&Number(stand)>=1&&Number(stand)<=6
+ if(east&&route.line==='H'&&!lift){
+  steps.push('改札を出たら右へ。「KITTE名古屋」の地下連絡口に進み、階段かエスカレーターで1階へ',
+   '上がったら右へ約13m。左に曲がり、自動ドアの先の市バスターミナルへ')
+ }else{
+  steps.push(...(lift&&route.lift||route.steps))
+  if(city)steps.push(east?'JRゲートタワー1階からKITTE名古屋の方へ。市バスターミナルの東側レーン南寄り入口へ':
+   'JRゲートタワー1階を「市バスターミナル」の表示に沿って進み、南側レーン中央入口へ')
+ }
  if(route.enter&&!steps.some(s=>s.includes(route.enter))){
   const i=steps.findIndex(s=>s.includes('改札に入'))
   if(i<0)steps.push(route.enter+'に入る')
   else steps[i]=steps[i].replace('改札に入',route.enter+'に入')
  }
  if(stand){
-  if(stand==='10')steps.push('ターミナル内は「12・11番」側の通路へ。11番を通り過ぎ、青い「10」の表示へ')
+  steps.push(...cityBusSteps(stand))
   const bus=[busLeg.bus?.code,busLeg.bus?.bound].filter(Boolean).join(' ')
   steps.push(stand+'番のりばで'+(bus?'「'+bus+'」を待つ':'待つ'))
  }else if(terminal)steps.push(...terminal.after)
@@ -1332,13 +1326,6 @@ function directions(box,route,ride,next,nextLeg,terminal,lift,busLeg){
   marker.append(el('strong',String.fromCodePoint(0x2460+i)),symbol)
   row.append(marker,el('span',label))
   box.append(row)
-  if(ride.to.name==='金山'&&ride.op==='名鉄'&&next?.symbol==='M'){
-   if(transferPhotos[text])showStationPhoto(box,transferPhotos[text])
-   if(text.startsWith('改札を出て右へ'))showStationPhoto(box,transferPhotos.passage)
-  }
-  if(isMeitetsuNorthGate(ride,gate)&&text===gate+'を出る')showStationPhoto(box,northGatePhoto)
-  if(isMeitetsuNorthGate(ride,gate)&&terminal&&text===route.steps.at(-1))showStationPhoto(box,gateTowerPhoto)
-  if(stand==='10'&&i===steps.length-1)showStationPhoto(box,stand10Photo)
  }
  if(route.gate===false)box.append(el('small','改札は出ません'))
  if(lift&&!route.lift)box.append(el('small','エレベーターの道は駅の案内で確認'))
@@ -1494,7 +1481,7 @@ function render(focus=false){
   const platform=r.symbol&&guide.platforms[r.to.code]
   const gate=number&&exitGate(platform,r.dir,number,lift)?.name
   if((end||via||nearby)&&(exit||gate)&&!closed){
-   info={number,origin:exit,label:number+'番出口',
+   info={number,origin:exit,label:exitLabel(number),
     board:boarding(platform,r.dir,{gateName:gate,exit:number,elevator:lift,target:goal||exit,exits:guide.exits[r.to.name]}),
     way:subwayExitWay(gate,exit,number,lift)}
    if(end)final=info
@@ -1546,8 +1533,6 @@ function render(focus=false){
    const row=timeline(box,'walk')
    const detail=north?'ホームの岐阜・犬山寄り。「北改札口」の表示がある階段を上がる':approach.detail
    row.children[1].append(el('strong',approach.title),el('small',detail),gateDiagram(b,approach))
-   if(north&&!/[14]番/.test(n.arrivalPlatform||'')&&
-      (!n.door||n.door===(r.previous==='山王'?'右':'左')))showStationPhoto(box,meitetsuPlatformPhoto)
   }else if(b?.walk)timeline(box,'walk',b.walk)
   if(route){
    directions(box,route,r,guideNext,nextLeg,terminal,lift,busLeg)
@@ -1560,13 +1545,11 @@ function render(focus=false){
    const cue=info.way.turns?.[i]
    if(cue){
     cueRow(box,cue)
-    if(info.way.exit?.mall==='サカエチカ'&&cue.text.includes('Phenixスクエア'))showStationPhoto(box,phenixPhoto)
     continue
    }
-   const type=step.includes('から外へ')?'exit':step.endsWith('を出る')||info.way.center?'gate':'walk'
+   const type=step.includes('から外へ')||info.outside&&i===info.way.steps.length-1?'exit':step.endsWith('を出る')||info.way.center?'gate':'walk'
    if(type==='exit'&&indoor&&!indoor.afterGate)for(const view of indoor.steps)showIndoorStep(box,r.to.name,view)
    const row=timeline(box,type,step)
-   if(type==='gate'&&isMeitetsuNorthGate(r,info.way.gate))showStationPhoto(box,northGatePhoto)
    if(type==='exit')exitSign(row,info,step)
    if(type==='exit'&&info.way.exit?.mall==='サカエチカ'&&info.way.exit.ref==='S8')showIndoorPhoto(box,r.to.name,sakaeS8Stairs)
    if(type==='gate'&&indoor?.afterGate)for(const view of indoor.steps)showIndoorStep(box,r.to.name,view)
@@ -1575,9 +1558,9 @@ function render(focus=false){
   }
   if(via&&(info.origin||info.way?.direct||info.way?.center))transferWalk(box,info,r.to.name+'駅',via)
   if(nearby){
-   const number=info.way?.exit?.ref||info.number
+   const label=info.label
    const walkDistance=meters(distance(info.origin||r.to,nearby)*1.3)
-   timeline(box,'walk',(number?number+'番出口を出て、':'')+'バス停「'+nearby.name+'」'+(busLeg.platform||'')+'へ（'+walkDistance+'）')
+   timeline(box,'walk',(label?label+(info.origin?.approximate?'から、':'を出て、'):'')+'バス停「'+nearby.name+'」'+(busLeg.platform||'')+'へ（'+walkDistance+'）')
    if(walking&&info.origin){
     if(distance(info.origin,nearby)>100)transferWalk(box,info,r.to.name+'駅',nearby)
     else{
@@ -1596,7 +1579,7 @@ function render(focus=false){
   if(onward)timeline(box,'walk',onward+'の案内板に沿って進み、'+nextBoarding(guideNext,nextLeg))
   if(end&&by!=='walking')timeline(box,'pin',onwardText)
   else if(end&&goal)walkingPreview=arrival(box,info,r.to.name+'駅',goal)
-  if(closed)box.append(el('p',number+'番出口は閉まっている時間です。','warning'))
+  if(closed)box.append(el('p',exitLabel(number)+'は閉まっている時間です。','warning'))
  }
  if(goal){
   const box=el('section'),way=final?.way
