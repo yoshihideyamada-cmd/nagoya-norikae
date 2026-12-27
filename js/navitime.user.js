@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         なごや乗りかえ NAVITIME自動取り込み
 // @namespace    https://yoshihideyamada-cmd.github.io/nagoya-norikae/
-// @version      1.9.2
+// @version      1.10.0
 // @updateURL    https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
 // @downloadURL  https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
 // @description  なごや乗りかえの画面を保ったまま、検索したWeb版の候補を受け取ります。
@@ -24,6 +24,42 @@
  const key='nagoya-navitime-return'
  const app='https://yoshihideyamada-cmd.github.io/nagoya-norikae/'
  const lifetime=30*60*1000
+ // 検索1回分の読み取り項目。セレクターや正規表現を外からは受け取らない。
+ const defaults={time:'departure-arrival-time',price:'price',section:'section-name',
+  node:'node-link',via:'via-station-name',clock:'time-list'}
+ function cleanRules(input){
+  if(input?.v!==1)return
+  const classes={},keep=[]
+  for(const key of Object.keys(defaults)){
+   const name=input.classes?.[key]
+   if(typeof name==='string'&&/^[A-Za-z_][A-Za-z0-9_-]{0,47}$/.test(name))classes[key]=name
+  }
+  if(Array.isArray(input.keep))for(const term of input.keep){
+   if(typeof term==='string'&&/^[ぁ-ゖァ-ヺ一-鿿々ー0-9０-９]{1,20}$/.test(term)){
+    const word=term.normalize('NFKC')
+    if(!keep.includes(word))keep.push(word)
+    if(keep.length===10)break
+   }
+  }
+  if(keep.length||Object.keys(classes).length)return {v:1,classes,keep}
+ }
+ function linkRules(value){
+  if(typeof value!=='string'||value.length>4096)return
+  try{return cleanRules(JSON.parse(value))}catch{}
+ }
+ let rules
+ function matchedRules(transfer){
+  if(!transfer?.rules||!current(transfer,transfer.id))return
+  if(transfer.target===location.href||searchMatches(transfer))return cleanRules(transfer.rules)
+ }
+ function field(row,...keys){
+  for(const names of [rules?.classes,defaults])for(const key of keys){
+   const name=names?.[key]
+   if(!name||names===defaults&&rules?.classes[key]===name)continue
+   const node=row?.querySelector?.('.'+name)
+   if(node)return node
+  }
+ }
  const valid=id=>typeof id==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
  const code=value=>typeof value==='string'&&/^\d{8}$/.test(value)
@@ -102,7 +138,7 @@
   }
   const {stops:done,...keep}=transfer
   if(changed&&['orv','dnv'].every(side=>code(url.searchParams.get(side+'StationCode'))))url.pathname='/transfer/searchlist'
-  if(keep.request&&keep.target===location.href)keep.target=url.href
+  if(keep.target===location.href)keep.target=url.href
   const next={...tab,[key]:{...keep,unmatched}}
   await GM.saveTab(next)
   if(changed){
@@ -134,15 +170,24 @@
  }
  // スマホ版の詳細にはIDがなくても、各経路の直上に時刻と運賃がある。
  // 同時刻の候補は乗換駅の順序も合わせる。並び順では対応付けない。
- const clock=s=>s.querySelector('.departure-arrival-time')?.textContent.match(/\d{1,2}:\d{2}/g)?.map(v=>v.padStart(5,'0')).join('/')
- const fare=s=>s.querySelector('.price')?.textContent?.normalize('NFKC').replace(/\s/g,'').match(/[\d,]+円/)?.[0]||''
+ const stampsOf=s=>field(s,'time')?.textContent?.match(/\d{1,2}:\d{2}/g)
+ const clock=s=>stampsOf(s)?.map(v=>v.padStart(5,'0')).join('/')
+ const fare=s=>field(s,'price')?.textContent?.normalize('NFKC').replace(/\s/g,'').match(/[\d,]+円/)?.[0]||''
  const tag=s=>clock(s)+'|'+fare(s)
  // .place には駅名の隣に「同じホーム乗換」などの案内も入る。
  function placeName(el){
-  const name=el?.querySelector?.('.section-name')||el?.querySelector?.('.node-link')||el
+  const name=field(el,'section','node')||el
   return (name?.textContent||name?.innerText||'').replace(/\s+/g,'')
  }
- const via=(row,selector)=>Array.from(row.querySelectorAll?.(selector)||[],n=>placeName(n).normalize('NFKC'))
+ const namesOf=nodes=>Array.from(nodes||[],n=>placeName(n).normalize('NFKC'))
+ function viaNames(row){
+  const name=rules?.classes.via
+  if(name&&name!==defaults.via){
+   const nodes=row.querySelectorAll?.('.'+name)
+   if(nodes?.length)return namesOf(nodes)
+  }
+  return namesOf(row.querySelectorAll?.('.'+defaults.via))
+ }
  function panel(detail){
   return detail.parentElement?.querySelector?.(':scope > .summary-area > .route-summary')
  }
@@ -169,8 +214,8 @@
    const indices=summaries.map(s=>{
     const matches=panels.flatMap((p,j)=>tag(s)===tag(p)?[j]:[])
     if(matches.length===1)return matches[0]
-    const stops=via(s,'.via-station-name')
-    const same=matches.filter(j=>JSON.stringify(via(details[j],':scope > .stop .place').slice(1,-1))===JSON.stringify(stops))
+    const stops=viaNames(s)
+    const same=matches.filter(j=>JSON.stringify(namesOf(details[j].querySelectorAll?.(':scope > .stop .place')).slice(1,-1))===JSON.stringify(stops))
     return same.length===1?same[0]:-1
    })
    if(!indices.includes(-1)&&new Set(indices).size===details.length)return indices.map(j=>details[j])
@@ -189,8 +234,8 @@
   const index=items.indexOf(item)
   if(index<0||items.length!==details.length||summaries.length!==details.length)return
   const rows=[...details[index].children].filter(row=>row.matches('.stop,.vehicle:not(.last)'))
-  const times=row=>row.querySelector('.time-list')?.innerText.trim()
-  const [from,to]=summaries[index].querySelector('.departure-arrival-time')?.textContent.match(/\d{1,2}:\d{2}/g)||[]
+  const times=row=>field(row,'clock')?.innerText?.trim()
+  const [from,to]=stampsOf(summaries[index])||[]
   const same=(time,expected)=>time?.match(/\d{1,2}:\d{2}/)?.[0].replace(/^0/,'')===expected.replace(/^0/,'')
   if(!from||!to||rows.length<3||!same(times(rows[0]),from)||!same(times(rows.at(-1)),to))return
   const parts=[]
@@ -223,14 +268,15 @@
    const stand=body.match(/\d+\s*番(?:のりば|乗り場|乗場)/)?.[0]
    return stand?'徒歩 '+stand:'徒歩'
   }
-  return fields.filter((x,i)=>!i||/行き?$|方面$|番(?:ホーム|のりば|乗り場|乗場)|ドアが開|^\d+駅$|乗り|から乗車|払い|バス|^名古屋市営|^直通/.test(x))
+  return fields.filter((x,i)=>!i||/行き?$|方面$|番(?:ホーム|のりば|乗り場|乗場)|ドアが開|^\d+駅$|乗り|から乗車|払い|バス|^名古屋市営|^直通/.test(x)||
+    rules?.keep.some(word=>x.includes(word)))
    .filter(x=>!/[【】]|https?:|時刻表|お知らせ|ダイヤ改正/.test(x))
    .map(x=>x.replace(/\d{1,2}:\d{2}\s*[発着]/g,' ').replace(/\s+/g,' ').trim())
    .filter(Boolean).join(' ')
  }
  function routeFacts(item,detail){
   if(detail.dataset?.routeId&&detail.dataset.routeId!==item.dataset.routeId)return
-  const times=item.querySelector('.departure-arrival-time')?.textContent.match(/\d{1,2}:\d{2}/g)
+  const times=stampsOf(item)
   const rows=[...detail.children].filter(r=>r.matches('.stop,.vehicle:not(.last)'))
   if(!times||times.length<2||rows.length<3||rows.length%2===0)return
   const places=[],parts=[]
@@ -252,7 +298,7 @@
     continue
    }
    if(!row.matches('.stop'))return
-   const t=row.querySelector('.time-list')?.innerText.normalize('NFKC')
+   const t=field(row,'clock')?.innerText?.normalize('NFKC')
    const stamps=[...(t||'').matchAll(/(\d{1,2}:\d{2})\s*([発着])/g)]
    const place=placeName(row.querySelector('.place'))
    if(!place||place.length>100||stamps.map(v=>v[2]).join('')!==(!i?'発':i===rows.length-1?'着':'着発'))return
@@ -335,7 +381,8 @@
   if(!current(job,id)||!['opening','pending'].includes(job.state)||!allowed(new URL(job.request)))return
   const tab=await GM.getTab()||{}
   if(tab[key]||detached||location.href!==href)return
-  const transfer={id,expires:job.expires,request:job.request,target:job.request,stops:job.stops,background:true,workerId:job.workerId}
+  const transfer={id,expires:job.expires,request:job.request,target:job.request,stops:job.stops,
+   rules:cleanRules(job.rules),background:true,workerId:job.workerId}
   await GM.saveTab({...tab,[key]:transfer})
   watchWorker(transfer,href)
   if(!await ownsWorker(transfer,href))return
@@ -350,6 +397,7 @@
    if(!await ownsWorker(transfer,href))return
    transfer.workerId=pending.workerId
    transfer.stops=pending.stops
+   transfer.rules=cleanRules(pending.rules)
    await GM.saveTab({...tab,[key]:transfer})
   }
   const running={id,expires:job.expires,request:job.request,state:'running'}
@@ -391,6 +439,8 @@
      return {}
     }
    }
+   // 他の検索や通常の閲覧に、先の検索向けの項目を適用しない。
+   if(location.href===pageUrl)rules=matchedRules(transfer)
    return resolveBusStops(tab||{})
   }).catch(()=>({}))
   let latest=0,writes=loading,worker=false
@@ -398,6 +448,7 @@
   // 一覧と全区間が揃い、連続して同じ内容になってから戻る。取得のための再検索はしない。
   async function collect(){
    const initial=(await loading)[key]
+   if(!initial?.request)return
    const active=()=>!latest&&valid(initial?.id)&&initial.expires>Date.now()&&searchMatches(initial)&&
     (!initial.background||location.href===pageUrl)
    // 置換直後の検索フォームのDOMを新しい検索結果と取り違えない。
@@ -458,10 +509,12 @@
      await GM.saveTab(tab)
     }
     // NAVITIME が詳細を表示してから照合する。選び直し中の古い結果は使わない。
+    rules=matchedRules(transfer)
     let text=selection(item)
     if(!text){
      await pause(250)
      if(attempt!==latest)return
+     rules=matchedRules(transfer)
      text=selection(item)
     }
     if(!text){
@@ -490,6 +543,7 @@
   return
  }
  if(!/^\/nagoya-norikae\/(?:index\.html|safari\.html)?$/.test(location.pathname))return
+ document.documentElement.dataset.nagoyaBridgeVersion='1.10.0'
  if(location.pathname.endsWith('/safari.html')&&location.hash.startsWith(relay)){
   receiveJob(location.hash.slice(relay.length)).catch(()=>{})
   return
@@ -530,7 +584,7 @@
   if(choices)deliver(request,choices)
   else window.dispatchEvent(new Event('nagoya-navitime-no-result'))
  }
- async function background(url,link){
+ async function background(url,link,rules){
   let id,started=false
   try{
    id=crypto.randomUUID()
@@ -547,7 +601,7 @@
    const opened=await GM.openInTab(app+'safari.html'+relay+id,true)
    if(!active())return
    const workerId=Number.isSafeInteger(opened?.id)&&opened.id>0?opened.id:undefined
-   await GM.setValue(jobKey(id),{id,request,expires,stops,state:'pending',workerId})
+   await GM.setValue(jobKey(id),{id,request,expires,stops,rules,state:'pending',workerId})
    if(!active()){await clearJob(id);return}
    while(active()){
     await pause(250)
@@ -590,8 +644,9 @@
   event.preventDefault()
   if(navigating)return
   navigating=true
+  const rules=linkRules(link.dataset?.navitimeRules)
   if(supportsBackground&&link.dataset?.navitimeBackground==='ready'&&link.dataset.navitimeChoices==='ready'&&allowed(url)){
-   background(url,link)
+   background(url,link,rules)
    return
   }
   // 検索の識別子はタブの拡張機能と自サイト内だけに置き、NAVITIMEのURLには足さない。
@@ -602,7 +657,7 @@
     const tab=await GM.getTab()
     const stops=busStops(link)
     const request=link.dataset?.navitimeChoices==='ready'?url.href:undefined
-    await GM.saveTab({...tab,[key]:{id,expires:Date.now()+lifetime,stops,request,target:request}})
+    await GM.saveTab({...tab,[key]:{id,expires:Date.now()+lifetime,stops,request,rules,target:rules?url.href:request}})
    }catch{
     try{sessionStorage.removeItem(key)}catch{}
    }

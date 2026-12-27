@@ -7,6 +7,24 @@ import {walkingDiagram} from '../js/diagram.js'
 
 const point=(lat,lon=136.9)=>({lat,lon})
 const step=(start,end,maneuver,m,text='')=>({start,end,maneuver,m,text})
+const outline=path=>[...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([,x,y])=>({x:+x,y:+y}))
+const width=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+
+function checkArrow({line,head,tip}){
+ const edge=outline(line),[left,apex,right]=outline(head)
+ assert.match(line,/ Z$/)
+ assert.equal(edge.length,10)
+ assert(edge.every(p=>p.x>0&&p.x<246&&p.y>72&&p.y<200))
+ const neck=width(edge[4],edge[5])
+ assert(width(edge[0],edge[9])>neck&&width(left,right)>neck)
+ assert(width(apex,tip)<.08)
+ // カーブの制御点を含めて輪郭が折り返し、反対側の辺を突き抜けていないか。
+ const side=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)
+ for(let i=0;i<edge.length;i++)for(let j=i+2;j<edge.length;j++){
+  const a=edge[i],b=edge[i+1],c=edge[j],d=edge[(j+1)%edge.length]
+  assert(side(a,b,c)*side(a,b,d)>=0||side(c,d,a)*side(c,d,b)>=0)
+ }
+}
 
 test('S8の概略図は1→2→3を実際の道順に置き、矢印も到着方向を向く',t=>{
  const a=point(35.1687204,136.905942),b=point(35.1687098,136.9057884)
@@ -114,6 +132,8 @@ test('金山から中部菱成は、歩道の3mの折れを分けて手前から
  assert.deepEqual(sections.map(s=>s.maneuver),['DEPART','TURN_RIGHT','NAME_CHANGE','TURN_LEFT','TURN_RIGHT'])
  assert.equal(route[6].maneuver,'TURN_RIGHT')
  const left=photos[3].arrow,right=photos[4].arrow
+ checkArrow(left)
+ checkArrow(right)
  assert(left.tip.x<left.bend.x&&left.tip.y<left.bend.y)
  assert(right.tip.x>right.bend.x&&right.tip.y<right.bend.y)
  // 角の手前の写真。横断歩道から、ビルと右の柵の間の道路に先端を置く。
@@ -226,10 +246,20 @@ test('全方位の左折・右折で写真内に収まり、進んできた側�
   const turn=(delta<50?'TURN_SLIGHT_':'TURN_')+(sign<0?'LEFT':'RIGHT')
   const {arrow}=walkingPhoto(step(b,c,turn,65),new Set(),step(a,b,'DEPART',45))
   assert(arrow,turn+' '+d+' '+delta)
+  checkArrow(arrow)
   const {tail,bend,tip}=arrow
   assert((tip.x-bend.x)*sign>0&&tail.y>bend.y)
   for(const q of [tail,bend,tip])assert(q.x>12&&q.x<235&&q.y>80&&q.y<181)
  }
+})
+
+test('斜めから見た鋭角の右折でも路面に沿って曲げ、内側の輪郭を交差させない',()=>{
+ const b=point(35.3)
+ const at=(deg,m)=>point(b.lat+Math.cos(deg*Math.PI/180)*m/111195,b.lon+Math.sin(deg*Math.PI/180)*m/91000)
+ const camera=at(155,8)
+ const arrow=turnProjection({camera,pitch:-18,heading:0,turn:'TURN_SHARP_RIGHT'},[at(180,50),b],[b,at(150,45)])
+ assert(arrow)
+ checkArrow(arrow)
 })
 
 test('白川公園から科学館の近接した2つの分岐は撮影地点の間隔を使い、どちらの写真も残す',()=>{

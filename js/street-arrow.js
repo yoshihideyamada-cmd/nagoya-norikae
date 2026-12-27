@@ -30,16 +30,46 @@ const length=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const xy=p=>p.x.toFixed(1)+' '+p.y.toFixed(1)
 const offset=(a,b,m)=>inset(a,b,m/length(a,b))
 
-// 矢頭は写真上で見た出口側の道の接線に沿わせる。
-function shape(tail,bend,tip,tangent){
- const span=length(bend,tip),size=Math.min(19,span*.48)
+function normal(a,b){
+ const d=length(a,b)
+ return {x:(b.y-a.y)/d,y:(a.x-b.x)/d}
+}
+const shift=(p,n,w)=>({x:p.x+n.x*w,y:p.y+n.y*w})
+
+// 路面の同じ幅は、地平線からの高さに比例して写る。遠くでも見える最小幅を残す。
+function shape(tail,bend,tip,tangent,{pitch=streetPitch,height=2.5}){
+ const horizon=122+lens*Math.tan(pitch*rad)
+ const scale=Math.cos(pitch*rad)/height
+ const width=p=>Math.max(2.8,Math.min(9.5,.3*scale*(p.y-horizon)))
+ const span=length(bend,tip),size=Math.min(23,span*.46)
  const base=offset(tip,tangent,size)
- const wing=scale=>({x:base.x+(tip.y-base.y)*scale,y:base.y-(tip.x-base.x)*scale})
- const r=Math.min(19,length(tail,bend)*.62,(span-size)*.85)
- const start=offset(bend,tail,r),end=offset(bend,tip,r)
+ const head=normal(base,tip)
+ const wing=side=>shift(base,head,side*Math.max(7,size*.46))
+ const neck=offset(base,tip,2.5)
+ const r=Math.min(26,length(tail,bend)*.73,length(bend,base)*.81)
+ const start=offset(bend,tail,r),end=offset(bend,base,r)
+ const a=normal(tail,bend),b=normal(bend,base)
+ // 内外の輪郭を別々の曲線にして、角の前後で接線をつなぐ。
+ const cosine=a.x*b.x+a.y*b.y
+ if(cosine<-.995)return
+ const k=1/(1+cosine)
+ const join={x:k*(a.x+b.x),y:k*(a.y+b.y)}
+ // 急角度では内側の交点が幅×tan(半角)だけ手前に寄る。カーブの始点を越えない幅に絞る。
+ const limit=r*(cosine>=0 ? .48 : Math.min(.48,.66*Math.sqrt((1+cosine)/(1-cosine))))
+ const cornerWidth=Math.min(width(bend),limit)
+ function edge(side){
+  const root=shift(tail,a,side*Math.min(width(tail),r*.85))
+  const entry=shift(start,a,side*Math.min(width(start),1.1*limit))
+  const control=shift(bend,join,side*cornerWidth)
+  const exit=shift(end,b,side*Math.min(width(end),limit))
+  const last=shift(neck,head,side*Math.min(width(neck),size*.22,limit,width(tail)*.74))
+  return [root,entry,control,exit,last].map(xy)
+ }
+ const left=edge(1),right=edge(-1)
  return {tail,bend,tip,
-  line:'M'+xy(tail)+' L'+xy(start)+' Q'+xy(bend)+' '+xy(end)+' L'+xy(base),
-  head:'M'+xy(wing(.64))+' L'+xy(tip)+' L'+xy(wing(-.64))+' Z'}
+  line:'M'+left[0]+' L'+left[1]+' Q'+left[2]+' '+left[3]+' L'+left[4]+
+   ' L'+right[4]+' L'+right[3]+' Q'+right[2]+' '+right[1]+' L'+right[0]+' Z',
+  head:'M'+xy(wing(1))+' L'+xy(tip)+' L'+xy(wing(-1))+' Z'}
 }
 
 export function turnProjection(view,incoming,outgoing,alignedCrossing=false){
@@ -84,5 +114,5 @@ export function turnProjection(view,incoming,outgoing,alignedCrossing=false){
  // 終端付近が短すぎる場合や、向きが再び変わった場合は道の全体の向きを使う。
  const turn=(tip.x-bend.x)*(tip.x-tangent.x)+(tip.y-bend.y)*(tip.y-tangent.y)
  if(turn<.94*length(tip,bend)*length(tip,tangent)||length(tip,tangent)<1)tangent=bend
- return shape(tail,bend,tip,tangent)
+ return shape(tail,bend,tip,tangent,view)
 }

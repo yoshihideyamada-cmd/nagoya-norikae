@@ -20,12 +20,13 @@
 </head>
 <body>
 <header id="appHeader">
-<h1>なごや乗りかえ<small class="appVersion">Ver.1.33</small></h1>
+<h1>なごや乗りかえ<small class="appVersion">Ver.1.34</small></h1>
 <button id="restart" aria-label="最初に戻る"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-7v-7h-4v7H3z"/></svg>最初へ</button>
 <button id="menu" aria-label="その他のメニュー" aria-haspopup="dialog">•••</button>
 </header>
 <main>
 <div id="steps" aria-label="手順"><span id="step1"></span> → <span id="step2"></span> → <span id="step3"></span></div>
+<small id="scriptStatus" role="status"></small>
 <button id="summary" hidden><span id="routeText"></span><small>変更</small></button>
 <section id="editor">
 <button id="undo" hidden>前の画面に戻す</button>
@@ -83,7 +84,7 @@
 <small id="busCredit" class="credit" hidden>Google Maps</small>
 <small id="busSearch" role="status" hidden>近くのバス停を探しています…</small>
 <div id="arrivals" class="chips"></div></div>
-<button id="railOnly" hidden>アプリ内で鉄道経路を見る（時刻表なし）</button>
+<a id="updateScript" href="./safari.html" hidden>NAVITIMEの自動連携を設定</a>
 <p id="copied" role="status"></p>
 <label id="manualCopy" hidden>選択した駅名をコピーしてください<input id="copyName" readonly></label>
 </section>
@@ -92,10 +93,10 @@
 </section>
 <div id="actions">
 <button id="startStation" class="primary" hidden>乗る駅を選ぶ</button>
+<button id="railOnly" hidden>このアプリで検索</button>
 <a id="navitime" hidden href="https://www.navitime.co.jp/transfer/" target="_self" rel="noreferrer" aria-describedby="hint">乗換NAVITIMEのWeb版を開く</a>
 <button id="cancelSearch" hidden>検索を中止</button>
 <small id="hint" role="status" hidden></small>
-<a id="updateScript" href="./safari.html" hidden>画面を移動せずに検索する設定</a>
 <button id="paste" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h4"/></svg>検索結果を貼り付け</button>
 </div>
 <button id="reopenChoices" hidden>経路候補を見る</button>
@@ -121,11 +122,13 @@
 <button id="go" class="primary">乗る位置を見る</button></details>
 <label class="check"><input id="lift" type="checkbox">階段がにがて</label>
 
-<a href="./safari.html">Safariの自動取り込み設定</a>
+<a id="scriptUpgrade" hidden>スクリプトを更新</a>
+<a id="safariSetup" href="./safari.html">NAVITIMEの自動連携</a>
+<button id="pasteMore" hidden>検索結果を貼り付け</button>
 <a href="./setup.html">共有ボタンから開けるようにする</a>
 <div id="shortcut"></div>
 <button id="clear" hidden>やり直す</button>
-<button id="checkUpdate" hidden>最新の版にする</button><p id="updateStatus" role="status"></p>
+<button id="checkUpdate" hidden>アプリの更新を確認</button><p id="updateStatus" role="status"></p>
 <a href="./about.html">このアプリについて・出典</a>
 </dialog>
 <dialog id="personalPlace" aria-labelledby="placeTitle">

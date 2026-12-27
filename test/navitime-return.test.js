@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
+import {bridgeVersion,readingRules} from '../js/navitime-bridge.js'
 
 const source=fs.readFileSync('js/navitime.user.js','utf8')
 const key='nagoya-navitime-return'
@@ -914,4 +915,145 @@ test('候補を一度読み戻した後に保存内容が変わったら自動�
  browser.tab[key].choices[0].text='別の内容'
  await browser.tick(300)
  assert.deepEqual(page.replaced,[])
+})
+
+test('アプリと設定画面だけに、配布ファイルと同じブリッジ版を通知する',()=>{
+ const browser=safari(true)
+ const version=source.match(/@version\s+([\d.]+)/)[1]
+ assert.equal(version,bridgeVersion)
+ for(const path of ['','index.html','safari.html'])
+  assert.equal(browser.load(app+path).dataset.nagoyaBridgeVersion,version)
+ for(const url of [search,app+'other.html'])assert.equal(browser.load(url).dataset.nagoyaBridgeVersion,undefined)
+})
+
+test('配布する読み取り設定を検索ごとに適用し、次の旧アプリからの検索には残さない',async()=>{
+ const browser=safari()
+ let home=browser.load(app)
+ const term=JSON.parse(readingRules).keep[0]
+ for(const value of [readingRules,undefined]){
+  home.click({href:search,dataset:{navitimeChoices:'ready',navitimeRules:value}})
+  await browser.tick()
+  const page=browser.load(search)
+  page.details[0].children[1].innerText+='\n'+term+'の案内'
+  await browser.tick(500)
+  assert.deepEqual(page.replaced,[app])
+  home=browser.load(app)
+  await browser.tick()
+  const {choices}=JSON.parse(home.dataset.nagoyaCandidates)
+  assert.equal(choices[0].text.includes(term+'の案内'),!!value)
+ }
+})
+
+const bridgeRules={v:1,classes:{time:'new-time',price:'new-cost',section:'new-section',
+ node:'new-node',via:'new-interchange',clock:'new-clock'},keep:['指定席']}
+const bridgeLink=()=>({href:search,dataset:{...bgLink.dataset,navitimeRules:JSON.stringify(bridgeRules)}})
+// 同時刻・同額で詳細の順序が逆。既存の運賃も残り、駅名には注記が隣接している。
+function renamedResults(page){
+ mobileResults(page,{sameFare:true})
+ const label=textContent=>({textContent,innerText:textContent})
+ const renameSummary=row=>{
+  const query=row.querySelector
+  row.querySelector=s=>s==='.new-time'?query('.departure-arrival-time'):
+   s==='.new-cost'?label('730円'):s==='.price'?query(s):null
+ }
+ for(const summary of page.summaries){
+  renameSummary(summary)
+  const all=summary.querySelectorAll
+  summary.querySelectorAll=s=>s==='.new-interchange'?all('.via-station-name'):[]
+ }
+ for(const detail of page.details){
+  renameSummary(detail.parentElement.querySelector(':scope > .summary-area > .route-summary'))
+  for(const row of detail.children){
+   if(!row.matches('.stop'))continue
+   const query=row.querySelector,name=query('.place')
+   const station={...label(name.textContent+'注記'),
+    querySelector:s=>s===(name.textContent==='金山'?'.new-section':'.new-node')?name:null}
+   row.querySelector=s=>s==='.new-clock'?query('.time-list'):s==='.place'?station:null
+  }
+  detail.children[1].innerText+='\n全車指定席\n指定席のお知らせ\n指定席 https://example.com/\n【指定席】\n非対象'
+ }
+}
+test('同一タブと背面タブの新しいクラスを優先し、追加語句は車両行の案内だけに反映',async()=>{
+ for(const mode of ['same','pending','opening']){
+  const link=bridgeLink()
+  let browser,page,home
+  if(mode==='same'){
+   browser=safari()
+   home=browser.load(app)
+   home.click(link)
+   delete link.dataset.navitimeRules
+   await browser.tick()
+   assert.equal(home.location.href,search)
+   page=browser.load(search)
+  }else{
+   let release
+   const bg=await backgroundSearch(b=>{
+    if(mode==='opening')b.opening=new Promise(resolve=>{release=resolve})
+   },link)
+   browser=bg.browser
+   home=bg.home
+   const relay=bg.loadChild(browser.opened[0].url)
+   await browser.tick()
+   release?.()
+   await browser.tick(150)
+   assert.deepEqual(relay.replaced,[search])
+   page=bg.loadChild(search)
+  }
+  renamedResults(page)
+  await browser.tick(1000)
+  if(mode==='same'){
+   assert.deepEqual(page.replaced,[app])
+   home=browser.load(app)
+   await browser.tick()
+  }else assert.equal(page.closed,1)
+  const {request,choices}=JSON.parse(home.dataset.nagoyaCandidates)
+  assert.equal(request,search)
+  assert.deepEqual(choices.map(c=>[c.price,...c.places]),[
+   ['730円','聚楽園','金山','栄'],['730円','聚楽園','名鉄名古屋','名古屋','栄']
+  ])
+  assert.match(choices[0].text,/全車指定席/)
+  assert.doesNotMatch(choices[0].text,/注記|お知らせ|https:|【|非対象/)
+  assert.equal(browser.tab[key],undefined)
+  assert.equal(browser.values.size,0)
+  assert.equal(browser.session.has(key),false)
+ }
+})
+test('手選択でも検索に対応するクラスを読み、他の検索には使わない',async()=>{
+ for(const same of [true,false]){
+  const browser=safari(),home=browser.load(app),link=bridgeLink()
+  link.dataset.navitimeChoices='off'
+  home.click(link)
+  await browser.tick()
+  const page=browser.load(same?search:search+'&minute=45')
+  renamedResults(page)
+  await browser.tick(5000)
+  assert.equal(browser.tab[key].choices,undefined)
+  page.click(page.summaries[0])
+  await browser.tick(1000)
+  if(same){
+   assert.deepEqual(page.replaced,[app])
+   assert.match(browser.tab[key].text,/\n金山\n/)
+  }else{
+   assert.deepEqual(page.replaced,[])
+   assert.equal(browser.tab[key].text,undefined)
+  }
+ }
+})
+test('不正な形式・未知の版は無視。任意のセレクター、URL、長い語句や不要な項目は保存しない',async()=>{
+ const valid=Array.from({length:10},(_,i)=>'車両'+i)
+ const unsafe={v:1,classes:{time:'foo,body',clock:'a:b',section:'a b',node:'a[title]',via:'a'.repeat(49),
+  price:'unknown-cost',other:'account'},keep:['<script>','URL','.*','座席'.repeat(11),3,{},...valid,'超過'],
+  url:'https://example.org/',code:'alert()'}
+ for(const raw of ['{','null',JSON.stringify({...bridgeRules,v:2}),' '.repeat(4100)+JSON.stringify(bridgeRules),JSON.stringify(unsafe)]){
+  const browser=safari(),home=browser.load(app)
+  home.click({href:search,dataset:{navitimeChoices:'ready',navitimeRules:raw}})
+  await browser.tick()
+  assert.deepEqual(browser.tab[key].rules,
+   raw===JSON.stringify(unsafe)?{v:1,classes:{price:'unknown-cost'},keep:valid}:undefined)
+  const page=browser.load(search)
+  mobileResults(page)
+  await browser.tick(500)
+  assert.deepEqual(page.replaced,[app])
+  assert.equal(browser.tab[key].choices[0].price,'610円')
+ }
 })
