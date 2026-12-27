@@ -391,6 +391,9 @@ summary,.check{padding:12px 8px}
 #routeContext{color:var(--muted);font-weight:600;margin:2px 0 12px}
 #reopenChoices{width:100%;margin:10px 0;background:var(--card);border-radius:12px}
 #routeList .journeyChoice{display:grid;gap:6px;padding:14px;text-align:left;justify-content:normal;border-radius:16px;margin:10px 0;line-height:1.4}
+#routeList .journeyChoice.earliest{box-shadow:inset 0 0 0 2px var(--accent)}
+.arrivalBadge{display:inline-flex;align-items:center;gap:3px;justify-self:start;white-space:nowrap;color:#141414;background:var(--accent);border-radius:7px;padding:3px 8px 3px 5px;font-size:.83rem;font-weight:800;line-height:1.4}
+.arrivalBadge svg{width:1.1em;height:1.1em;fill:currentColor;stroke:currentColor;stroke-linejoin:round;stroke-width:1.5}
 .journeyTime,.journeyFacts,.journeyLines{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .journeyTime strong{font-size:1.38rem;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
 .journeyTime span:last-child{margin-left:auto;font-size:.95rem}

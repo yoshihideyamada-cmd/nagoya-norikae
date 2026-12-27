@@ -18,15 +18,47 @@ function clock(value){
  return value.padStart(5,'0')
 }
 
+const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3))
+const day=24*60
+
+function travelMinutes(departure,arrival){
+ const span=minutes(arrival)-minutes(departure)
+ return span<0?span+day:span
+}
+
 function elapsed(departure,arrival){
  if(!departure||!arrival)return ''
- const min=t=>Number(t.slice(0,2))*60+Number(t.slice(3))
- let span=min(arrival)-min(departure)
- // 翌日を「00:10」「24:10」のどちらで受け取っても比較できるようにする。
- if(span<0)span+=24*60
+ const span=travelMinutes(departure,arrival)
  if(span<0)return ''
  const h=Math.floor(span/60),m=span%60
  return (h?h+'時間':'')+(m||!h?m+'分':'')
+}
+
+// 到着指定と終電は、出発を遅くできる候補の順序を保つ。
+export const arrivalFirst=mode=>!['last','arrival','nowArrival'].includes(mode)
+
+// 同じ検索の候補だけを比較する。受信順は同着時の優先順位として残す。
+export function rankArrivals(entries,{mode,order='4'}={}){
+ const times=entries.map(({s})=>{
+  const dep=clock(s.departure),arr=clock(s.arrival)
+  if(!dep||!arr)return
+  const span=travelMinutes(dep,arr)
+  if(span>=0)return {start:minutes(dep),span}
+ })
+ // 23時台発と0時台発、24時台発が混ざることがある。発時刻の日付を揃えてから所要時間を足す。
+ const late=times.some(t=>t&&t.start>=18*60)
+ const ranked=entries.map((entry,i)=>{
+  const t=times[i]
+  const at=t?t.start+(late&&t.start<6*60?day:0)+t.span:Infinity
+  return {...entry,at}
+ })
+ const arrivals=ranked.filter(x=>Number.isFinite(x.at))
+ if(arrivals.length>1){
+  const first=Math.min(...arrivals.map(x=>x.at))
+  for(const x of arrivals)x.earliest=x.at===first
+ }
+ if(order==='4'&&arrivalFirst(mode))ranked.sort((a,b)=>a.at-b.at)
+ return ranked
 }
 
 function mode(node){

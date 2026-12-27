@@ -6,7 +6,7 @@ import bus from '../data/bus-stops.json' with {type:'json'}
 import {network} from '../js/lines.js'
 import {places} from '../js/places.js'
 import {parseItinerary} from '../js/itinerary.js'
-import {routeSummary} from '../js/route-cards.js'
+import {routeSummary,rankArrivals} from '../js/route-cards.js'
 
 const net=network(data,places(data))
 const parse=text=>parseItinerary(text,net)
@@ -96,4 +96,38 @@ test('市営バスの事業者表記が付いた発着地を候補で識別で�
  const s=routeSummary(parseItinerary('17:21 発 名古屋駅〔名古屋市営〕 基幹2 猪高車庫行 名古屋市営 18:04 着 猪高車庫〔名古屋市営〕',
   {...net,busStops:bus.stops.map(([name])=>({name}))}))
  assert.deepEqual([s.from,s.to],['名古屋駅','猪高車庫'])
+})
+
+const timed=(departure,arrival)=>({s:{departure,arrival}})
+
+test('所要時間や出発順にかかわらず最終到着で並べ、同着はすべて強調する',()=>{
+ const items=[timed('08:26','08:36'),timed('08:11','08:35'),timed('08:00','08:35')]
+ for(const mode of ['now','first','departure']){
+  const ranked=rankArrivals(items,{mode})
+  assert.deepEqual(ranked.map(x=>x.s.departure),['08:11','08:00','08:26'])
+  assert.deepEqual(ranked.map(x=>x.earliest),[true,true,false])
+ }
+ assert.equal(items[0].s.departure,'08:26')
+ assert.equal(items[0].earliest,undefined)
+})
+
+test('別の並び順・終電・到着指定は元の順で最速の印だけを出す',()=>{
+ const items=[timed('09:20','09:50'),timed('09:00','09:30')]
+ for(const opts of [{order:'0'},{order:'1'},{order:'2'},{mode:'last'},{mode:'nowArrival'},{mode:'arrival'}]){
+  assert.deepEqual(rankArrivals(items,opts).map(x=>x.earliest),[false,true])
+ }
+})
+
+test('日付をまたぐ候補で0時台が前日の便より上に出ない',()=>{
+ const items=[timed('00:01','00:20'),timed('23:44','24:10'),timed('24:02','00:10'),timed('23:48','23:58')]
+ assert.deepEqual(rankArrivals(items).map(x=>x.s.arrival),['23:58','24:10','00:10','00:20'])
+ assert.deepEqual(rankArrivals(items.slice(0,3)).map(x=>x.earliest),[true,true,false])
+})
+
+test('時刻が欠けた候補を最速扱いせず、比較対象がないときは強調しない',()=>{
+ const items=[timed('09:00',''),timed('09:00','09:60'),timed('9:00','9:40')]
+ const ranked=rankArrivals(items)
+ assert.equal(ranked[0].s.arrival,'9:40')
+ assert.ok(!ranked.some(x=>x.earliest))
+ assert.ok(!rankArrivals([items[2]])[0].earliest)
 })

@@ -573,6 +573,23 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   $('navitime').click()
   events['nagoya-navitime-start']()
   assert.equal($('cancelSearch').hidden,false)
+  const trip=(departure,arrival,price)=>({
+   text:departure+' 発 聚楽園 名鉄常滑・空港線 08:26 着 08:29 発 金山 名古屋市営名城線右回り 4番ホーム '+arrival+' 着 栄',
+   places:['聚楽園','金山','栄'],price
+  })
+  document.documentElement.dataset.nagoyaCandidates=JSON.stringify({
+   request:JSON.parse(session.get('nagoya-navitime-search')).url,
+   choices:[trip('08:01','08:40','450円'),trip('08:10','08:36','500円'),trip('08:08','08:36','480円')]
+  })
+  events['nagoya-navitime-candidates']()
+  const cards=$('routeList').children
+  assert.match(cards[0].text,/08:10.*08:36.*最速到着.*500円/)
+  assert.match(cards[1].text,/08:08.*08:36.*最速到着.*480円/)
+  assert.match(cards[2].text,/08:01.*08:40.*450円/)
+  assert.doesNotMatch(cards[2].text,/最速到着/)
+  $('routePicker').close()
+  $('navitime').click()
+  events['nagoya-navitime-start']()
   events['nagoya-navitime-no-result']()
   assert.equal($('routePicker').open,true)
   assert.equal($('routeContext').text,'聚楽園 → 栄')
@@ -1084,9 +1101,10 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await $('read').click()
  assert.match($('status').text,/経路の文字が入っていません/)
  const web='09:00 発 名古屋 名古屋市営東山線 １番ホーム ２番ホームに到着 | 右側のドアが開きます 09:05 着 栄'
- $('source').value=web+' '+web.replaceAll('09:','10:')
+ $('source').value=web.replaceAll('09:','10:')+' '+web
  await $('read').click()
  assert.equal($('routePicker').open,true)
+ assert.match($('routeList').children[0].text,/最速到着.*09:00.*09:05/)
  assert.equal($('routeList').children[1].text,'10:00 → 10:05 乗換なし')
  await $('routeList').children[1].click()
  assert.match($('status').text,/10:00.*10:05/)

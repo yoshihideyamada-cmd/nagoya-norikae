@@ -11,7 +11,7 @@ import {railGuide,trainBand} from './positions.js'
 import {underground,indoorExitRoute} from './underground.js'
 import {walkingSections,walkingPhotos} from './walking.js'
 import {transferPlans,floorChange} from './concourse.js'
-import {routeSummary} from './route-cards.js'
+import {routeSummary,rankArrivals,arrivalFirst} from './route-cards.js'
 import {platformExit} from './platform-exit.js'
 import {areaPlan} from './exit-area.js'
 import {exitPlans} from './exit-plans.js'
@@ -63,6 +63,7 @@ function button(text,action,cls){
  return b
 }
 const paths={
+ fastest:'M14 2 4 14h7l-1 8 10-13h-7z',
  copy:'M9 9h11v12H9z M15 6V3H4v12h2',
  check:'M4 12l5 5L20 6',
  stop:'M12 7a5 5 0 1 1 0 10 5 5 0 1 1 0-10',
@@ -335,6 +336,7 @@ function searchOptions(){
 function displayConditions(c){
  $('searchClock').hidden=c.mode==='now'||c.mode==='nowArrival'
  $('timeBox').hidden=!['departure','arrival'].includes(c.mode)
+ $('defaultOrder').textContent=arrivalFirst(c.mode)?'到着が早い順':'おすすめ'
  const order=$('searchOrder').selectedOptions?.[0]?.textContent
  const speed=$('searchSpeed').selectedOptions?.[0]?.textContent
  $('optionSummary').textContent=[c.off.length?c.off.length+'項目オフ':'全て利用',order?.replace('乗り換えが少ない順','乗換少なめ').replace('時間が短い順','時間優先').replace('運賃が安い順','運賃優先'),c.speed!=='100'&&speed].filter(Boolean).join('・')
@@ -2059,6 +2061,12 @@ function railLines(choice,rides,conditions,now){
   }
  }
 }
+function markEarliest(choice,row){
+ choice.className+=' earliest'
+ const badge=el('span',null,'arrivalBadge')
+ badge.append(icon('fastest'),el('span','最速到着'))
+ row.append(badge)
+}
 function busLine(choice,l,timed){
  const row=el('span',null,'busTime')
  row.append(el('strong',timed?l.departure:'乗車'),el('span',l.from.name+' '+cityBusPlatform(l)),
@@ -2116,8 +2124,10 @@ async function showLocalOptions(fallback){
  message.hidden=true
  if(found.routes.length){
   list.append(el('h3','市バス　時刻表','groupLabel'))
-  for(const legs of found.routes){
+  const timed=found.routes.map(legs=>({legs,s:{departure:legs[0].departure,arrival:legs.at(-1).arrival}}))
+  for(const {legs,earliest} of rankArrivals(timed,conditions)){
    const choice=select({legs})
+   if(earliest)markEarliest(choice,choice)
    for(const [i,l] of legs.entries()){
     if(i)choice.append(el('small','ここで乗り換え'))
     busLine(choice,l,true)
@@ -2200,7 +2210,8 @@ function returnCandidates(){
  $('routeTitle').textContent='経路を選ぶ'
  $('routeInfo').textContent=partial?'経路を確認できた候補のみ表示しています。':''
  $('routeInfo').hidden=!partial
- $('routeList').replaceChildren(...entries.map(({item,s,price},i)=>{
+ const ranked=rankArrivals(entries,request.state.conditions)
+ $('routeList').replaceChildren(...ranked.map(({item,s,price,earliest})=>{
   const b=button(null,()=>{
    picker.close()
    // 案内開始時には再解析し、選択後の出口変更などが他の候補に混ざらないようにする。
@@ -2210,6 +2221,7 @@ function returnCandidates(){
   const time=el('span',null,'journeyTime')
   time.append(el('strong',s.departure),el('span','→'),el('strong',s.arrival),el('span',s.duration))
   const facts=el('span',null,'journeyFacts')
+  if(earliest)markEarliest(b,facts)
   for(const value of [s.changes,price])if(value)facts.append(el('span',value))
   const via=s.via.length?s.via.join('・')+'で乗換':''
   b.append(time,facts)
@@ -2232,6 +2244,7 @@ function returnCandidates(){
  layout()
  menu.close()
  if(!picker.open)picker.showModal()
+ picker.scrollTop=0
 }
 async function parse(text,automatic=false){
  discardUndo()
@@ -2248,11 +2261,22 @@ async function parse(text,automatic=false){
   $('routeTitle').textContent='経路を選ぶ'
   menu.close()
   const picker=$('routePicker')
-  $('routeList').replaceChildren(...parsed.routes.map(route=>button(route.label,()=>{
-   picker.close()
-   return guideRoute(route,automatic)
-  })))
+  const entries=parsed.routes.map(route=>({route,s:routeSummary(route)}))
+  const {from,to}=entries[0].s
+  const sameTrip=from&&to&&entries.every(({s})=>s.from===from&&s.to===to)
+  if(sameTrip)$('routeContext').textContent=from+' → '+to
+  const ranked=sameTrip?rankArrivals(entries,searchOptions()):entries
+  $('routeList').replaceChildren(...ranked.map(({route,earliest})=>{
+   const choice=button(null,()=>{
+    picker.close()
+    return guideRoute(route,automatic)
+   },'journeyChoice')
+   if(earliest)markEarliest(choice,choice)
+   choice.append(el('span',route.label))
+   return choice
+  }))
   picker.showModal()
+  picker.scrollTop=0
   return
  }
  return guideRoute(parsed,automatic)
