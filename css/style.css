@@ -559,7 +559,20 @@ button.stopPin{flex-direction:column;gap:1px;line-height:1.18}
 }
 
 #keepFrom{float:right;margin-top:-7px;font-size:.85rem;color:var(--track)}
-#jumpWalk{width:100%;color:var(--track);background:var(--card);margin-top:8px;font-size:.9rem}
+#guideActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#guideActions button{flex:1 1 auto;font-size:.9rem;gap:6px;min-height:46px}
+#jumpWalk{color:var(--track);background:var(--card)}
+#shareRoute,#openLine{background:#087942;color:white}
+#shareRoute svg{width:20px}
+#shareSheet .close{float:right}
+#shareSheet h2{padding:9px 0 12px;margin:0}
+#shareSheet label,#shareMissing{display:block;font-size:.875rem;color:var(--muted)}
+#shareDraft{display:block;font-weight:500;line-height:1.55;resize:vertical;margin:8px 0;max-height:42dvh}
+#openLine,#copyRoute{justify-content:center;gap:6px}
+#openLine{margin-top:16px;min-height:52px;font-weight:700}
+#openLine[aria-disabled=true]{opacity:.45;cursor:default}
+#copyRoute{margin-top:4px;color:var(--track)}
+#shareNotice{text-align:center}
 #jumpWalk::after{content:"↓";margin-left:8px}
 #gpsWalk,#walkInstead,.changeOrigin{gap:8px;color:var(--track);font-size:.9rem}
 #gpsWalk,#walkInstead{width:100%;margin-top:10px}

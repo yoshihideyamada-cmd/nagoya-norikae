@@ -1,5 +1,5 @@
 // 経路の比較に必要な項目だけを返す。原文・広告・運賃・連絡先はカードに載せない。
-function shortName(value){
+export function shortName(value){
  if(typeof value!=='string'||value.length>64)return ''
  const name=value.normalize('NFKC').trim()
  if(!/^[\p{L}\p{M}\d・() -]{1,30}$/u.test(name)||!/[\p{L}]/u.test(name))return ''
@@ -7,13 +7,13 @@ function shortName(value){
  return name
 }
 
-function stop(node){
+export function stop(node){
  const bus=typeof node?.name==='string'?node.name.replace(/〔(?:名古屋市営(?:バス(?:ターミナル)?)?|名鉄バス|らんらんバス|東海市循環バス)〕$/,''):node?.name
  const name=shortName(node?.station?.name)||shortName(bus)
  return /行き?$/.test(name)?'':name
 }
 
-function clock(value){
+export function clock(value){
  if(typeof value!=='string'||!/^(?:[01]?\d|2\d):[0-5]\d$/.test(value))return ''
  return value.padStart(5,'0')
 }

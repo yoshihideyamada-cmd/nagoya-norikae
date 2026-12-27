@@ -20,7 +20,7 @@
 </head>
 <body class="transit">
 <header id="appHeader">
-<div class="appBrand"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 15V6C5 2 19 2 19 6v9q0 3-3 3H8q-3 0-3-3ZM5 7H19M5 12H19M12 7V12M8 15h.4M16 15h.4M8 18l-3 3m11-3 3 3"/></svg><h1>なごや乗りかえ<small class="appVersion">Ver.1.39</small></h1></div>
+<div class="appBrand"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 15V6C5 2 19 2 19 6v9q0 3-3 3H8q-3 0-3-3ZM5 7H19M5 12H19M12 7V12M8 15h.4M16 15h.4M8 18l-3 3m11-3 3 3"/></svg><h1>なごや乗りかえ<small class="appVersion">Ver.1.40</small></h1></div>
 <button id="restart" aria-label="最初に戻る"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-7v-7h-4v7H3z"/></svg>最初へ</button>
 <button id="menu" aria-label="その他のメニュー" aria-haspopup="dialog">•••</button>
 </header>
@@ -28,7 +28,10 @@
 <div id="steps" aria-label="手順"><span id="step1"></span><span id="step2"></span><span id="stepRoutes"></span><span id="step3"></span></div>
 <small id="scriptStatus" role="status"></small>
 <button id="summary" hidden><span id="routeText"></span><small>変更</small></button>
-<button id="jumpWalk" hidden>目的地までの徒歩案内へ</button>
+<div id="guideActions" hidden>
+<button id="shareRoute" aria-haspopup="dialog" aria-controls="shareSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10.5C21 15 17 18 12 18l-6 3 1-4.2C4.5 15.5 3 13 3 10.5 3 6 7 3 12 3s9 3 9 7.5Z"/><path d="M8 10.5h.1m3.9 0h.1m3.9 0h.1"/></svg>LINEで共有</button>
+<button id="jumpWalk" hidden aria-label="目的地までの徒歩案内へ">徒歩案内へ</button>
+</div>
 <section id="editor">
 <button id="undo" hidden>前の画面に戻す</button>
 <div id="searchOptions" role="group" aria-label="検索の前提条件">
@@ -113,6 +116,16 @@
 <button id="read" class="primary">読み取る</button></div>
 <div id="result" tabindex="-1" aria-live="polite" hidden></div>
 <div id="afterTrip" hidden></div>
+<dialog id="shareSheet" aria-labelledby="shareTitle">
+<button class="close" aria-label="閉じる">×</button>
+<h2 id="shareTitle">経路をLINEで共有</h2>
+<label for="shareDraft">送る内容を編集できます</label>
+<textarea id="shareDraft" aria-label="LINEに送る内容" rows="5" spellcheck="false" autocomplete="off"></textarea>
+<small id="shareMissing" hidden>時刻が確定していない区間は、時刻を省いています。</small>
+<a id="openLine" rel="noopener noreferrer" target="_blank">LINEで送信先を選ぶ<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+<button id="copyRoute">文面をコピー</button>
+<small id="shareNotice" role="status"></small>
+</dialog>
 <dialog id="routePicker" aria-labelledby="routeTitle">
 <button class="close" aria-label="閉じる">×</button>
 <h2 id="routeTitle">経路を選ぶ</h2>

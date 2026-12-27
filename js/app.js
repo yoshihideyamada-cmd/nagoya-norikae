@@ -12,6 +12,7 @@ import {underground,indoorExitRoute} from './underground.js'
 import {walkingSections,walkingPhotos} from './walking.js'
 import {transferPlans,floorChange} from './concourse.js'
 import {routeSummary,rankArrivals,arrivalFirst} from './route-cards.js'
+import {setupShare,alightTime} from './route-share.js'
 import {platformExit} from './platform-exit.js'
 import {areaPlan} from './exit-area.js'
 import {exitPlans} from './exit-plans.js'
@@ -297,7 +298,8 @@ let registering=false,showing=false,opened=false,editingFrom=false
 const menu=$('options'),manage=$('manage')
 $('menu').onclick=()=>menu.showModal()
 menu.onclose=()=>layout()
-for(const sheet of [menu,manage,$('routePicker')]){
+const share=setupShare($)
+for(const sheet of [menu,manage,$('routePicker'),$('shareSheet')]){
  sheet.querySelector('.close').onclick=()=>sheet.close()
 }
 $('plus').onclick=$('register').onclick=()=>{
@@ -534,6 +536,7 @@ function layout(){
  $('resume').hidden=viewing||!$('result').firstChild||!(pasted||activeSlot)
  $('resume').textContent=activeSlot&&!pasted?'乗る位置を見る':'案内に戻る'
  $('summary').hidden=!viewing
+ $('guideActions').hidden=!viewing||!$('shareRoute').onclick
  $('jumpWalk').hidden=!viewing||!$('jumpWalk').onclick
  $('editor').hidden=viewing
  const end=nodes[0].onFoot?'徒歩':nodes.at(-1).station?.name||nodes.at(-1).name
@@ -898,7 +901,17 @@ function selected(i){
  const found=choices(net,a.station,b.station,a.hint)
  if(found.length===1)return found[0]
 }
+// 駅・路線を修正した区間に、変更前の列車の発着時刻を残さない。
+function clearLegTimes(i){
+ const from=nodes[i],to=nodes[i+1]
+ if(!from||!to)return
+ if(from.kind!=='着')delete from.time
+ delete to.arrival
+ if(to.kind!=='発')delete to.time
+}
 function invalidate(i){
+ clearLegTimes(i-1)
+ clearLegTimes(i)
  clearNavitimeReturn()
  cancelBus()
  opened=false
@@ -997,6 +1010,7 @@ function lineField(i,n){
   for(const r of list)select.add(new Option(lineLabel(r),r.id))
   select.value=ride?.id||''
   select.onchange=()=>{
+   if(ride&&ride.id!==select.value)clearLegTimes(i)
    n.lineId=select.value
    n.hint={}
    delete n.service
@@ -1018,8 +1032,7 @@ function setEndpoint(i,station){
   checkGoal(station)
   if(station===nodes.at(-1).station)return
   invalidate(i)
-  const {time,arrival,kind}=nodes[i]
-  nodes[i]={station,time,arrival,kind}
+  nodes[i]={station}
   showing=false
   walk=undefined
   return draw()
@@ -1422,7 +1435,6 @@ function walkPhoto(step,view,link){
  return preview
 }
 const meters=m=>'約'+(m?Math.max(10,Math.round(m/10)*10):0)+'m'
-const alightTime=stop=>stop.arrival||(stop.kind==='発'?undefined:stop.time)
 const walkingErrors={
  network:'徒歩案内の通信が一時的に途切れました。',
  offline:'インターネットに接続すると徒歩案内を取得できます。',
@@ -1468,6 +1480,7 @@ function arrival(box,info,from,target,via=false){
    return
   }
   holder.replaceChildren()
+  walking.minutes=route.minutes
   const sections=walkingSections(route.steps,info.origin)
   const path=walkingDiagram(route.steps,sections,startName,name)
   if(path){
@@ -1779,6 +1792,7 @@ function render(focus=false){
  const result=$('result')
  result.replaceChildren()
  $('jumpWalk').onclick=null
+ $('shareRoute').onclick=null
  const onFoot=!!nodes[0].onFoot
  const rides=onFoot?[]:nodes.slice(0,-1).map((_,i)=>selected(i))
  if(rides.some((ride,i)=>!ride&&!nodes[i].raw)){
@@ -1818,7 +1832,7 @@ function render(focus=false){
  const tail=hasWalk&&!!goal
  const by=onFoot||tail?'walking':registeredStop(last.station)?.by||'walking'
  const onwardText=by==='transit'?'ここからバス。のりばは駅の案内板で確認':'ここから'+modes[by]
- let final,exitRow,skipWalk,walkingPreview
+ let final,exitRow,skipWalk,walkingPreview,chosenExit
  if(onFoot&&goal){
   const station=nodes[0].station,box=el('section',null,'ride onlyWalk')
   const name=station.name+(station.gps?'':station.bus?'（バス停）':'駅')
@@ -1957,6 +1971,7 @@ function render(focus=false){
    if((exitChoices?.length||mallChoices?.length)&&station.select){
     const options=exitChoices.concat(mallChoices)
     const selectedExit=options.find(x=>x.label===stop.indoorExit)
+    chosenExit=selectedExit?.label
     const choice=selectedExit||options[0]
     if(options.length===1||selectedExit||info.way?.gate===choice.way?.gate&&info.board)info=station.select(choice)
     else previewExit=station.select(choice)
@@ -2177,6 +2192,10 @@ function render(focus=false){
   box.append(change,bar)
   result.append(box)
  }
+ // 共有を開いた時点の出口と徒歩時間を反映する。編集中の文面は再描画で上書きしない。
+ $('shareRoute').onclick=()=>share({nodes,rides,goal,slot:personal.labels[activeSlot],onward:modes[by],
+  exit:!final?.pending&&!final?.estimated&&!final?.way?.direct&&!final?.way?.center&&final?.exits?.length?final.label:chosenExit,
+  minutes:walkingPreview?.minutes})
  layout()
  saveSearch()
  if(focus){
