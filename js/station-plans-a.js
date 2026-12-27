@@ -179,7 +179,7 @@ function motoyama(h,m,lift,back){
 
 // 名古屋は中改札口・東改札口の手前で乗り継ぐ。両改札の間はB1とB2。
 // 東山線の2番は北、1番は南。桜通線の3番は東、4番は西にずれている。
-function nagoyaH(dir,position,k,end,title){
+export function nagoyaH(dir,position,k,end,title){
  const up=dir==='up'
  const x=up?117:223
  const y=up?64:176
@@ -197,14 +197,15 @@ function nagoyaH(dir,position,k,end,title){
   [[[83,15],[83,120]],[[257,126],[257,234]]],250)
 }
 
-function nagoyaS(dir,position,k,end,title){
+export function nagoyaS(dir,position,k,end,title){
  const east=position==='東',west=position==='西'
  const up=dir==='up'
  const points=east?(up?[[109,158],[109,124],[199,124],[199,89]]:dir?[[199,57],[199,89]]:[[117,89]])
   :west?(up?[[40,157],[40,104]]:dir?[[148,54],[148,67],[40,67],[40,104]]:[[40,104]])
   :dir?[[221,up?154:54],[221,104]]:[[221,104]]
  if(east&&k===ev)points.push([244,89],[244,129])
- points.push(east?[291,k===ev?129:89]:west?[90,104]:[140,104])
+ if(west&&k===ev)points.splice(0,points.length,...(up?[[93,157],[93,122]]:[[192,56],[192,87],[110,87],[110,122]]))
+ points.push(east?[291,k===ev?129:89]:west?(k===ev?[145,122]:[90,104]):[140,104])
  return sheet('B3',title,dir?S[up?1:0]:'桜通線ホーム',end,points,
   [[12,43,316,124,'platform']],[[...points.at(-1),k]],
   [[224,14,S[0]],[116,196,S[1]]],[[[100,29],[328,29]],[[12,181],[240,181]]])

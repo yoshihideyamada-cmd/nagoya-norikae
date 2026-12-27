@@ -29,7 +29,7 @@ function landing(ride,info,platform,p,next){
 }
 
 // 「ホームから改札口へ」の階ごとの曲がり方。連絡通路は往路と復路を区別。
-function connection(code,floor,gate,ev,labels,dir){
+export function metroConnection(code,floor,gate,ev,labels,dir){
  const north=gate.startsWith('北'),east=gate.startsWith('東')
  const bridge=(path,title,from='stairs',to='stairs')=>paint(floor,from==='lift'?'EVを降りる':from==='escalator'?'降り口':'階段の先',
   to==='gate'?gate:to==='lift'?'乗り継ぎEV':to==='escalator'?'上りエスカレーター':'上り階段',title,path,[],from,to)
@@ -106,7 +106,7 @@ export function metroLandings(cards,ride,info,guide){
   if(!p.sequence){result.push(p);continue}
   const next=cards[i+1],labels=p.labels.map(r=>r[2])
   const map=i===0?landing(ride,info,guide.platforms[code],p,next):
-   connection(code,p.floor,gate||'',!!info.board?.liftNote,labels,ride.dir)
+   metroConnection(code,p.floor,gate||'',!!info.board?.liftNote,labels,ride.dir)
   if(map){
    if(i&&map.end===gate&&next?.start===gate)map.link=gate+'を出る'
    result.push(map)

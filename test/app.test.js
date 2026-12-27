@@ -237,16 +237,32 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(readRoute('伏見→東山線→栄 8番出口'),/西改札口を出る.*「1・2・7・8出口」の表示.*西改札から出口側へ向いた通路/)
  assert.match(readRoute('名古屋→東山線→伏見 8番出口'),/15番ドア.*降りたら左へ電車の後ろのほう。階段で向かいのホームへ渡り、エスカレーターか階段を上がる.*中改札口を出る/)
  assert.match(readRoute('星ヶ丘→東山線→一社 2番出口'),/正面の通路へ階段を下りて線路の下をくぐり、向かい側で南改札口へ上がる/)
- assert.match(readRoute('栄→名城線右回り→久屋大通 3A番出口'),/正面の階段へ階段を上がる.*南改札口を出る/)
+ assert.match(readRoute('栄→名城線右回り→久屋大通 3A番出口'),/6番ドア.*名城線2番ホーム → 中央北寄り階段.*約14m先を右へ。約3m先でもう一度右へ.*階段でB1へ上がる.*南改札口を出る/)
  assert.match(readRoute('金山→名城線左回り→自由ヶ丘'),/前から2両目5番ドア.*降りたら左へすぐ近くのエスカレーターか階段を、電車の後ろのほうへ上がる/)
- assert.match(readRoute('金山→名城線右回り→栄'),/前から6両目18番ドア.*栄で降りる降りたら左へすぐ近くのエスカレーターか階段を、電車の後ろのほうへ上がる.*南改札口を出る/)
+ // 行き先未指定時は南改札に固定せず、実際の到着時刻に開いている地下街出口も選べる。
+ const stationOnly=readRoute('17:44 発 金山 名古屋市営名城線右回り 栄,大曽根方面 4番ホーム 4番ホームに到着 左側のドアが開きます 17:51 着 栄')
+ assert.match(stationOnly,/行き先を選ぶと決まります.*出口を選んで構内の経路を確認/)
+ const picker=$('result').firstChild.children.find(e=>e.className==='mallChoices')
+ const cp='セントラルパーク 10A出口'
+ assert(picker.children.some(e=>e.value===cp))
+ picker.value=cp
+ picker.onchange()
+ assert.match($('result').text,/前から1両目1番ドア.*栄で降りる17:51着.*B34番ホーム 1番ドア → 北端階段.*階段でB1へ上がる.*北端階段 → 北改札口.*北改札口を出るB1北改札口 → セントラルパーク 10A出口.*メディアヒロバ.*10A番出口から外へ/)
+ assert.doesNotMatch($('result').text,/改札の案内板にしたがって|すぐ近くの階段|行き先を選ぶと決まります/)
+ const stationExits=$('result').firstChild.children.find(e=>e.className==='chips floorChoices')
+ stationExits.children.find(e=>e.text==='12番出口').click()
+ assert.doesNotMatch($('result').text,/北端階段|10A番出口から外へ/)
+ assert.match($('result').text,/前から6両目18番ドア.*南改札口を出る.*12番出口から外へ/)
+ assert.match(readRoute('金山→名城線右回り→栄 12番出口'),/前から6両目18番ドア.*栄で降りる降りたら左へすぐ近くのエスカレーターか階段を、電車の後ろのほうへ上がる.*南改札口を出る/)
  const kanayama='20:12 発 聚楽園 名鉄常滑・空港線 2・3番ホーム 1・2番ホームに到着 20:28 着 20:34 発 金山(愛知県) 名古屋市営名城線右回り 栄,大曽根方面 4番ホーム 20:43 着 栄'
  assert.match(readRoute(kanayama),/2・3番のりば聚楽園駅で乗る20:12発.*金山で降りる20:28着 ・ 1・2番ホームに到着.*「中央改札口」.*中央改札を出る.*右へ.*北口.*地下1階.*南改札口.*地下2階.*4番のりばから、20:34発 名城線 栄,大曽根方面に乗る.*栄で降りる20:43着/)
  $('lift').checked=true
  assert.match(readRoute(kanayama),/「西改札口」.*エレベーターで1階へ.*西改札を出る.*地下鉄行きエレベーターで地下1階.*南改札口.*エレベーターで地下2階.*4番のりばから/)
  $('lift').checked=false
  assert.match(readRoute('聚楽園→名鉄常滑線→金山→名城線左回り→新瑞橋'),/地下2階.*1番のりばから、名城線 左回り（新瑞橋方面）に乗る/)
- assert.match(readRoute('08:10 発 金山 名古屋市営名城線右回り 3番ホーム 右側のドアが開きます 時刻表 4駅 08:19 着 栄'),/右のドアが開きます降りたら右へ/)
+ readRoute('08:10 発 金山 名古屋市営名城線右回り 3番ホーム 右側のドアが開きます 時刻表 4駅 08:19 着 栄')
+ $('result').firstChild.children.find(e=>e.className==='chips floorChoices').children.find(e=>e.text==='12番出口').click()
+ assert.match($('result').text,/右のドアが開きます降りたら右へ/)
  assert.match(readRoute('高岳→桜通線→車道 1番出口'),/改札口を出る.*1番出口から外へ/)
  for(const [dir,door,ev,where] of [['右',10,11,'中央'],['左',1,1,'いちばん前']]){
   const text='名古屋→東山線→栄→名城線'+dir+'回り→大曽根'
@@ -1136,6 +1152,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   ['伏見→東山線→栄 8番出口',/西改札口を出る.*西改札から出口側へ向いた通路.*8番出口から外へ/]
  ].entries()){
   readRoute(text)
+  if(i===0)all(result).find(e=>e.className==='chips floorChoices').children.find(e=>e.text==='12番出口').click()
   assert.match(result.text,pattern)
   await import('../js/app.js?trainRestore'+i)
   assert.match(result.text,pattern)

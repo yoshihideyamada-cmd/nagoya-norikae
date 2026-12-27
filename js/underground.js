@@ -78,13 +78,16 @@ export function underground({nodes,edges,areas,cues={}},guide){
   adj.get(a).push({to:b,area,m})
   adj.get(b).push({to:a,area,m})
  }
- function paths(station,line,time,date){
+ function paths(station,code,time,date){
+  const line=code==='JR'?code:code[0]
   const open=Object.keys(areas).filter(k=>time==null||passable(areas[k],time,date))
-  const key=[station,line,...open].join('/')
+  const key=[station,code,...open].join('/')
   if(trees.has(key))return trees.get(key)
   const found=new Map(),pending=new Set()
   for(const id of gates.get(station)){
    if((nodes[id].line||nodes[id].operator)!==line)continue
+   // 地下街側だけに載っている改札を出発点にせず、ホームにつながる別の改札から探す。
+   if(line!=='JR'&&!guide.platforms[code]?.gates.some(g=>g.name===nodes[id].gate))continue
    found.set(id,{gate:nodes[id].gate,start:id,m:0,path:[]})
    pending.add(id)
   }
@@ -132,7 +135,7 @@ export function underground({nodes,edges,areas,cues={}},guide){
    }
    return winner
   }
-  const tree=paths(station,line,time,date)
+  const tree=paths(station,code,time,date)
   const direct=target.enter?.filter(e=>tree.has(e.node)&&isOpen(e,time))
    .map(e=>tree.get(e.node)).sort((a,b)=>a.m-b.m)[0]
   const center=target.center&&tree.get(target.center)
@@ -142,7 +145,7 @@ export function underground({nodes,edges,areas,cues={}},guide){
    result=best(tree)
    if(!result)return
    if(result.number){
-    const all=paths(station,line,null)
+    const all=paths(station,code,null)
     const closed=!!(best(all)?.exit||target.center&&all.has(target.center)||
      target.enter?.some(e=>all.has(e.node)&&!tree.has(e.node)))
     if(closed)result=traditional
@@ -159,7 +162,7 @@ export function underground({nodes,edges,areas,cues={}},guide){
   const options=[]
   if(!gates.has(stop.name))return options
   const code=service(stop)
-  for(const [id,path] of paths(stop.name,code==='JR'?code:code[0],time,date)){
+  for(const [id,path] of paths(stop.name,code,time,date)){
    const exit=nodes[id]
    if(exit.type!=='exit'||!isOpen(exit,time))continue
    const side=sides.get(exit)||''
@@ -188,7 +191,7 @@ export function instructions(r,target,cues){
  if(r.start==='国際中'){
   steps.push('改札口を出て正面の突き当たりを左へ','1番出口の階段を通り過ぎ、4番出口との分岐で右、すぐ左。上りスロープからユニモールへ')
  }else if(r.start?.startsWith('久屋南')){
-  if(r.start==='久屋南S')steps.push('中央西寄りの階段で名城線2番ホームへ。「南改札口」の表示をたどる')
+  if(r.start==='久屋南S')steps.push('名城線2番ホームで「南改札口」の表示をたどる')
   steps.push('南改札口を出る','すぐ左のセントラルパークに入る')
  }else if(r.gate)steps.push(r.gate+'を出る')
  const path=r.path

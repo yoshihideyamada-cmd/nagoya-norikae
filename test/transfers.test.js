@@ -47,5 +47,5 @@ test('バス乗り場は読みでも検索でき、桜通線の連絡通路は�
  const {way,board}=subwayGuide(guide,graph,ride,null,groups.find(g=>g.name==='エスカ'),720,false)
  assert.equal(way.gate,'西改札口')
  assert.match(way.steps.join(),/エスカ/)
- assert.equal(board.door,19)
+ assert.equal(board.door,20) // 19番前の階段は西中改札口へ上がる（交通局4207）
 })

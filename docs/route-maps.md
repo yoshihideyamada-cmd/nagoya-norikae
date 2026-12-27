@@ -47,3 +47,11 @@
 - 東改札口の利用時間は月曜〜土曜の7時30分から23時まで。日曜、[国民の祝日と休日](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)、[年末年始の休業](https://fushimi-chikagai.jp/news/HtSm2rbR)を除く。検索の指定日、指定がない場合は日本時間の当日を使用。祝日データは2026・2027年分。未収録の年は直通を提案しない。店舗の営業時間や臨時の開閉は別途確認が必要。
 - [国際センター駅からユニモール](https://kotsu.city.nagoya.jp/rp/READER/trp0001173.htm)と、[久屋大通駅南改札口](https://kotsu.city.nagoya.jp/rp/reader/trp0001102.htm)から[セントラルパーク](https://www.centralpark.co.jp/access/)への接続を追加。地下街の目的地も経由する場所を省略しない。
 - `node --test test/mall-routes.test.js test/mall-search.test.js` で施設・出入口名、伏見の4ホームと階段・EV、東改札口の利用時間と休業時の代替案内を検査する。
+
+## 地下街へ向かうとき
+
+駅の出口番号と地下街の出口番号を分け、降車路線に接続した改札を起点にする。例えば栄駅では、駅10番出口とセントラルパーク10A出口では乗る車両も改札も異なる。栄駅の[乗降口と階段](https://www.kotsu.city.nagoya.jp/rp/reader/trp0000625.htm)と[改札への通路](https://www.kotsu.city.nagoya.jp/rp/reader/trp0000711.htm)をもとに、名城線4番ホームと3番ホームで別の経路を描く。
+
+セントラルパークは[アクセス案内](https://www.centralpark.co.jp/access/)と[フロアマップ](https://www.centralpark.co.jp/floormap/)から、栄・久屋大通の改札と、地下街中央および収録出口（5A・5B・8A・8B・10A）を結ぶ。店舗は入れ替わる場合がある。[通路の利用時間](https://www.centralpark.co.jp/faq/)は7時から22時30分まで。ほかの地下街と同様に閉鎖15分前からは案内候補から外す。
+
+`node --test test/mall-boarding.test.js test/metro-gates.test.js test/central-park-plan.test.js test/app.test.js` で、地下街に接続する改札と乗車位置、階ごとの矢印、出口変更後の再描画、利用時間を確認する。

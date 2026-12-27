@@ -15,9 +15,17 @@ export function nearestExit(exits,gates,target,arrival){
 }
 
 const centerFirst=count=>(a,b)=>Math.abs(2*a-count-1)-Math.abs(2*b-count-1)
+// 同じドアのそばに別の改札や乗換用のEVもある。改札別の記録があればそちらを優先する。
+function liftDoors(platform,dir,gate){
+ if(!gate)return []
+ if(gate?.liftDoors)return gate.liftDoors[dir]||[]
+ // 改札が一つなら、改札別の階段の表から漏れたホームのEVも候補にできる。
+ return platform[dir].filter(x=>x.by.includes('ev')&&
+  (platform.gates.length===1||gate[dir].includes(x.door))).map(x=>x.door)
+}
 export function exitGate(platform,dir,number,elevator=false){
  const matches=platform?.gates.filter(g=>g.exits.includes(number))||[]
- return matches.find(g=>elevator&&g[dir].some(n=>platform[dir].some(x=>x.door===n&&x.by.includes('ev'))))
+ return matches.find(g=>elevator&&liftDoors(platform,dir,g).length)
   ||matches.find(g=>g[dir].length)||matches[0]
 }
 
@@ -101,12 +109,18 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,ex
   doors=gate?.[dir]
   reason=(exit?'駅の'+exitLabel(exit)+'に通じる':'')+gateName+'が近い'
  }else if(exit){
-  gate=exitGate(platform,dir,exit)
-  if(gate){doors=gate[dir];reason='駅の'+exitLabel(exit)+'に通じる'+gate.name+'が近い'}
+  gate=exitGate(platform,dir,exit,elevator)
+  if(!gate)return
+  doors=gate[dir]
+  reason='駅の'+exitLabel(exit)+'に通じる'+gate.name+'が近い'
  }
- // 改札が一つなら、改札別の階段の表から漏れたホームのEVも候補にできる。
- if(elevator&&gateName&&gate&&gates.length===1){
-  const lifts=platform[dir].filter(x=>x.by.includes('ev')).map(x=>x.door)
+ if(gate?.liftDoors){
+  const lifts=liftDoors(platform,dir,gate)
+  // 距離が近くても別の改札にしか通じない階段を案内しない。
+  if(elevator&&lifts.length)doors=lifts
+  else doors=doors.filter(n=>!lifts.includes(n)||gate.out?.[dir]?.[n])
+ }else if(elevator&&gateName&&gate&&gates.length===1){
+  const lifts=liftDoors(platform,dir,gate)
   if(lifts.length)doors=lifts
  }
  if(!doors?.length&&(gateName||gate||target)){
@@ -133,10 +147,10 @@ export function boarding(platform,dir,{transfer,exit,elevator,gateName,target,ex
  if(elevator&&!approximate)candidates.sort((a,b)=>Number(by(b,'ev'))-Number(by(a,'ev')))
  const [door,second]=candidates
  if(!door)return
- const lift=elevator&&by(door,'ev')
+ const lift=elevator&&(gate?.liftDoors?liftDoors(platform,dir,gate).includes(door):by(door,'ev'))
  if(!reason)reason=lift?'エレベーターの近く':'階段・エスカレーターの近く'
  else if(lift)reason+='（エレベーターの近く）'
- const approach=lift&&gateName?{liftNote:gateName==='東改札口'&&gate?.exits.length===0?'東山線1番ホームまでエレベーターを利用':'ホームのエレベーターで'+gateName+'へ'}:platformWalk(platform,dir,gate,door)
+ const approach=lift&&gateName?{liftNote:gate?.liftNote||(gateName==='東改札口'&&gate?.exits.length===0?'東山線1番ホームまでエレベーターを利用':'ホームのエレベーターで'+gateName+'へ')}:platformWalk(platform,dir,gate,door)
  return {...approach,...(approximate?{approximate}:{}),door,second,car:Math.ceil(door/doorsPerCar),doorsPerCar,doorsPerTrain,reason}
 }
 
@@ -230,11 +244,8 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator,route,dat
   const gate=exitGate(platform,dir,number,elevator)
   exits.push({number,origin,label:exitLabel(number),way:subwayExitWay(gate?.name,origin,number,elevator)})
  }
- function hasLift(gate){
-  return gate?.[dir].some(n=>platform[dir].some(x=>x.door===n&&x.by.includes('ev')))
- }
  for(const x of exits){
-  x.lift=x.origin.elevator??!!hasLift(gates.find(g=>g.name===x.way.gate))
+  x.lift=x.origin.elevator??!!liftDoors(platform,dir,gates.find(g=>g.name===x.way.gate)).length
   x.m=distance(x.origin,target)
  }
  exits.sort((a,b)=>(elevator&&Number(b.lift)-Number(a.lift))||a.m-b.m)
@@ -243,7 +254,8 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator,route,dat
  if(!candidates.length)return single?soleGate():{board:boardFor({}),closed:way?.closed||near.closed}
  function select(x){
   const board=boardFor({gateName:x?.way.gate,exit:x?.number})
-  return {...x,board,closed:way?.closed||near.closed}
+  // 出口変更後に呼び出し側が元の案内と合わせても、変更前の出口番号を残さない。
+  return {number:undefined,mallExit:undefined,...x,board,closed:way?.closed||near.closed}
  }
  return {...select(candidates[0]),exits,candidates,select}
 }

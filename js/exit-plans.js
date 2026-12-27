@@ -1,5 +1,6 @@
 import {railContext} from './rail-context.js'
 import {metroLandings} from './metro-landings.js'
+import {metroGatePlans} from './metro-gates.js'
 import {subwayHalls} from './metro-halls.js'
 import {meitetsuFloors} from './plan-meitetsu.js'
 import {jrPlans,jrCrossings} from './plan-jr.js'
@@ -33,7 +34,9 @@ export function exitPlans(ride,info,lift,areas,guide,railExits,next){
 function rawPlans(ride,info,lift,areas,guide,railExits,next){
  if(info.way?.start?.startsWith('伏見東')){
   const hall=fushimiMallPlan(info.way)
-  if(hall)return [...(fushimiPlans(ride,info,lift)||[]),hall]
+  const before=fushimiPlans(ride,info,lift)
+  if(hall)return [...(before||[]),hall]
+  if(before)return before
  }
  const mall=!!info.way?.path?.length
  // EVで改札に着いた後も、同じ出口の一般通路を表示可能。専用のEV経路がある場合は混ぜない。
@@ -69,7 +72,8 @@ function rawPlans(ride,info,lift,areas,guide,railExits,next){
    code==='K02'&&metroLink(alias('M11'),info,stepFree)||
    code==='H09'&&metroTsuruma(alias('T07'),info,stepFree))
   const extra=!mall&&!plan?.route&&!passage&&(!stepFree||code==='S01')&&subwayHalls(ride,info,guide.indoor?.[code]?.gates?.[gate],stepFree)
-  const cards=metroSequence(ride,info,guide,lift,mall||!!plan?.route||!!passage||!!extra)
+  const gateOnly=mall||!!plan?.route||!!passage||!!extra||!info.number
+  const cards=gateOnly&&metroGatePlans(ride,info,lift)||metroSequence(ride,info,guide,lift,gateOnly)
   firstPlatform(ride,info,guide,cards)
   const after=passage||extra?.[0]||(plan?.route&&plan)
   if(after){

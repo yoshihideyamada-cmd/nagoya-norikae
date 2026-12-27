@@ -356,7 +356,7 @@ function akaikeGate(dir,board,end){
 
 
 // 名古屋 4207,4208。1・2番線の停車位置は南北にずれている。9番は北端、8番は中改札へ。
-function nagoyaGate(dir,board,end){
+export function nagoyaGate(dir,board,end){
  const up=dir==='up',ev=!!board?.liftNote,north=end==='北改札口'
  const link=north?ev?'北端のEV':'北端寄り階段':ev?'中央のEV':up?'中央北寄り階段':'中央階段'
  const k=ev?lift:stairs

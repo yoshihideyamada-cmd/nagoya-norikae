@@ -175,13 +175,16 @@ export function paint(floor,start,end,title,path,other=[],from='gate',to='stairs
 function plan(key,floor,start,n){
  const hall=halls[key],route=hall?.exits[n]
  if(!route)return
- const first=key==='栄南'&&start==='階段の上'?[126,158,126,100,...(+n>10?[165,100]:[])]:hall.first
+ const southwest=key==='栄南'&&start==='南西改札口'
+ const first=southwest?[150,4,150,35,128,57,128,100,...(+n>10?[165,100]:[])]:
+  key==='栄南'&&start==='階段の上'?[126,158,126,100,...(+n>10?[165,100]:[])]:hall.first
  const other=Object.entries(hall.exits).filter(([i])=>i!==n).map(([i,[path]])=>{
-  const approach=key==='栄南'&&start==='階段の上'?[126,100,...(+i>10?[165,100]:[])]:first
+  const approach=southwest||key==='栄南'&&start==='階段の上'?[southwest?128:126,100,...(+i>10?[165,100]:[])]:first
   return [approach.concat(path),i+'番']
  })
  const from=key==='栄南'||key==='名駅東'||key==='伏見南'||key==='今池北'||key==='野並上'?'stairs':'gate'
- return paint(floor,start,n+'番出口',route[1],first.concat(route[0]),other,from)
+ const title=southwest?'改札の先の突き当たりを'+(+n>10?'左':'右')+'へ。'+route[1]:route[1]
+ return paint(floor,start,n+'番出口',title,first.concat(route[0]),other,southwest?'gate':from)
 }
 export function subwayHalls(ride,info,floor,stepFree){
  const c=ride.to.code,n=String(info.number),gate=info.way?.gate
@@ -203,6 +206,7 @@ export function subwayHalls(ride,info,floor,stepFree){
   return [paint('B2',gate,end,'改札を出たら左斜め前へ。北向きの階段を上がる',
    [221,179,166,124,166,40]),plan('栄南','B1','階段の上',n)]
  }
+ if(key==='M05南西'&&halls['栄南'].exits[n])return [plan('栄南','B1',gate,n)]
  if(key==='H08中'&&['4','5','6'].includes(n))return [plan(n==='4'?'H08中北':'H08中南','B1',gate,n)]
  if(key==='S02東'&&['11','12'].includes(n)){
   return [paint('B2',gate,'上り階段','改札から西へ進み、左にある階段を上がる',
