@@ -17,7 +17,7 @@ function safari(background=false){
  let now=100000
  const values=new Map(),opened=[]
  const timers=[],session=new Map()
- const env={tab:{keep:'他の設定'},session,failSave:false,values,opened}
+ const env={tab:{keep:'他の設定'},session,failSave:false,values,opened,tabId:42,closeAttempts:[]}
  async function tick(ms=0){
   const end=now+ms
   await flush()
@@ -81,13 +81,27 @@ function safari(background=false){
    GM:{...(background?{
     listValues:async()=>[...values.keys()],
     getValue:async k=>structuredClone(values.get(k)),
-    setValue:async(k,v)=>{values.set(k,structuredClone(v))},
+    setValue:async(k,v)=>{
+     if(env.failResult&&v.state==='result')throw Error('write failed')
+     values.set(k,structuredClone(v))
+    },
     deleteValue:async k=>{values.delete(k)},
     openInTab:async (url,hidden)=>{
      if(env.failOpen)throw Error('tab blocked')
      opened.push({url,hidden})
+     await env.opening
+     return {id:env.tabId}
     },
-    closeTab:async(...args)=>{assert.deepEqual(args,[]);page.closed=(page.closed||0)+1}
+    closeTab:async(...args)=>{
+     env.closeAttempts.push({page,args})
+     if(env.closeError==='reject')throw Error('tab unavailable')
+     if(env.closeError==='ignore')return
+     if(env.closeError==='hang')return new Promise(()=>{})
+     if(args.length&&args[0]!==env.tabId)throw Error('unexpected target')
+     page.closed=(page.closed||0)+1
+     window.dispatchEvent(new Event('pagehide'))
+     owner.tab={}
+    }
    }:{}),
    getTab:async()=>structuredClone(owner.tab),saveTab:async value=>{
     if(env.failSave===true||env.failSave==='route'&&value[key]?.text)throw Error('storage unavailable')
@@ -405,6 +419,7 @@ async function backgroundSearch(change,link=bgLink){
  const browser=safari(true),home=browser.load(app)
  const results=[]
  assert.equal(home.dataset.nagoyaBackground,'ready')
+ assert.equal(home.dataset.nagoyaTabCleanup,'ready')
  for(const evt of ['start','candidates','no-result'])
   home.window.addEventListener('nagoya-navitime-'+evt,()=>results.push(evt))
  change?.(browser)
@@ -422,6 +437,11 @@ test('背面の専用タブで検索し、呼び出し元の画面・URL・他�
  assert.equal(hidden,true)
  assert.equal(url,app+'safari.html#nagoya-search='+id)
  assert.equal(browser.values.size,1)
+ // 検索中の元タブに同じ中継URLが読み込まれても、専用タブにはならない。
+ const sourceTab=browser.load(url)
+ await browser.tick()
+ assert.deepEqual(sourceTab.replaced,[])
+ assert.equal(sourceTab.closed,undefined)
  const relay=loadChild(url)
  await browser.tick()
  assert.deepEqual(relay.replaced,[search])
@@ -434,6 +454,7 @@ test('背面の専用タブで検索し、呼び出し元の画面・URL・他�
  await browser.tick(310)
  assert.deepEqual(results,['start','candidates'])
  assert.equal(page.closed,1)
+ assert.deepEqual(browser.closeAttempts,[{page,args:[42]}])
  assert.equal(child.tab[key],undefined)
  assert.deepEqual(page.replaced,[])
  assert.equal(home.location.href,app)
@@ -451,6 +472,133 @@ test('背面の専用タブで検索し、呼び出し元の画面・URL・他�
  home.show()
  await browser.tick(30000)
  assert.deepEqual(results,['start','candidates'])
+})
+test('専用タブが最初の終了操作後も残ったら、自分自身だけを閉じ直す',async()=>{
+ for(const error of ['reject','ignore','hang']){
+  const {browser,home,results,loadChild}=await backgroundSearch(b=>{b.closeError=error})
+  loadChild(browser.opened[0].url)
+  await browser.tick()
+  const page=loadChild(search)
+  await browser.tick(400)
+  assert.deepEqual(results,['start','candidates'])
+  assert.equal(page.closed,undefined)
+  browser.closeError=undefined
+  await browser.tick(30000)
+  assert.equal(home.closed,undefined)
+  assert.equal(page.closed,1)
+  assert.deepEqual(browser.closeAttempts,[{page,args:[42]},{page,args:[]}])
+  assert.equal(browser.values.size,0)
+ }
+})
+test('専用タブの再試行中でも移動・ページ離脱・別の検索があれば自動終了を止める',async()=>{
+ for(const change of ['move','leave','replace']){
+  const {browser,loadChild,child}=await backgroundSearch(b=>{b.closeError='ignore'})
+  loadChild(browser.opened[0].url)
+  await browser.tick()
+  const page=loadChild(search)
+  await browser.tick(400)
+  if(change==='move')page.location.href=search+'&minute=40'
+  if(change==='leave')page.window.dispatchEvent(new Event('pagehide'))
+  if(change==='replace')child.tab[key].id=otherId
+  browser.closeError=undefined
+  await browser.tick(30000)
+  assert.equal(page.closed,undefined)
+  assert.deepEqual(browser.closeAttempts,[{page,args:[42]}])
+ }
+})
+test('拡張が両方の終了要求を拒否しても、元のアプリを残して専用ページから終了を試す',async()=>{
+ const {browser,home,loadChild,results}=await backgroundSearch(b=>{b.closeError='reject'})
+ loadChild(browser.opened[0].url)
+ await browser.tick()
+ const page=loadChild(search)
+ page.window.close=()=>{page.closed=true}
+ home.window.close=()=>{home.closed=true}
+ await browser.tick(30000)
+ assert.deepEqual(results,['start','candidates'])
+ assert.deepEqual(browser.closeAttempts,[{page,args:[42]},{page,args:[]}])
+ assert.equal(home.closed,undefined)
+ assert.equal(page.closed,true)
+})
+test('終了前に同じタブを他の用途に使ったら、元の検索URLを手動で再表示しても閉じない',async()=>{
+ const {browser,loadChild}=await backgroundSearch()
+ loadChild(browser.opened[0].url)
+ await browser.tick()
+ const page=loadChild(search)
+ await browser.tick(50)
+ page.location.hash='#other'
+ await browser.tick(1000)
+ page.window.dispatchEvent(new Event('pagehide'))
+ loadChild(search)
+ await browser.tick(30000)
+ assert.deepEqual(browser.closeAttempts,[])
+})
+test('候補が揃う前の中止、候補の保存失敗でも該当する専用タブだけを閉じる',async()=>{
+ for(const cancel of [true,false]){
+  const {browser,home,loadChild,results}=await backgroundSearch(b=>{b.failResult=!cancel})
+  loadChild(browser.opened[0].url)
+  await browser.tick()
+  const page=loadChild(search)
+  if(cancel){
+   page.details.length=0
+   await browser.tick(100)
+   browser.session.delete(key)
+  }
+  await browser.tick(900)
+  assert.deepEqual(browser.closeAttempts,[{page,args:[42]}])
+  assert.equal(home.closed,undefined)
+  await browser.tick(30000)
+  assert.deepEqual(results,cancel?['start']:['start','no-result'])
+  assert.equal(browser.values.size,0)
+ }
+})
+test('openInTabの応答より中継の読み込みが早くても、タブ情報を照合後に起動する',async()=>{
+ let release
+ const {browser,results,loadChild}=await backgroundSearch(b=>{b.opening=new Promise(resolve=>{release=resolve})})
+ const relay=loadChild(browser.opened[0].url)
+ await browser.tick(200)
+ assert.deepEqual(relay.replaced,[])
+ release()
+ await browser.tick(150)
+ assert.deepEqual(relay.replaced,[search])
+ const page=loadChild(search)
+ await browser.tick(1000)
+ assert.deepEqual(results,['start','candidates'])
+ assert.deepEqual(browser.closeAttempts,[{page,args:[42]}])
+})
+test('中継の読み込み中に検索を中止したら、中継タブだけを閉じてNAVITIMEは開かない',async()=>{
+ let release
+ const {browser,results,loadChild}=await backgroundSearch(b=>{b.opening=new Promise(resolve=>{release=resolve})})
+ const relay=loadChild(browser.opened[0].url)
+ await browser.tick(100)
+ browser.session.delete(key)
+ release()
+ await browser.tick(30000)
+ assert.deepEqual(relay.replaced,[])
+ assert.deepEqual(results,['start'])
+ assert.equal(browser.values.size,0)
+ assert.deepEqual(browser.closeAttempts,[{page:relay,args:[]}])
+})
+test('タブIDが不明なときは別タブを指定せず専用ページからのみ終了する',async()=>{
+ for(const tabId of [0,-1,undefined,'42']){
+  const {browser,loadChild}=await backgroundSearch(b=>{b.tabId=tabId})
+  loadChild(browser.opened[0].url)
+  await browser.tick()
+  const page=loadChild(search)
+  await browser.tick(30000)
+  assert.deepEqual(browser.closeAttempts,[{page,args:[]}])
+ }
+})
+test('検索の期限が来た後に読み込まれた専用タブも閉じる。通常のNAVITIMEには触らない',async()=>{
+ const {browser,loadChild,home,results}=await backgroundSearch()
+ loadChild(browser.opened[0].url)
+ await browser.tick(26000)
+ const page=loadChild(search)
+ const existing=browser.load(search,new Map(),{tab:{}})
+ await browser.tick(1000)
+ assert.deepEqual(results,['start','no-result'])
+ assert.equal(home.closed,undefined)
+ assert.equal(existing.closed,undefined)
+ assert.deepEqual(browser.closeAttempts,[{page,args:[42]}])
 })
 test('背面検索中に条件変更・中止・別タブへの遷移が起きても前の条件の結果は反映しない',async()=>{
  for(const change of ['cancel','leave','request','other','expired','route','unmatched']){
@@ -501,6 +649,23 @@ test('拡張が旧版またはWeb版を指定した場合は既存の同一タ�
   assert.equal(home.location.href,search)
   assert.equal(browser.opened.length,0)
   assert.equal(browser.values.size,0)
+ }
+})
+test('Web版の手選択と背景検索失敗後の同一タブ再検索は、自動終了せずに元の画面に復帰する',async()=>{
+ for(const manual of [true,false]){
+  const browser=safari(true),home=browser.load(app)
+  home.click({href:search,dataset:{navitimeChoices:manual?'off':'ready',navitimeBackground:'off'}})
+  await browser.tick()
+  const page=browser.load(home.location.href)
+  if(manual)page.click(page.summaries[0])
+  await browser.tick(1000)
+  assert.deepEqual(page.replaced,[app])
+  const returned=browser.load(page.location.href)
+  await browser.tick(30000)
+  if(manual)assert.equal(returned.dataset.nagoyaNavitimeImport,'pending')
+  else assert.equal(JSON.parse(returned.dataset.nagoyaCandidates).choices.length,2)
+  assert.deepEqual(browser.closeAttempts,[])
+  assert.equal(browser.opened.length,0)
  }
 })
 

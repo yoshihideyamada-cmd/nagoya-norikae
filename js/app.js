@@ -341,9 +341,9 @@ function launchButtons(complete){
  const returns=document.documentElement?.dataset?.nagoyaAutoReturn==='ready'
  const choices=document.documentElement?.dataset?.nagoyaRouteChoices==='ready'
  const canStay=document.documentElement?.dataset?.nagoyaBackground==='ready'&&!retryInTab
- const legacy=choices&&document.documentElement?.dataset?.nagoyaSameTime!=='ready'
+ const legacy=choices&&document.documentElement?.dataset?.nagoyaTabCleanup!=='ready'
  $('updateScript').hidden=!complete||background||canStay&&!legacy||os!=='ios'
- $('updateScript').textContent=legacy?'同時刻の経路を受け取れるように更新':'画面を移動せずに検索する設定'
+ $('updateScript').textContent=legacy?'検索後にタブを自動で閉じるために更新':'画面を移動せずに検索する設定'
  $('railOnly').hidden=!complete||!!(from?.bus||to?.bus)||from===to
  $('cancelSearch').hidden=!background
  $('webMode').hidden=!choices
@@ -1134,20 +1134,18 @@ function walkPointLink(step,first){
  link.rel='noopener noreferrer'
  return link
 }
-function streetArrow(turn){
+function streetArrow(arrow){
  const make=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag)
- const svg=make('svg'),path=make('path')
+ const svg=make('svg')
  svg.setAttribute('aria-hidden','true')
  svg.setAttribute('class','streetArrow')
  svg.setAttribute('viewBox','0 0 300 244')
- // 尾を手前に置き、矢印の先を分岐側へ。左右は同じ図形を反転する。
- let d='M119 171 L126 141 Q130 119 157 119 H189 V108 L219 125 L189 142 V131 H158 Q143 131 142 144 L140 171 Z'
- if(/SLIGHT|FORK|KEEP|RAMP/.test(turn))d='M119 172 L127 144 Q129 135 139 128 L177 105 L171 96 L205 95 L192 125 L186 116 L151 139 Q144 144 143 152 L140 172 Z'
- if(turn.includes('SHARP'))d='M119 171 L129 128 Q134 101 167 118 L192 132 L198 122 L217 155 L179 154 L185 144 L158 130 Q146 125 145 138 L140 171 Z'
- if(turn.startsWith('UTURN'))d='M114 170 L120 137 C125 95 190 95 193 137 H203 L186 166 L169 137 H179 C176 111 138 111 137 137 L134 170 Z'
- if(turn.endsWith('_LEFT'))path.setAttribute('transform','translate(300 0) scale(-1 1)')
- path.setAttribute('d',d)
- svg.append(path)
+ for(const [kind,d] of [['outline',arrow.line],['head',arrow.head],['shaft',arrow.line]]){
+  const path=make('path')
+  path.setAttribute('class',kind)
+  path.setAttribute('d',d)
+  svg.append(path)
+ }
  return svg
 }
 function walkPhoto(step,view,link){
@@ -1162,10 +1160,10 @@ function walkPhoto(step,view,link){
   return frame
  }
  function scene(frame){
-  if(!view.turn)return frame
+  if(!view.arrow)return frame
   const box=el('div',null,'turnScene')
   frame.setAttribute('tabindex','-1')
-  box.append(frame,streetArrow(view.turn))
+  box.append(frame,streetArrow(view.arrow))
   return box
  }
  const open=button('写真を拡大',()=>{
@@ -1176,10 +1174,10 @@ function walkPhoto(step,view,link){
   function display(guided){
    const frame=frameForPhoto()
    dialog.replaceChildren(close,el('p',view.caption),guided?scene(frame):frame)
-   if(view.turn)dialog.append(button(guided?'写真を動かす':'矢印に戻す',()=>display(!guided),'switchScene'))
+   if(view.arrow)dialog.append(button(guided?'写真を動かす':'矢印に戻す',()=>display(!guided),'switchScene'))
    dialog.append(point)
   }
-  display(!!view.turn)
+  display(!!view.arrow)
   dialog.addEventListener('close',()=>dialog.replaceChildren(),{once:true})
   dialog.showModal()
  },'walkPoint')

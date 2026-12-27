@@ -1,3 +1,4 @@
+import {turnProjection} from '../js/street-arrow.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {walkingSections,walkingPhoto,walkingPhotos} from '../js/walking.js'
@@ -61,7 +62,9 @@ test('S8出口の直後は地上から左折前、続いて入江町通へ右折
  const final=step(c,point(35.167635,136.90554),'TURN_RIGHT',30)
  const third=walkingPhoto(final,used,turn)
  assert.equal(third.turn,'TURN_RIGHT')
- assert.equal(third.heading,213)
+ assert.equal(third.heading,204)
+ assert(second.arrow.tip.x<second.arrow.bend.x)
+ assert(third.arrow.tip.x>third.arrow.bend.x)
  assert.equal(used.size,3)
 })
 
@@ -110,6 +113,12 @@ test('金山から中部菱成は、歩道の3mの折れを分けて手前から
  assert.deepEqual(photos.map(v=>v.turn),[undefined,'TURN_RIGHT',undefined,'TURN_LEFT','TURN_RIGHT'])
  assert.deepEqual(sections.map(s=>s.maneuver),['DEPART','TURN_RIGHT','NAME_CHANGE','TURN_LEFT','TURN_RIGHT'])
  assert.equal(route[6].maneuver,'TURN_RIGHT')
+ const left=photos[3].arrow,right=photos[4].arrow
+ assert(left.tip.x<left.bend.x&&left.tip.y<left.bend.y)
+ assert(right.tip.x>right.bend.x&&right.tip.y<right.bend.y)
+ // 角の手前の写真。横断歩道から、ビルと右の柵の間の道路に先端を置く。
+ assert(right.bend.x<100&&right.tip.x>=192&&right.tip.x<=224)
+ assert(right.tip.y>=96&&right.tip.y<=116)
  assert.equal(sections[3].start,bend)
  assert.equal(sections[2].end,bend)
  assert.equal(sections[3].path[0],bend)
@@ -147,11 +156,15 @@ test('短い区間では直前の道から分岐を見せ、統合した区間�
  const used=new Set()
  const start=walkingPhoto(first,used),view=walkingPhoto(corner,used,first)
  assert(start.location.lat<b.lat&&view.location.lat>b.lat&&view.location.lat<c.lat)
- assert.equal(view.heading,20)
+ assert.equal(view.heading,15)
  assert.equal(view.turn,'TURN_RIGHT')
  assert.match(view.caption,/曲がる手前/)
  const after=walkingPhoto(step(c,point(35.202,136.901),'TURN_RIGHT',90,'右折する'),new Set(),first)
- assert.deepEqual(after,view)
+ // 同じ撮影地点でも短い区間では次の角までに視野と矢印を合わせる。
+ assert.deepEqual(after.location,view.location)
+ assert.equal(after.heading,20)
+ assert(after.arrow.bend.x<view.arrow.bend.x)
+ assert(after.arrow.tip.x-after.arrow.bend.x>view.arrow.tip.x-view.arrow.bend.x)
 })
 
 test('各種の分岐で曲がった後の道路を使わず、案内直前の折れ線と接続を調べる',()=>{
@@ -180,4 +193,57 @@ test('短い間隔で別方向へ曲がるときは、どの写真もそれぞ�
  assert.equal(second.turn,'TURN_LEFT')
  assert.equal(second.location.lat,b.lat)
  assert(second.location.lon>b.lon&&second.location.lon<c.lon)
+})
+
+test('登録外の角でも撮影点・画角内の向き・曲がった先の経路で矢印の位置と傾きが変わる',()=>{
+ const a=point(35.31),b=point(35.311),c=point(35.311,136.901)
+ const view=walkingPhoto(step(b,c,'TURN_RIGHT',90),new Set(),step(a,b,'DEPART',110))
+ const original=view.arrow
+ assert(original.tail.y>original.bend.y&&original.tip.x>original.bend.x)
+ const rotated=turnProjection({...view,heading:28},[a,b],[b,c])
+ const close=turnProjection({...view,location:point(35.31091)},[a,b],[b,c])
+ const tilted=turnProjection({...view,pitch:-11},[a,b],[b,c])
+ const curved=turnProjection(view,[a,b],[b,point(35.31108,136.90011),c])
+ const angle=({bend,tip})=>Math.atan2(tip.y-bend.y,tip.x-bend.x)
+ assert(rotated.bend.x<original.bend.x)
+ assert(close.bend.y>original.bend.y)
+ assert(tilted.bend.y<original.bend.y)
+ assert(Math.abs(angle(curved)-angle(original))>.04)
+ assert.notEqual(curved.head,original.head)
+ const reversed=turnProjection({...view,turn:'TURN_LEFT'},[a,b],[b,c])
+ assert.equal(reversed,undefined)
+ assert.equal(turnProjection({...view,heading:200},[a,b],[b,c]),undefined)
+ assert.equal(turnProjection(view,[a,b],[b,point(35.312)]),undefined)
+ assert.equal(turnProjection(view,[a,b],[b,b]),undefined)
+ assert.equal(turnProjection({...view,heading:NaN},[a,b],[b,c]),undefined)
+})
+
+test('全方位の左折・右折で写真内に収まり、進んできた側から曲がる先を指す',()=>{
+ const b=point(35.3)
+ const at=(deg,m)=>point(b.lat+Math.cos(deg*Math.PI/180)*m/111195,b.lon+Math.sin(deg*Math.PI/180)*m/91000)
+ for(let d=0;d<360;d+=5)for(const sign of [-1,1])for(const delta of [45,70,90,115]){
+  const a=at(d+180,45),c=at(d+delta*sign,65)
+  const turn=(delta<50?'TURN_SLIGHT_':'TURN_')+(sign<0?'LEFT':'RIGHT')
+  const {arrow}=walkingPhoto(step(b,c,turn,65),new Set(),step(a,b,'DEPART',45))
+  assert(arrow,turn+' '+d+' '+delta)
+  const {tail,bend,tip}=arrow
+  assert((tip.x-bend.x)*sign>0&&tail.y>bend.y)
+  for(const q of [tail,bend,tip])assert(q.x>12&&q.x<235&&q.y>80&&q.y<181)
+ }
+})
+
+test('白川公園から科学館の近接した2つの分岐は撮影地点の間隔を使い、どちらの写真も残す',()=>{
+ const a=point(35.1644758,136.8991053),b=point(35.1645295,136.9001859)
+ const c=point(35.1646181,136.9001649),d=point(35.165284,136.9001366)
+ const [,left,right]=walkingPhotos([step(a,b,'DEPART',99),step(b,c,'TURN_LEFT',10),step(c,d,'TURN_SLIGHT_RIGHT',74)])
+ assert(left.camera&&left.arrow.tip.x<left.arrow.bend.x)
+ assert(right.location&&right.radius>=4)
+ assert(right.location.lat>b.lat&&right.location.lat<c.lat)
+})
+
+test('撮影方位を再現できない園路は投稿写真を残し、草地を指す矢印は重ねない',()=>{
+ const a=point(35.163057,136.898608),b=point(35.163285,136.898831),c=point(35.164476,136.899105)
+ const view=walkingPhoto(step(b,c,'TURN_LEFT',140),new Set(),step(a,b,'DEPART',32))
+ assert(view.location&&view.caption.includes('園内'))
+ assert.equal(view.arrow,undefined)
 })

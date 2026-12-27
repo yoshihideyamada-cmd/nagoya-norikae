@@ -357,11 +357,14 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal(requests.filter(u=>u.endsWith(':computeRouteMatrix')).length,1)
  assert.equal(directions.length,3)
  assert.equal(directions[2].body.origin.location.latLng.latitude,35.17021)
+ // 直線上に右折を並べず、北→東→南→西と実際に曲がる経路にする。
+ const corners=[[0,0],[1,0],[1,1],[-1,1],[-1,-1],[2,-1],[2,2]].map(([n,e])=>
+  ({latLng:{latitude:35.17021+n*.001,longitude:136.90799+e*.001}}))
  const response=text=>({routes:[{duration:'129s',distanceMeters:321,warnings:['歩道に注意'],legs:[{
   steps:Array.from({length:6},(_,i)=>({
    distanceMeters:118,
-   startLocation:{latLng:{latitude:35.17021+i*.001,longitude:136.90799}},
-   endLocation:{latLng:{latitude:35.17021+(i+1)*.001,longitude:136.90799}},
+   startLocation:corners[i],
+   endLocation:corners[i+1],
    navigationInstruction:{instructions:i===5?'右折して金山線支線第1号に入る\n目的地は前方左側です':text+i+' 道路へ',maneuver:i?'TURN_RIGHT':'DEPART'}
   }))
  }]}]})
@@ -385,8 +388,13 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   assert.equal(all(photo).filter(e=>e.class==='streetArrow').length,i?1:0)
   assert.equal(url.pathname,'/maps/embed/v1/streetview')
   assert.equal(url.searchParams.get('source'),'outdoor')
-  assert.equal(url.searchParams.get('heading'),i?'20':'0')
-  if(i)assert(Number(url.searchParams.get('location').split(',')[0])<35.17021+i*.001)
+  assert.equal(Number(url.searchParams.get('heading')),[0,20,110,200,290,20][i])
+  if(i){
+   const a=corners[i-1].latLng,b=corners[i].latLng
+   const [lat,lon]=url.searchParams.get('location').split(',').map(Number)
+   assert((b.latitude-lat)*(b.latitude-a.latitude)+(b.longitude-lon)*(b.longitude-a.longitude)>0)
+   assert(all(photo).find(e=>e.class==='head')?.d.endsWith(' Z'))
+  }
   assert.equal(previews[i].loading,'lazy')
   assert.match(photo.text,/地図で確認写真を拡大/)
  }

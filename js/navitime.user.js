@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         なごや乗りかえ NAVITIME自動取り込み
 // @namespace    https://yoshihideyamada-cmd.github.io/nagoya-norikae/
-// @version      1.9.1
+// @version      1.9.2
 // @updateURL    https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
 // @downloadURL  https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
 // @description  なごや乗りかえの画面を保ったまま、検索したWeb版の候補を受け取ります。
@@ -91,6 +91,7 @@
   lookupStatus('停留所の名称と位置を照合しています…')
   const url=new URL(location.href),unmatched=[]
   const results=await Promise.all(stops.map(stop=>lookupBus(stop.bus)))
+  if(transfer.background&&(!await ownsWorker(transfer,url.href)||transfer.expires<=Date.now()))return {}
   let changed=false
   for(const [i,{side,bus}] of stops.entries()){
    const result=results[i]
@@ -105,6 +106,7 @@
   const next={...tab,[key]:{...keep,unmatched}}
   await GM.saveTab(next)
   if(changed){
+   if(transfer.background&&(detached||location.href!==transfer.target))return {}
    location.replace(url.href)
   }else lookupStatus('停留所「'+unmatched.join('・')+'」は一致を確認できませんでした。NAVITIMEで停留所を選んでください。')
   return next
@@ -295,44 +297,77 @@
  async function clearJob(id){
   try{await GM.deleteValue(jobKey(id))}catch{}
  }
+ // 親タブは移動先を確認できない。専用タブ自身で、検索IDと現在のページを毎回照合する。
+ let detached=false,closing=false
+ window.addEventListener('pagehide',()=>{detached=true})
+ async function ownsWorker(transfer,href){
+  if(detached||location.href!==href||!transfer?.background||!valid(transfer.id))return false
+  const own=(await GM.getTab())?.[key]
+  return !detached&&location.href===href&&own?.background&&own.id===transfer.id&&
+   own.request===transfer.request&&own.target===transfer.target&&own.expires===transfer.expires&&
+   own.workerId===transfer.workerId
+ }
+ async function closeWorker(transfer,href){
+  if(closing||detached||location.href!==href)return
+  closing=true
+  // 一時的な拒否や、成功応答の後もページが残る場合に備える。移動・終了後は再試行しない。
+  for(const delay of [0,600,1200]){
+   if(delay)await pause(delay)
+   try{
+    if(!await ownsWorker(transfer,href))return
+    // Userscripts の closeTab(0) は呼び出し元が対象になる。ID は openInTab の正の整数のみ。
+    const tabId=transfer.workerId
+    if(!delay&&Number.isSafeInteger(tabId)&&tabId>0)GM.closeTab(tabId).catch(()=>{})
+    else if(delay===1200&&typeof window.close==='function')window.close()
+    else GM.closeTab().catch(()=>{})
+   }catch{}
+  }
+ }
+ function watchWorker(transfer,href){
+  // 読み込みの停滞・拡張の保存エラーでも、検索の期限を過ぎたら専用ページを終了する。
+  setTimeout(()=>closeWorker(transfer,href),Math.max(0,transfer.expires-Date.now()))
+ }
  // 中継タブは、直前にアプリで準備した検索を一度だけ引き受ける。
  async function receiveJob(id){
-  if(!supportsBackground||!valid(id))return
+  if(!supportsBackground||!valid(id)||sessionStorage.getItem(key))return
+  const href=location.href
   const job=await GM.getValue(jobKey(id))
-  if(!current(job,id)||job.state!=='pending'||!allowed(new URL(job.request)))return
-  const href=location.href,tab=await GM.getTab()||{}
-  if(tab[key])return
-  const transfer={id,expires:job.expires,request:job.request,target:job.request,stops:job.stops,background:true}
+  if(!current(job,id)||!['opening','pending'].includes(job.state)||!allowed(new URL(job.request)))return
+  const tab=await GM.getTab()||{}
+  if(tab[key]||detached||location.href!==href)return
+  const transfer={id,expires:job.expires,request:job.request,target:job.request,stops:job.stops,background:true,workerId:job.workerId}
   await GM.saveTab({...tab,[key]:transfer})
-  if((await GM.getTab())?.[key]?.id!==id||location.href!==href)return
-  const pending=await GM.getValue(jobKey(id))
-  if(!current(pending,id)||pending.state!=='pending'||pending.request!==job.request)return
+  watchWorker(transfer,href)
+  if(!await ownsWorker(transfer,href))return
+  let pending=await GM.getValue(jobKey(id))
+  while(current(pending,id)&&pending.state==='opening'&&!detached&&location.href===href){
+   await pause(100)
+   pending=await GM.getValue(jobKey(id))
+  }
+  if(!current(pending,id)||pending.state!=='pending'||pending.request!==job.request||pending.expires!==job.expires)
+   return closeWorker(transfer,href)
+  if(job.state==='opening'){
+   if(!await ownsWorker(transfer,href))return
+   transfer.workerId=pending.workerId
+   transfer.stops=pending.stops
+   await GM.saveTab({...tab,[key]:transfer})
+  }
   const running={id,expires:job.expires,request:job.request,state:'running'}
   await GM.setValue(jobKey(id),running)
-  if(location.href===href&&current(running,id))location.replace(job.request)
- }
- async function closeWorker(tab,href){
-  // 自分で開き、検索との照合ができたタブのみ対象。別ページへ移動した場合は触れない。
-  if(location.href!==href)return
-  const next={...tab}
-  delete next[key]
-  await GM.saveTab(next)
-  if(location.href===href)await GM.closeTab()
+  if(!detached&&location.href===href&&current(running,id))location.replace(job.request)
  }
  async function sendChoices(transfer,choices){
   const {id,request,expires}=transfer
   if(!supportsBackground||!transfer.background||!valid(id))return
   const href=location.href
-  const tab=await GM.getTab()
-  if(!tab?.[key]?.background||tab[key].id!==id||tab[key].target!==transfer.target)return
-  const job=await GM.getValue(jobKey(id))
   const matches=searchMatches(transfer)
-  if(location.href!==href||(!matches&&href!==transfer.target))return
-  if(!job&&current(transfer,id))return closeWorker(tab,href)
-  if(!current(job,id)||job.state!=='running'||job.request!==request||job.expires!==expires)return
-  const ok=matches&&Array.isArray(choices)&&choices.length
-  await GM.setValue(jobKey(id),{id,request,expires,state:ok?'result':'failed',choices:ok?choices:[]})
-  await closeWorker(tab,href)
+  if(!matches&&href!==transfer.target)return
+  try{
+   const job=await GM.getValue(jobKey(id))
+   if(!await ownsWorker(transfer,href)||!current(job,id)||job.state!=='running'||job.request!==request||job.expires!==expires)return
+   const ok=matches&&Array.isArray(choices)&&choices.length
+   await GM.setValue(jobKey(id),{id,request,expires,state:ok?'result':'failed',choices:ok?choices:[]})
+  }finally{await closeWorker(transfer,href)}
  }
  function deliver(request,choices){
   document.documentElement.dataset.nagoyaCandidates=JSON.stringify({request,choices})
@@ -343,11 +378,18 @@
   const loading=GM.getTab().then(async tab=>{
    const transfer=tab?.[key]
    if(transfer?.background){
-    if(!supportsBackground||!current(transfer,transfer.id))return {}
+    if(!supportsBackground||transfer.claimed||!valid(transfer.id)||!Number.isFinite(transfer.expires)||
+     transfer.expires+waitForResults<Date.now()||detached||location.href!==pageUrl)return {}
+    // 同じタブを手動で使い直した場合は、同じ検索URLに戻っても自動で閉じない。
+    // バス停の照合先へ自動で進む場合だけ resolveBusStops が次のURLを改めて登録する。
+    await GM.saveTab({...tab,[key]:{...transfer,claimed:true}}).catch(()=>{})
+    if(!allowed(new URL(pageUrl))||transfer.target!==pageUrl&&!searchMatches(transfer))return {}
+    watchWorker(transfer,pageUrl)
     const job=await GM.getValue(jobKey(transfer.id))
-    if(!job&&transfer.target===pageUrl)await closeWorker(tab,pageUrl)
-    if(!current(job,transfer.id)||job.state!=='running'||job.request!==transfer.request)return {}
-    if(transfer.target!==pageUrl&&!searchMatches(transfer))return tab
+    if(!current(job,transfer.id)||job.state!=='running'||job.request!==transfer.request||job.expires!==transfer.expires){
+     await closeWorker(transfer,pageUrl)
+     return {}
+    }
    }
    return resolveBusStops(tab||{})
   }).catch(()=>({}))
@@ -356,7 +398,8 @@
   // 一覧と全区間が揃い、連続して同じ内容になってから戻る。取得のための再検索はしない。
   async function collect(){
    const initial=(await loading)[key]
-   const active=()=>!latest&&valid(initial?.id)&&initial.expires>Date.now()&&searchMatches(initial)
+   const active=()=>!latest&&valid(initial?.id)&&initial.expires>Date.now()&&searchMatches(initial)&&
+    (!initial.background||location.href===pageUrl)
    // 置換直後の検索フォームのDOMを新しい検索結果と取り違えない。
    if(initial?.background&&location.href!==pageUrl)return
    if(initial?.background&&!active()){
@@ -367,6 +410,9 @@
    if(!active()||initial.text||initial.choices)return
    let previous=''
    for(let tick=0;tick<21&&active();tick++){
+    // 結果の読み込み中にアプリで中止されたら、一覧が揃う前でも終了する。
+    if(initial.background&&tick>0&&tick%3===0&&!await GM.getValue(jobKey(initial.id)))
+     return closeWorker(initial,pageUrl)
     const choices=candidates(tick>=19)
     const current=choices&&signature(choices)
     if(current&&current===previous){
@@ -374,7 +420,7 @@
      if(!active()||transfer?.id!==initial.id||!(transfer.expires>Date.now())||transfer.text||transfer.choices||!searchMatches(transfer))return
      writes=writes.then(async()=>{
       if(!active())return
-      if(transfer.background)return sendChoices(transfer,choices)
+      if(initial.background)return sendChoices(initial,choices)
       await GM.saveTab({...tab,[key]:{...transfer,choices}})
       if(!active())return
       const stored=(await GM.getTab())?.[key]
@@ -450,7 +496,10 @@
  }
  document.documentElement.dataset.nagoyaSameTime='ready'
  document.documentElement.dataset.nagoyaStationLabels='ready'
- if(supportsBackground)document.documentElement.dataset.nagoyaBackground='ready'
+ if(supportsBackground){
+  document.documentElement.dataset.nagoyaBackground='ready'
+  document.documentElement.dataset.nagoyaTabCleanup='ready'
+ }
  document.documentElement.dataset.nagoyaNavitime='ready'
  document.documentElement.dataset.nagoyaBusLookup='ready'
  document.documentElement.dataset.nagoyaAutoReturn='ready'
@@ -493,9 +542,13 @@
    window.dispatchEvent(new Event('nagoya-navitime-start'))
    setTimeout(()=>done(id),waitForResults)
    const stops=busStops(link)
-   await GM.setValue(jobKey(id),{id,request,expires,stops,state:'pending'})
+   await GM.setValue(jobKey(id),{id,request,expires,state:'opening'})
    if(!active()){await clearJob(id);return}
-   await GM.openInTab(app+'safari.html'+relay+id,true)
+   const opened=await GM.openInTab(app+'safari.html'+relay+id,true)
+   if(!active())return
+   const workerId=Number.isSafeInteger(opened?.id)&&opened.id>0?opened.id:undefined
+   await GM.setValue(jobKey(id),{id,request,expires,stops,state:'pending',workerId})
+   if(!active()){await clearJob(id);return}
    while(active()){
     await pause(250)
     if(!active())break

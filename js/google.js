@@ -1,3 +1,4 @@
+import {streetFov,streetPitch} from './street-arrow.js'
 import {distance,norm,prefectures} from './places.js'
 
 export const keyName='nagoya-places-key'
@@ -172,12 +173,12 @@ export function googleClient(){
  }
  return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,busStops,busDetails,compare,directions,
   embed:(origin,target)=>embedUrl(key(),origin,target),
-  panorama({pano,heading,location,radius,turn,pitch=-6}){
+  panorama({pano,heading,location,radius,turn,pitch=streetPitch}){
    const secret=key()
    if(!secret||!Number.isFinite(heading)||heading<(-180)||heading>360)return
    const query=new URLSearchParams({key:secret,heading,language:'ja'})
    if(turn){
-    query.set('fov',95)
+    query.set('fov',streetFov)
     if(!Number.isFinite(pitch)||Math.abs(pitch)>90)return
     query.set('pitch',pitch)
    }
