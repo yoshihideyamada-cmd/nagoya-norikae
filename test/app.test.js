@@ -256,7 +256,13 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  $('shareRoute').click()
  assert.equal($('shareSheet').open,true)
  assert.match($('shareDraft').value,/17:44 金山 発[\s\S]*名城線 右回り[\s\S]*17:51 栄 着[\s\S]*セントラルパーク 10A出口/)
- assert.equal(new URL($('openLine').href).searchParams.get('text'),$('shareDraft').value)
+ const lineText=()=>new URL($('openLine').href).searchParams.get('text')
+ const fromLine=new URL(lineText().split('\n').at(-1))
+ assert.ok(lineText().startsWith($('shareDraft').value+'\n\n'))
+ assert.match(lineText(),/https:\/\/example.org\/nagoya\/#r=1\./)
+ $('includeLink').checked=false
+ $('includeLink').onchange()
+ assert.equal(lineText(),$('shareDraft').value)
  $('shareSheet').close()
  $('shareSheet').onclose()
  assert.equal($('openLine').href,undefined)
@@ -1512,4 +1518,16 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('to').value,'自由ヶ丘')
  assert.equal($('busSearch').hidden,true)
  assert.equal($('status').text,'')
+
+ // 別の案内を保存している端末でも、LINEのリンクが最優先。リロード用のURLは残す。
+ const previousTrip=store.get('nagoya-last')
+ location.href=fromLine.href
+ await import('../js/app.js?fromLine')
+ assert.equal(result.hidden,false)
+ assert.match(result.text,/前から1両目1番ドア.*栄で降りる17:51着.*北改札口を出る.*10A番出口から外へ/)
+ assert.equal(location.hash,fromLine.hash)
+ assert.equal(store.get('nagoya-last'),previousTrip)
+ $('restart').click()
+ assert.equal(location.hash,'')
+ assert.equal(store.get('nagoya-last'),previousTrip)
 })

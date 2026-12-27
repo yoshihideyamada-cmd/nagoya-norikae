@@ -33,7 +33,7 @@ export function routeMessage({nodes,rides,goal,slot,exit,minutes,onward='徒歩'
  const walk=(exit?' '+exit+'から':' ')+'徒歩'+(minutes>0?' 約'+minutes+'分':'')
  if(nodes[0].onFoot){
   const origin=nodes[0].station
-  const name=origin.gps?'現在地':origin.name+(origin.bus?'（バス停）':'駅')
+  const name=origin.name+(origin.gps?'':origin.bus?'（バス停）':'駅')
   if(place===origin.name&&!goal?.facility)return {text:name,missingTime}
   lines.push(name,'　↓'+walk,place||'目的地')
  }else{
@@ -67,40 +67,86 @@ export function lineURL(text){
  return 'https://line.me/R/share?text='+encodeURIComponent(text)
 }
 
-export function setupShare($){
- const sheet=$('shareSheet'),draft=$('shareDraft'),link=$('openLine'),copy=$('copyRoute'),notice=$('shareNotice')
+// リンクは本文の編集欄と分離して、改行や追記で途中が切れないようにする。
+export function setupShare($,links){
+ const sheet=$('shareSheet'),draft=$('shareDraft'),link=$('openLine'),notice=$('shareNotice')
+ const attach=$('includeLink'),optIn=$('privateLink'),manual=$('shareManual')
+ let route,url
+ function message(){
+  if(!url)return draft.value
+  const label=route.nodes[0].onFoot?'徒歩案内を開く':'乗車位置・経路を開く'
+  return draft.value.trimEnd()+'\n\n'+label+'\n'+url
+ }
  function update(){
   const blank=!draft.value.trim()
-  copy.disabled=blank
+  $('copyRoute').disabled=blank
+  $('copyLink').hidden=!url
   if(blank)link.removeAttribute('href')
-  else link.href=lineURL(draft.value)
+  else link.href=lineURL(message())
   link.setAttribute('aria-disabled',String(blank))
   notice.textContent=''
+  manual.hidden=true
+  manual.value=''
+ }
+ function prepare(){
+  url=''
+  const gps=route.nodes[0].station?.gps,place=route.slot
+  const privateOnly=gps||route.nodes[0].onFoot&&place
+  $('privateLinkRow').hidden=!(gps||place)||!attach.checked
+  $('privateLinkLabel').textContent=[gps&&'出発地点',place].filter(Boolean).join('と')+'の位置をリンクに含める'
+  let note='リンクなしで文面だけを送ります。'
+  if(attach.checked){
+   if(privateOnly&&!optIn.checked)note='位置を含めるとリンクを付けられます。今は文面だけを送ります。'
+   else try{
+    const hash=links.encode(route,optIn.checked)
+    if(!hash)throw new Error()
+    url=new URL('./',location.href).href+hash
+    note=place&&!optIn.checked?'リンクでは降りる場所まで案内します。':
+     optIn.checked?'リンクを知っている人はこの位置を確認できます。':
+     '相手はアプリのインストール不要です。文面を編集しても経路は変わりません。'
+   }catch{
+    note='この経路のリンクを作れませんでした。文面だけを送ります。'
+   }
+  }
+  $('linkNote').textContent=note
+  update()
  }
  draft.oninput=update
- copy.onclick=async()=>{
-  const text=draft.value
+ attach.onchange=()=>{optIn.checked=false;prepare()}
+ optIn.onchange=prepare
+ async function copy(getText){
+  const text=getText()
+  if(!text)return
   try{
    await navigator.clipboard.writeText(text)
-   if(sheet.open&&draft.value===text)notice.textContent='コピーしました'
+   if(sheet.open&&text===getText())notice.textContent='コピーしました'
   }catch{
-   if(!sheet.open||draft.value!==text)return
-   draft.focus()
-   draft.select()
-   draft.setSelectionRange(0,text.length)
+   if(!sheet.open||text!==getText())return
+   manual.hidden=false
+   manual.value=text
+   manual.focus()
+   manual.select()
+   manual.setSelectionRange(0,text.length)
    notice.textContent='選択した文を長押ししてコピーしてください'
   }
  }
+ $('copyRoute').onclick=()=>copy(message)
+ $('copyLink').onclick=()=>copy(()=>url)
  sheet.onclose=()=>{
-  draft.value=''
+  draft.value=url=''
+  route=undefined
+  optIn.checked=false
   update()
  }
- return route=>{
+ return value=>{
+  route=value
   const {text,missingTime}=routeMessage(route)
   draft.value=text
   draft.rows=Math.min(12,Math.max(4,text.split('\n').length+1))
   $('shareMissing').hidden=!missingTime
-  update()
+  attach.checked=true
+  optIn.checked=false
+  prepare()
   sheet.showModal()
  }
 }

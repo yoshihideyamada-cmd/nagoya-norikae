@@ -13,6 +13,7 @@ import {walkingSections,walkingPhotos} from './walking.js'
 import {transferPlans,floorChange} from './concourse.js'
 import {routeSummary,rankArrivals,arrivalFirst} from './route-cards.js'
 import {setupShare,alightTime} from './route-share.js'
+import {routeLinks} from './route-link.js'
 import {platformExit} from './platform-exit.js'
 import {areaPlan} from './exit-area.js'
 import {exitPlans} from './exit-plans.js'
@@ -40,9 +41,21 @@ function takeQuery(){
  if(q&&q.length<=200&&!/[\x00-\x1f\x7f]/.test(q))return q
 }
 let pendingShare=takeShare(),pendingQuery=takeQuery(),ready=false
+const incoming=location.hash.startsWith('#r=')?location.hash:''
+let sharedView,openingLink
+function leaveLink(){
+ openingLink?.abort()
+ openingLink=undefined
+ if(!sharedView)return
+ sharedView=undefined
+ if(location.hash.startsWith('#r='))history.replaceState(history.state,'',location.href.split('#')[0])
+}
 const finishStartup=holdUpdate(()=>$('source').value||(!destination&&!activeSlot&&$('goal').value)||
  nodes.some(n=>n.name&&!n.station))
 window.addEventListener('hashchange',()=>{
+ // 別のリンクに移った場合も、前の経路や検索中の応答を混ぜない。
+ if(location.hash.startsWith('#r=')||sharedView&&!location.hash)return location.reload()
+ if(sharedView&&(location.hash.startsWith('#q=')||location.hash.startsWith('#t=')))leaveLink()
  const query=takeQuery()
  if(query){
   if(ready)return openQuery(query)
@@ -157,6 +170,7 @@ guide.links=data.links
 const groups=places({...data,underground:mall,terminals}),net=network(data,groups),graph=underground(mall,guide)
 net.terminals=terminals
 net.busStops=busStops
+const links=routeLinks(net,groups,guide)
 const client=googleClient(),lookup=session(client)
 const showStops=arrivalMap($('arrivalMap'),client,station=>setEndpoint(nodes.length-1,station),previewWalk,compareNearby)
 async function compareNearby(from,goal,rows,options){
@@ -257,7 +271,7 @@ if(historyPanel)$('clearGoalHistory').onclick=()=>{
  $('goal').focus()
 }
 async function travel(key,name,g,to,restoring=false){
- if(!restoring)clearNavitimeReturn()
+ if(!restoring){leaveLink();clearNavitimeReturn()}
  resetGoal()
  activeSlot=key
  $('goal').value=name
@@ -298,7 +312,7 @@ let registering=false,showing=false,opened=false,editingFrom=false
 const menu=$('options'),manage=$('manage')
 $('menu').onclick=()=>menu.showModal()
 menu.onclose=()=>layout()
-const share=setupShare($)
+const share=setupShare($,links)
 for(const sheet of [menu,manage,$('routePicker'),$('shareSheet')]){
  sheet.querySelector('.close').onclick=()=>sheet.close()
 }
@@ -329,6 +343,7 @@ $('fromBrief').onclick=$('startStation').onclick=()=>{
  $('from').scrollIntoView({block:'center'})
 }
 $('summary').onclick=()=>{
+ leaveLink()
  showing=false
  if(nodes[0].onFoot){
   delete nodes[0].onFoot
@@ -690,7 +705,7 @@ function checkGoal(station){
  goalField.reset()
 }
 async function chooseGoal(g,restoring=false){
- if(!restoring)clearNavitimeReturn()
+ if(!restoring){leaveLink();clearNavitimeReturn()}
  resetGoal()
  $('goal').value=g.facility||g.name
  goalField.reset()
@@ -746,6 +761,7 @@ async function chooseGoal(g,restoring=false){
  if(registering){registering=false;$('register').click()}
 }
 function startWalk(){
+ leaveLink()
  const station=nodes[0].station
  if(!station||!destination)return
  clearNavitimeReturn()
@@ -1152,6 +1168,7 @@ function drawButtons(){
  $('recent').replaceChildren(...recent.map(recentEndpoint).filter(Boolean).map(g=>option(g)))
 }
 function rememberStart(){
+ if(sharedView)return
  if(!nodes[0].station||nodes[0].station.gps)return
  const point=nodes[0].station
  const stop=nodes[0].local&&point.bus&&busStops.find(s=>busKey(s.name)===busKey(point.name)&&distance(s,point)<550)
@@ -1171,7 +1188,7 @@ function expireAt(time){
  expiryTimer.unref?.()
 }
 function saveSearch(launch=false){
- if(!ready||detail||pendingQuery)return
+ if(!ready||detail||pendingQuery||sharedView)return
  const goal=storedGoal()
  if(!goal&&!nodes.some(n=>n.station||n.busFrom||isWalkingLeg(n)))return put('nagoya-last',null)
  const stations=nodes.map((n,i)=>{
@@ -1815,7 +1832,10 @@ function render(focus=false){
   $('manualPaste').hidden=true
  }
  if((activeSlot||onFoot)&&!destination&&detail){layout();return}
- const lift=$('lift').checked,last=nodes.at(-1),time=arrivalMinutes(last.arrival||last.time)
+ const lift=$('lift').checked,last=nodes.at(-1)
+ const stamp=sharedView?.stamp||japanNow()
+ const time=arrivalMinutes(last.arrival||last.time||stamp.time)
+ const tripDate=searchOptions().date||stamp.date
  // 一つ前の乗車と最後の徒歩だけを結ぶ。連続する徒歩は各経由地を残す。
  const hasWalk=isWalkingLeg(nodes.at(-2))
  const walkFrom=rides.length-Number(hasWalk)
@@ -1830,13 +1850,14 @@ function render(focus=false){
    last.local&&last.station.bus&&destination.bus&&busKey(last.station.name)===busKey(destination.name)&&distance(last.station,destination)<550)
  const goal=onFoot?destination:atDestination?undefined:destination||endpoint
  const tail=hasWalk&&!!goal
- const by=onFoot||tail?'walking':registeredStop(last.station)?.by||'walking'
+ const sharedMode=Object.keys(modes).find(k=>modes[k]===sharedView?.onward)
+ const by=onFoot||tail?'walking':sharedMode||registeredStop(last.station)?.by||'walking'
  const onwardText=by==='transit'?'ここからバス。のりばは駅の案内板で確認':'ここから'+modes[by]
  let final,exitRow,skipWalk,walkingPreview,chosenExit
  if(onFoot&&goal){
   const station=nodes[0].station,box=el('section',null,'ride onlyWalk')
   const name=station.name+(station.gps?'':station.bus?'（バス停）':'駅')
-  const now=japanNow()
+  const now=stamp
   const samePlace=!goal.facility&&(goal.stationKeys||goal.bus)&&!!goal.bus===!!station.bus&&stationId(station)===stationId(goal)
   const start=samePlace?{way:{direct:true}}:walkOrigin(data,guide,railExits,graph,station,goal,lift,arrivalMinutes(now.time),now.date)
   final=exitGuide(start,{op:'徒歩',to:station},'walking',goal)
@@ -1935,15 +1956,15 @@ function render(focus=false){
   const via=walking&&!end&&!route&&!toBus&&points[i+2]
   if((route||nearby||via)&&walking)skipWalk=i+1
   const target=end?(by!=='walking'&&goal?{lat:goal.lat,lon:goal.lon}:goal):toBus&&!route?nearby:via||terminal||null
-  const at=end||toBus||via?arrivalMinutes(stop.arrival||stop.time):time
+  const at=end||toBus||via?arrivalMinutes(stop.arrival||stop.time||stamp.time):time
   const exact=end&&by==='walking'&&r.symbol&&goal?.exitStation===r.to.name&&goal?.exitNumber
   const number=exact||((!end||!goal||tail)&&stop.exit)
   const exit=r.symbol&&number&&guide.exits[r.to.name]?.[number]
-  const closed=exit&&!isOpen(exit,at,undefined,searchOptions().date)
+  const closed=exit&&!isOpen(exit,at,undefined,tripDate)
   // 指定出口が閉鎖中でも駅の中心に戻さず、営業中の出入口を案内する。
   const exitTarget=closed?target||exit:exact&&exit?null:target
-  let info=r.symbol?subwayGuide(guide,graph,r,guideNext,exitTarget,at,lift,route,searchOptions().date):
-   railGuide(data.positions,railExits,r,lift,guideNext,target,graph,at,lift&&route?.liftGate||route?.board||route?.gate,searchOptions().date)
+  let info=r.symbol?subwayGuide(guide,graph,r,guideNext,exitTarget,at,lift,route,tripDate):
+   railGuide(data.positions,railExits,r,lift,guideNext,target,graph,at,lift&&route?.liftGate||route?.board||route?.gate,tripDate)
   if(end&&route)final={way:{direct:true}}
   else if(end&&goal&&(!exact||closed||!exit)){
    final=exitGuide(info,r,by,goal)
@@ -1964,8 +1985,8 @@ function render(focus=false){
   // 駅だけ指定した場合も、実在する出口を選んでホームからの経路を確認できる。
   let exitChoices,mallChoices,previewExit
   if(end&&!goal&&!number&&!route&&!guideNext&&Number.isFinite(r.to.lat)){
-   const station=r.symbol?subwayGuide(guide,graph,r,null,r.to,at,lift,null,searchOptions().date):
-    railGuide(data.positions,railExits,r,lift,null,r.to,graph,at,null,searchOptions().date)
+   const station=r.symbol?subwayGuide(guide,graph,r,null,r.to,at,lift,null,tripDate):
+    railGuide(data.positions,railExits,r,lift,null,r.to,graph,at,null,tripDate)
    exitChoices=station.exits?.filter(x=>!x.way?.path)
    mallChoices=station.exits?station.exits.filter(x=>x.mallExit&&x.way?.path?.length):[]
    if((exitChoices?.length||mallChoices?.length)&&station.select){
@@ -1992,7 +2013,7 @@ function render(focus=false){
   else if(n.local&&r.op==='地下鉄'){
    const dep=el('span',null,'localDepartures')
    box.append(dep)
-   departureLabel(r,searchOptions(),new Date(),dep)
+   departureLabel(r,searchOptions(),new Date(stamp.date+'T'+stamp.time+':00+09:00'),dep)
    if(i>0)box.append(el('small','検索時刻を基準に表示。乗り継ぎは未計算です。'))
   }
   if(lift)box.append(el('small','階段がにがて','tag'))
@@ -2134,7 +2155,7 @@ function render(focus=false){
    box.append(hours,preview)
   }
   if(end&&!goal&&!route&&graph.has(r.to.name)){
-   const links=groups.filter(g=>g.center&&graph.lookup({...r.to,operator:r.op},g,at,searchOptions().date)?.center)
+   const links=groups.filter(g=>g.center&&graph.lookup({...r.to,operator:r.op},g,at,tripDate)?.center)
    if(links.length){
     const tunnels=el('div',null,'mallLinks')
     tunnels.append(el('strong','地下街へ'))
@@ -2192,8 +2213,16 @@ function render(focus=false){
   box.append(change,bar)
   result.append(box)
  }
- // 共有を開いた時点の出口と徒歩時間を反映する。編集中の文面は再描画で上書きしない。
- $('shareRoute').onclick=()=>share({nodes,rides,goal,slot:personal.labels[activeSlot],onward:modes[by],
+ if(sharedView?.missingGoal){
+  const note=el('section','目的地の位置を取得できなかったため、降りるところまで表示しています。','ride')
+  note.append(button('徒歩案内を再読み込み',()=>location.reload()))
+  result.append(note)
+ }
+ // 出口の比較中に、仮の乗車位置・出口で送らない。文面は共有を開いた時点で固定する。
+ $('shareRoute').disabled=!!final?.pending
+ $('shareLabel').textContent=final?.pending?'出口を比較中…':'LINEで共有'
+ $('shareRoute').onclick=()=>share({nodes,rides,goal,lift,stamp,conditions:searchOptions(),
+  slot:personal.labels[activeSlot]||sharedView?.slot,onward:modes[by],
   exit:!final?.pending&&!final?.estimated&&!final?.way?.direct&&!final?.way?.center&&final?.exits?.length?final.label:chosenExit,
   minutes:walkingPreview?.minutes})
  layout()
@@ -2545,6 +2574,9 @@ $('source').onpaste=e=>{
 $('read').onclick=()=>parse($('source').value)
 $('add').onclick=()=>insert(nodes.length-1)
 function resetTrip(){
+ const wasShared=!!sharedView
+ leaveLink()
+ if(wasShared)$('lift').checked=get('nagoya-lift',0)===1
  editingFrom=false
  restoreOptions()
  clearNavitimeReturn()
@@ -2561,14 +2593,22 @@ function resetTrip(){
  goalField.reset()
  $('manualPaste').hidden=true
  nodes=[{},{}]
- put('nagoya-last',null)
- draw()
+ if(wasShared){
+  drawInputs()
+  drawButtons()
+  drawOrder()
+  $('result').replaceChildren()
+  layout()
+ }else{
+  put('nagoya-last',null)
+  draw()
+ }
 }
 $('clear').onclick=resetTrip
 $('restart').onclick=()=>{
  const hasTrip=destination||activeSlot||showing||nodes.some(n=>n.station)
- const saved=hasTrip?get('nagoya-last'):null
- const draft=hasTrip?'':$('goal').value
+ const saved=hasTrip&&!sharedView?get('nagoya-last'):null
+ const draft=hasTrip||sharedView?'':$('goal').value
  resetTrip()
  if(saved?.expires>Date.now()||draft.trim()){
   previousTrip={saved,draft}
@@ -2587,13 +2627,13 @@ $('undo').onclick=()=>{
  }else if(saved.expires>Date.now()&&put('nagoya-last',saved))location.reload()
 }
 $('lift').checked=get('nagoya-lift',0)===1
-$('lift').onchange=()=>{put('nagoya-lift',Number($('lift').checked));render()}
+$('lift').onchange=()=>{if(!sharedView)put('nagoya-lift',Number($('lift').checked));render()}
 $('go').onclick=()=>render(true)
 $('paste').disabled=false
 $('status').textContent=''
 saved()
 drawGoalHistory()
-let last=pendingQuery?null:(!pendingShare&&savedRequest()?.state)||get('nagoya-last')
+let last=incoming||pendingQuery?null:(!pendingShare&&savedRequest()?.state)||get('nagoya-last')
 if(last&&!(last.expires>Date.now())){
  put('nagoya-last',null)
  last=null
@@ -2642,6 +2682,63 @@ if(Array.isArray(last?.stations)&&last.stations.length>=2){
   if(last.exitChoice&&!pendingShare)walk={restored:last.exitChoice}
  }
 }
+
+// 開いた端末の前回検索・自宅・職場には触れず、通常の案内描画に復元する。
+async function openSharedRoute(hash){
+ const state=links.decode(hash)
+ if(!state){
+  $('status').textContent='経路リンクが不完全か、現在のデータでは開けません。送り直してもらってください。'
+  history.replaceState(history.state,'',location.href.split('#')[0])
+  return
+ }
+ sharedView=state
+ const request=openingLink=new AbortController()
+ $('status').textContent='共有された経路を開いています…'
+ const tasks=new Map()
+ const locate=async g=>{
+  if(!g?.placeId)return
+  if(!tasks.has(g.placeId)){
+   if(tasks.size>=16)throw new Error()
+   tasks.set(g.placeId,client.details(g,request.signal))
+  }
+  const {place}=await tasks.get(g.placeId)
+  if(!place||outside(place))throw new Error()
+  g.lat=place.lat
+  g.lon=place.lon
+  if(!g.bus)g.landmark=true
+ }
+ // 施設の再取得に失敗しても、鉄道・バス・選んだ出口の案内を残す。
+ const locateGoal=async()=>{
+  try{await locate(state.goal)}catch(error){
+   if(state.nodes[0].onFoot||request.signal.aborted)throw error
+   state.missingGoal=true
+   state.nodes.at(-1).indoorExit??=state.exit
+   state.goal=state.slot=state.exit=undefined
+  }
+ }
+ try{
+  await Promise.all([locateGoal(),...state.nodes.flatMap(n=>[locate(n.station),locate(n.boardingStop)])])
+ }catch{
+  if(request.signal.aborted)return
+  request.abort()
+  $('status').textContent='共有された場所の位置を取得できませんでした。接続を確認して開き直してください。'
+  $('status').append(button('再読み込み',()=>location.reload()))
+  return
+ }
+ if(request.signal.aborted)return
+ openingLink=undefined
+ restoreOptions(state.conditions)
+ $('lift').checked=state.lift
+ nodes=state.nodes
+ destination=state.goal
+ $('goal').value=state.slot||destination?.facility||destination?.name||''
+ goalField.reset()
+ walk=state.exit?{restored:state.exit}:undefined
+ pasted=!nodes[0].onFoot
+ showing=true
+ $('status').textContent='共有された経路'
+}
+if(incoming)await openSharedRoute(incoming)
 draw()
 async function receive(text){
  if(text===undefined)return
