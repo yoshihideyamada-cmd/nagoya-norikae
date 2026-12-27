@@ -651,3 +651,119 @@ export function meitetsuFloors(ride,info,lift=false,areas,rail){
   case '新鵜沼':return ride.previous==='鵜沼宿'&&!nums.length?unuma([2]):unuma(nums)
  }
 }
+
+// 既存の降車図のうち、各ホームから同じ改札内通路までの接続が分かる区間。
+// land は通路階の着地点。bend は改札へ分岐する手前の通路の中心線。
+function interchangeHall(name,lift){
+ if(Object.hasOwn(overhead,name))return lift?undefined:overhead[name]
+ if(name==='犬山')return {
+  group:[[5,6],[3,4],[1,2]],floor:'2F',left:'犬山口側',right:'新鵜沼側',
+  stairs:[0,1,2].map(()=>[lift?103:70,158]),land:[60,115,216].map(y=>[44,y]),
+  gate:[137,171],bend:95,h:266,side:'犬山口寄りの',gateLabel:'南改札口'
+ }
+ if(name==='名鉄一宮')return {
+  group:[[3,4],[1,2]],floor:'中2階',base:'2F',left:'岐阜側',right:'名古屋側',
+  stairs:[0,1].map(()=>lift?[185,107]:[232,162]),land:[61,163].map(y=>[lift?202:257,y]),
+  gate:[280,113],bend:139,h:228,gateLabel:'南改札口'
+ }
+ // 工事中の7番ホームと南側の間は補完しない。
+ if(name==='知立')return {
+  group:[[4,5],[2,3]],floor:'2F',left:'名古屋側',right:'三河線側',
+  stairs:[0,1].map(()=>[lift?95:241,172]),land:[46,125].map(y=>[lift?95:241,y]),
+  bend:168,h:181,exact:true,hint:'高架化工事中です。現地の案内を優先してください。'
+ }
+ if(lift)return
+ if(name==='豊田市')return {
+  group:[[2,3],[1]],floor:'中2階',base:'3F',left:'梅坪側',right:'知立側',
+  stairs:[[235,175],[235,175]],land:[[115,89],[115,175]],bend:115,
+  gate:[170,131],h:225,side:'知立寄りの'
+ }
+ if(name==='東岡崎')return {
+  group:[[3,4],[1,2]],from:[['岡崎公園前'],['男川']],floor:'B1',left:'名古屋側',right:'豊橋側',
+  stairs:[[104,45],[104,45]],land:[[249,53],[249,155]],bend:249,
+  gate:[150,106],h:211,side:'中央改札口方面の',gateLabel:'中央改札口'
+ }
+ if(name==='新鵜沼')return {
+  group:[[1],[2,3],[4,5]],from:[[],['鵜沼宿'],[]],floor:'B1',left:'犬山側',right:'岐阜側',
+  stairs:[[196,289],[125,188],[125,188]],land:[39,127,214].map(y=>[91,y]),
+  bend:169,h:251,side:'地下道の'
+ }
+}
+
+function interchangeGroup(raw,groups){
+ if(!raw)return -1
+ if(typeof raw!=='string')return -2
+ const match=raw.normalize('NFKC').match(/^(\d+(?:・\d+)*)番(?:線|ホーム|のりば)$/)
+ if(!match)return -2
+ const nums=match[1].split('・').map(Number)
+ const i=groups.findIndex(group=>nums.every(n=>group.includes(n)))
+ return i<0?-2:i
+}
+
+export function meitetsuInterchange(ride,next,lift=false){
+ const name=ride?.to?.name
+ if(!name||ride.op!=='名鉄'||next?.op!=='名鉄'||name!==next.from?.name)return
+ const v=interchangeHall(name,lift)
+ if(!v)return
+ let a=interchangeGroup(ride.arrivalPlatform,v.group)
+ const b=interchangeGroup(next.boardingPlatform,v.group)
+ if(a===-2||b===-2||v.exact&&(a<0||b<0))return
+ const prev=v.from?.findIndex(arr=>arr.includes(ride.previous))??-1
+ if(prev>=0&&a>=0&&prev!==a)return
+ if(a<0)a=prev
+ if(a>=0&&a===b)return
+ const device=lift?'EV':'階段',kind=lift?'lift':'stairs'
+ const titles=v.group.map(g=>g.join('・')+'番')
+ const down=v.floor==='B1'||v.floor==='中2階'
+ const out=[],unknown=a<0||b<0
+ const caution='発車標で次の番線を確認。同じホームなら'+device+'は使いません。'
+ for(const [i,[sx,sy]] of v.land.entries()){
+  if(a>=0&&a!==i||i===b)continue
+  const options=v.land.map((_,j)=>j).filter(j=>j!==i&&(b<0||j===b))
+  const from=titles[i]+'ホーム'
+  const link=titles[i]+'側の'+device
+  const [x,start]=v.stairs[i]
+  const first=island(v.base||'1F',from,link,(v.side||'')+device+'で'+v.floor+'の連絡通路へ',
+   v.left,v.right,x,start,kind,[],down?'down':'up')
+  if(name==='豊田市'&&i===1)first.tracks.pop()
+  if(name==='新鵜沼'&&i===0)first.tracks.shift()
+  if(name==='知多半田'&&i===1)first.tracks.shift()
+  // 到着番線が未確定なら、各ホームの条件を付けて通路階だけを示す。
+  if(a>=0){
+   first.hint=unknown?caution:v.hint
+   out.push(first)
+  }
+  const ways=options.map(j=>{
+   const [tx,ty]=v.land[j]
+   return [[sx,sy],[v.bend,sy],[v.bend,ty],[tx,ty]]
+    .filter(([x,y],k,pts)=>!k||x!==pts[k-1][0]||y!==pts[k-1][1])
+  })
+  const marks=v.land.map(([x,y])=>[x,y,kind])
+  for(const feature of v.features||[])if(feature[2]==='wc')marks.push([...feature])
+  const labels=v.land.map(([x,y],j)=>[x>v.bend||x===v.bend&&x>170?65:266,y,titles[j]+'側',12])
+  const areas=[]
+  if(v.features){
+   const gx=v.gate[0],top=v.land[0][1]-21
+   areas.push(paid(gx,top,309-gx,v.land.at(-1)[1]+21-top))
+  }else{
+   for(const [x,y] of v.land)areas.push(paid(Math.min(x,v.bend)-19,y-19,Math.abs(v.bend-x)+38,38))
+   areas.push(paid(v.bend-19,v.land[0][1]-19,38,v.land.at(-1)[1]-v.land[0][1]+38))
+  }
+  if(v.gate){
+   const [gx,gy]=v.gate
+   if(!v.features)areas.push(paid(Math.min(gx,v.bend),gy-16,Math.abs(gx-v.bend),32))
+   marks.push([gx,gy,'gate'])
+   labels.push([gx,gy-24,v.gateLabel||'改札口',11])
+  }
+  const dest=b<0?'次のホーム':titles[b]+'ホーム'
+  const title='改札内を'+dest+'の'+device+'まで進み、'+(down?'上がる':'下りる')
+  const passage=card(v.floor,v.h,link,dest,title,ways[0],areas,marks,labels,undefined,
+   {branches:ways.slice(1),step:down?'up':'down'})
+  if(a<0){
+   passage.alternative=from+'から別のホームへ移る場合'
+   passage.hint=(v.side||'')+device+'で'+v.floor+'へ。'+caution
+  }
+  out.push(passage)
+ }
+ return out.length?out:undefined
+}

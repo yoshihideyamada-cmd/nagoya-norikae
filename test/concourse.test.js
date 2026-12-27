@@ -24,7 +24,7 @@ function check(p){
  const boxes=[...labelBoxes,...(p.marks||[]).map(([x,y,t])=>[x,y,11,11,t]),
   ...(p.stands||[]).map(([x,y,t])=>[x,y,15,11,t])]
  for(const [i,[x,y,width,height,name]] of boxes.entries()){
-  assert(x-width>=0&&x+width<=w&&y-height>=0&&y+height<=h,summary+name)
+  assert(x-width>=left&&x+width<=left+w&&y-height>=top&&y+height<=top+h,summary+name)
   for(const [a,b,c,d,t] of boxes.slice(i+1))
    assert(Math.abs(a-x)>=c+width-1||Math.abs(b-y)>=d+height-1,summary+' '+name+' '+t)
  }

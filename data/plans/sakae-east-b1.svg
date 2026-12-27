@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="464" viewBox="0 0 340 464">
+  <title>栄駅 地下1階　メディアヒロバ・北二番街・東改札口周辺</title>
+  <!-- 北が上。交通局の誘導ブロックの分岐間隔を4px/mで配置。区画の幅は表示用に調整。 -->
+  <defs>
+    <pattern id="steps" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 0H4" stroke="#869aaf" stroke-width="1.5"/>
+    </pattern>
+    <pattern id="up" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 0V4" stroke="#869aaf" stroke-width="1.5"/>
+    </pattern>
+  </defs>
+  <rect width="340" height="464" fill="#e8edf1"/>
+  <!-- 改札外の通路。名鉄方面の分岐と4番、5番の階段は経路と別に残す。 -->
+  <g stroke="#bdcbd6" stroke-linejoin="round" fill="#fff">
+    <path d="M-1 1H271V28H169V90H233V160H169V178H202V299H243V391H340V460H208V420H-1V341H88V309H-1V174H-1Z"/>
+    <path d="M-2 0H117V72H-2" fill="#def1eb" stroke="#accfc4"/>
+    <path d="M179 29H270V75H237V110H179Z" fill="#fce6e8"/>
+    <path d="M-2 108H118V290H51V332H-2" fill="#efe8fb" stroke="#ccc0e3"/>
+    <path d="M-2 360H204V397H-2" fill="#fff0d8" stroke="#deccb0"/>
+    <path d="M-2 423H71V464H-2M80 423H141V464H80M151 423H173V464H151M246 404H340V464H246Z" fill="#e0e6eb"/>
+    <path d="M181 410H215V465H181ZM209 391H245V465H209Z" fill="white" stroke="none"/>
+    <path d="M0 333H121V279H93V235H118V217H0" fill="#e8edf1"/>
+    <path d="M-2 183H118V201H-2" fill="white" stroke="none"/>
+    <path d="M244 296H339V398H244V359H237V345H244Z" fill="#fff" stroke="none"/>
+    <path d="M242 294H339V319H310V333H275V357H266V369H242Z" fill="#c5d1d9"/>
+    <path d="M251 294H340V319H314V328H274V316H251Z" fill="#d7eee6" stroke="#b9d7cb"/>
+    <path d="M0 316H119V339H0Z" fill="#e8edf1" stroke="none"/>
+    <path d="M-1 347H206V361H-1" fill="white" stroke="none"/>
+    <path d="M206 349V363H214V395H206V406H239V393H338V363H243V349Z" fill="#fff" stroke="none"/>
+    <path d="M166 76H214V106H166ZM166 135H219V164H166Z" fill="#fff0c7" stroke="#dbc792"/>
+    <path d="M165 165H229V216H165ZM165 217H206V287H165Z" fill="#ffe8c0" stroke="#dbbd86"/>
+    <path d="M52 218H118V269H52ZM52 270H118V307H52Z" fill="#ffe8c0" stroke="#dbbd86"/>
+    <path d="M-2 310H46V332H-2M0 395H32V410H0M35 395H77V410H35M80 395H104V410H80" fill="#f6dfbb"/>
+  </g>
+  <!-- 改札、券売機、階段とスロープ -->
+  <g stroke="#a28ac3" fill="#fff" stroke-width="1.2">
+    <path d="M26 103h4v10h-4zM32 103h4v10h-4zM60 103h4v10h-4zM66 103h4v10h-4z"/>
+    <path d="M201 363h12v4h-12zM201 370h12v4h-12zM201 377h12v4h-12zM201 384h12v4h-12z" stroke="#c99e62"/>
+  </g>
+  <g fill="#798ea1">
+    <rect x="88" y="107" width="16" height="5" rx="1"/>
+    <rect x="244" y="395" width="24" height="5" rx="1"/>
+  </g>
+  <g fill="url(#steps)" stroke="#8ea1b4">
+    <path d="M3 23H12V55H3ZM101 23H111V55H101Z"/>
+    <path d="M218 284H238V305H218Z"/>
+    <path d="M218 426H238V451H218Z"/>
+    <path d="M277 328H299V358H277Z"/>
+    <path d="M92 159H110V179H92Z"/>
+  </g>
+  <g fill="url(#up)" stroke="#90a3b6">
+    <path d="M173 308H190V328H173Z"/>
+  </g>
+  <path d="M154 330H211M154 341H211" stroke="#c4cfd7"/>
+  <path d="M167 338L199 333V338Z" fill="#97a7b8"/>
+  <path d="M302 328H309V358H302ZM312 328H319V358H312Z" fill="#ced8df" stroke="#93a6b7"/>
+  <path d="M116 186H124M116 191H124M116 196H124" stroke="#8396a7" stroke-width="2"/>
+  <rect x="243" y="347" width="19" height="17" rx="2" fill="#eaf3fa" stroke="#91a4b8"/>
+</svg>

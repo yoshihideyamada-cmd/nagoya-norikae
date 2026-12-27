@@ -157,15 +157,17 @@ function chooseMap(target){
 const maps=navigation(os,chooseMap,enabled=>{
  for(const b of document.querySelectorAll('.changeMap'))b.hidden=!enabled
 })
-const [data,guide,mall,{transfers,terminals},railExits,busStops,navitimeCodes,stationAreas]=await Promise.all([
+const [data,guide,mall,{transfers,terminals},railExits,busStops,navitimeCodes,stationAreas,railLandmarks]=await Promise.all([
  load('stations'),load('station-guide'),load('underground'),load('transfers'),load('rail-exits').catch(()=>({stations:[]})),
  load('bus-stops').then(data=>data.stops.map(([name,lat,lon,count,,operators])=>
   ({name,lat,lon,count,operators,bus:true,keys:[norm(name),norm(name+'バス停')]}))).catch(()=>[]),
- load('navitime-codes').catch(()=>({})),load('station-areas').catch(()=>load('station-areas')).catch(()=>null)
+ load('navitime-codes').catch(()=>({})),load('station-areas').catch(()=>load('station-areas')).catch(()=>null),
+ load('rail-landmarks').catch(()=>null)
 ]).catch(error=>{
  $('status').textContent='データを読み込めません。接続して開き直してください。'
  throw error
 })
+if(stationAreas&&railLandmarks)stationAreas.landmarks=railLandmarks.stations
 guide.links=data.links
 const groups=places({...data,underground:mall,terminals}),net=network(data,groups),graph=underground(mall,guide)
 net.terminals=terminals
@@ -1303,8 +1305,8 @@ function exitSign(row,x,step){
   row.append(sign)
  }
 }
-function showDiagram(box,way){
- const plans=mallPlans(mall,way)
+function showDiagram(box,way,lift){
+ const plans=mallPlans(mall,way,lift)
  drawFloors(box,plans)
  if(plans.length&&!way.path.some(p=>p.area==='サカエチカ'))return
  const map=diagram(mall,way)
@@ -1686,7 +1688,7 @@ function showFloor(p){
  controls.append(less,more)
  resize(0)
  dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),
-  el('strong',p.floor+'　'+floorPair(p),'floorCaption'),viewport,el('span',p.title,'floorCaption'),controls)
+  el('strong',p.floor+'　'+floorPair(p),'floorCaption'),viewport,el('span',p.title+(p.hint?' '+p.hint:''),'floorCaption floorDetail'),controls)
  dialog.showModal()
 }
 function drawFloors(box,maps){
@@ -1701,7 +1703,7 @@ function drawFloors(box,maps){
   const head=el('span',null,'floorHeader')
   head.append(el('strong',p.floor,'floorBadge'),el('span',floorPair(p),'floorPair'),el('span','拡大','floorExpand'))
   preview.append(head,floorMap(p,assetBase))
-  if(!p.sequence&&!p.orientation)preview.append(el('strong',p.title,'floorCaption'))
+  if(!p.sequence&&!p.order&&!p.locationOnly)preview.append(el('strong',p.title,'floorCaption'))
   if(p.hint)preview.append(el('small',p.hint,'floorHint'))
   stack.append(preview)
  }
@@ -1729,7 +1731,7 @@ function directions(box,route,ride,next,nextLeg,terminal,lift,busLeg){
  const steps=[...(lift&&route.liftApproach||route.approach||[])]
  const gate=lift&&route.liftGate||route.gate
  if(lift&&!route.lift)box.append(el('p','この区間は通常経路です。エレベーターの位置は駅の案内板で確認してください。','liftCaution'))
- if(!maps.length)drawFloors(box,exitPlans(ride,{},lift,stationAreas,guide,railExits,next))
+ if(!maps.length)drawFloors(box,exitPlans(ride,{way:{gate}},lift,stationAreas,guide,railExits,next&&{...next,boardingPlatform:platform}))
  const notes=maps.length?el('details',null,'floorNotes'):box
  if(maps.length){
   if(steps.length)box.append(el('p',steps.join('。')))
@@ -1792,7 +1794,7 @@ function transferWalk(box,info,from,target){
 }
 
 function walkFloors(box,station,info,lift){
- if(info.way?.path?.length)return showDiagram(box,info.way)
+ if(info.way?.path?.length)return showDiagram(box,info.way,lift)
  if(station.gps||station.bus||info.estimated||!info.origin)return
  const gate=info.way?.gate
  for(const id of station.ids||[]){
@@ -1999,7 +2001,7 @@ function render(focus=false){
    }
   }
   const b=info.board
-  const onward=guideNext&&(guideNext.symbol||guideNext.op==='JR'?guideNext.line:guideNext.op+'線')
+  const onward=guideNext&&(guideNext.symbol||guideNext.op==='JR'||r.op===guideNext.op&&guideNext.line?guideNext.line:guideNext.op+'線')
   const n=nodes[i]
   const meta=el('div',null,'meta')
   const line=el('span',(r.symbol?'':r.op+' ')+r.line,'badge')
@@ -2033,6 +2035,9 @@ function render(focus=false){
   else if(!toBus&&r.symbol&&(info.way?.gate||info.label)){
    const toward=info.way?.gate||info.label
    box.append(el('strong',r.to.name+'駅で「'+toward+'」へ'),el('small','この経路は乗車位置を確認できていません'))
+  }else if(!toBus&&!info.estimated&&(r.op==='名鉄'||r.op==='JR')&&(info.label||info.way?.gate||previewExit||guideNext)){
+   const toward=guideNext?onward+'へ乗り換え':info.way?.gate||info.label||previewExit.label
+   box.append(el('strong',r.to.name+'駅　'+toward,'unknown'),el('small','この区間の乗車位置は未確認です'))
   }else if(!toBus){
    box.append(el('strong','改札の案内板にしたがってください','unknown'))
    if(!r.symbol)box.append(el('small','この駅は乗る位置の情報がまだありません'))
@@ -2047,10 +2052,11 @@ function render(focus=false){
   const approach=(end||terminal||toBus||via)&&!guideNext&&!b?.liftNote&&gateApproach(platform,r.dir,approachGate,
    north&&b?{...b,doorSide:undefined}:b,north?undefined:n.door)
   const arriving={...r,arrivalPlatform:n.arrivalPlatform,door:n.door}
-  const floors=route?[]:exitPlans(arriving,previewExit||info,lift,stationAreas,guide,railExits,guideNext)
+  const connection=guideNext&&{...guideNext,boardingPlatform:ridePlatform(guideNext,nextLeg)}
+  const floors=route?[]:exitPlans(arriving,previewExit||info,lift,stationAreas,guide,railExits,connection)
   const platformPlan=floors[0]?.area&&!north&&platformExit(r,info,platform,approach)
   if(platformPlan)floors.unshift(platformPlan)
-  const mapped=platformPlan||floors[0]?.sequence||floors.length>1&&!floors[0].area&&!/改札/.test(floors[0].start)
+  const mapped=platformPlan||floors[0]?.order||floors[0]?.sequence||floors.length>1&&!floors[0].area&&!/改札/.test(floors[0].start)
   // 分岐や階段までの実際の動線を描く場合は、車両位置から推測した左右を重ねない。
   if(approach&&!floors[0]?.gatePlan){
    const row=timeline(box,'walk')
@@ -2059,7 +2065,7 @@ function render(focus=false){
    if(!mapped)row.children[1].append(gateDiagram(b,approach))
   }else if(b?.walk&&!floors[0]?.gatePlan)timeline(box,'walk',b.walk)
   if(route){
-   directions(box,route,r,guideNext,nextLeg,terminal,lift,busLeg)
+   directions(box,route,arriving,guideNext,nextLeg,terminal,lift,busLeg)
    if(end&&by!=='walking')timeline(box,'pin',onwardText)
    continue
   }
@@ -2091,9 +2097,13 @@ function render(focus=false){
    if(previewExit)box.append(el('strong',previewExit.label+'へ行く場合の例'))
   }
   drawFloors(box,floors)
-  if(floors.some(p=>p.sequence||p.orientation)&&!floors.some(p=>p.area)&&!info.way?.path?.length){
-   const area=areaPlan(r,previewExit||info,stationAreas,guide,railExits,guideNext,lift)
-   if(area){
+  const out=previewExit||info
+  const onRail=r.op==='名鉄'||r.op==='JR'
+  if(floors.length&&!floors.some(p=>p.area)&&!out.way?.path?.length&&
+   (!guideNext&&onRail&&out.origin||!onRail&&floors.some(p=>p.sequence||p.orientation))){
+   const area=areaPlan(r,out,stationAreas,guide,railExits,guideNext,lift)
+   if(area&&onRail)drawFloors(box,[{...area,floor:'駅周辺'}])
+   else if(area){
     const view=el('details',null,'floorNotes')
     view.append(el('summary','駅と出入口の位置を見る'))
     drawFloors(view,[area])
@@ -2116,7 +2126,7 @@ function render(focus=false){
    if(type==='exit')exitSign(row,info,step)
    if(type==='exit'&&info.way.exit?.mall==='サカエチカ'&&info.way.exit.ref==='S8')showIndoorPhoto(box,r.to.name,sakaeS8Stairs)
    if(type==='gate'&&indoor?.afterGate)for(const view of indoor.steps)showIndoorStep(box,r.to.name,view)
-   if(i===diagramAfter&&info.way.path?.length&&!info.way.start?.startsWith('伏見東'))showDiagram(box,info.way)
+   if(i===diagramAfter&&info.way.path?.length&&!info.way.start?.startsWith('伏見東'))showDiagram(box,info.way,lift)
    if(end)exitRow=row
   }
   if(via&&(info.origin||info.way?.direct||info.way?.center))transferWalk(box,info,r.to.name+'駅',via)

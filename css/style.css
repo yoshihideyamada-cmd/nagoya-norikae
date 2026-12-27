@@ -355,6 +355,7 @@ summary,.check{padding:12px 8px}
 .floorNotes>summary{color:var(--muted);font-size:.9rem;padding:10px 0}
 .floorPan{display:block;width:100%;margin-top:12px;min-height:0;overflow:auto;overscroll-behavior:contain}
 .floorPan .concourse{max-width:none}
+#largeMap .floorDetail{font-size:.88rem;line-height:1.4;padding:8px 0 0}
 .floorPan [data-zoom="2"]{width:160%}
 .floorPan [data-zoom="3"]{width:240%}
 .floorZoom{display:flex;gap:12px;margin:12px auto}

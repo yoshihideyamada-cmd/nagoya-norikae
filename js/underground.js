@@ -204,6 +204,8 @@ export function instructions(r,target,cues){
   }else steps.push('A・Bの階段を過ぎると地下街の中央です')
   return {steps,turns}
  }
+ if(r.path?.at(-1)?.id==='オアシス連絡'&&r.direct&&['栄北','栄東'].includes(r.start))
+  return {steps:[r.gate+'を出る','下りた先がオアシス21「銀河の広場」です'],turns}
  if(['金山名鉄','金山JR'].includes(r.start))return {steps:[r.gate+'を出る','北口方面へ。地下鉄のエスカレーターで地下1階へ','地下鉄の改札には入らず、3番出口側から中改札口の前の金山地下街へ'],turns}
  if(r.start==='金山北M')return {steps:['北改札口を出る','正面に約4m進む。T字路が金山地下街です'],turns}
  const steps=[],e=r.exit

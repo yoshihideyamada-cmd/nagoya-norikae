@@ -1,3 +1,4 @@
+import {eastPlan} from './mori-plan.js'
 // 金山総合駅・地下鉄南改札口の誘導路。ホームの東西は交通局の番線案内順。
 function subwayKanayama(r,lift){
  const no=Number(r.platform?.match(/^([1-4])番/)?.[1])
@@ -33,14 +34,8 @@ function subwayKanayama(r,lift){
 function oasis(r,lift){
  const n=Number(r.stand),south=n>=8
  const steps=[]
- if(r.line){
-  steps.push({floor:'B1',title:'東改札口を出てオアシス21へ',start:'東改札口',end:lift?'広場へのEV':'広場への階段',h:167,
-   points:lift?[[47,102],[88,102],[88,116],[145,116],[145,54]]:[[47,102],[88,102],[88,116],[236,116],[236,44]],
-   areas:[[10,56,36,83,'paid'],[47,87,277,53,'hall'],[124,29,51,61,'hall'],[207,20,65,70,'hall']],
-   marks:[[47,102,'gate'],[145,54,'lift'],[236,44,'stairs'],[265,44,'escalator']],
-   labels:[[56,73,'東改札口'],[146,29,'EV'],[241,17,'銀河の広場へ'],[145,151,'券売機',11],[305,55,'↑ 北']]})
- }
  const a=r.line?lift?'広場へのEV':'広場への階段':'栄町駅方面'
+ if(r.line)steps.push(eastPlan(a,lift))
  steps.push({floor:'B2',start:a,end:lift?'ターミナル行きEV':'広場の上り階段',h:240,
   title:r.line?'広場の西側をまっすぐ進み、右へ':'銀河の広場の北側をバスターミナル方面へ',
   points:[...(r.line?[[58,213],[58,46]]:[[28,46]]),...(lift?[[269,46],[269,26]]:[[196,46],[196,82]])],

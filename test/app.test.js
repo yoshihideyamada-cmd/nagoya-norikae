@@ -520,7 +520,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(result.firstChild.text,/後ろより.*太田川で降りる.*北改札口を出る.*北口から外へ/)
  assert.doesNotMatch(result.text,/へ出るなら|前より|南改札口/)
  chooseExit('西口')
- assert.match(result.firstChild.text,/改札の案内板にしたがってください.*この駅は乗る位置の情報がまだありません.*西口から外へ/)
+ assert.match(result.firstChild.text,/太田川駅　西口.*この区間の乗車位置は未確認です.*西口から外へ/)
  assert.doesNotMatch(result.text,/改札口を出る|前より|後ろより/)
  railTimes=['360s','235s','420s']
  await goal.click()

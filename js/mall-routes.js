@@ -1,3 +1,4 @@
+import {moriPlan} from './mori-plan.js'
 import {centralParkPlan} from './mall-plan.js'
 
 // 交通局の改札別ガイドと森の地下街の通路配置に合わせ、階段・スロープで図をつなぐ。
@@ -189,8 +190,10 @@ function nagoya(way){
  return {cards,at:k?2:1,end:down}
 }
 
-export function mallPlans(data,way){
+export function mallPlans(data,way,lift=false){
  if(!way?.path?.length||way.start.startsWith('伏見東'))return []
+ const mori=moriPlan(way,lift)
+ if(mori)return [mori]
  const park=centralParkPlan(way)
  if(park)return [park]
  if(way.start==='金山北M')return [{floor:'B1',start:way.gate,end:'金山地下街',h:213,

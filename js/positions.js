@@ -52,6 +52,8 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
  }
  if(boardingGate)return select({gate:boardingGate})
  if(next){
+  // 同じ事業者の同じ駅で列車を乗り継ぐとき、唯一の改札でも出場とは限らない。
+  if(next.op===ride.op&&next.from?.name===ride.to.name)return {way:{steps:[]}}
   const match=spots.find(s=>s.gate?.split('・').slice(1).some(t=>t.includes(next.op)||next.line&&t.includes(next.line)))
   return select({gate:gateName(match?.gate)||single})
  }

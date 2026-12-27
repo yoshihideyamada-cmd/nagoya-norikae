@@ -154,7 +154,7 @@ function makeCard(p,ride,info,area,station){
  }
  labels.push([79,234,points[0][1]===198?'矢印は次の目印':'矢印は場所の目安',11,'#354963'])
  const {sequence,...rest}=p
- return {...rest,orientation:true,h:246,areas,marks,tracks,labels,points}
+ return {...rest,orientation:true,locationOnly:true,h:246,areas,marks,tracks,labels,points}
 }
 
 export function railContext(cards,ride,info,lift,areas,railExits){

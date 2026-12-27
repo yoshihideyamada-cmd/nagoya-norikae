@@ -23,7 +23,7 @@ function svg(tag,attrs,text){
 export function floorMap(p,base='./'){
  if(p.area)return areaMap(p)
  const {points,h=210,w=340}=p
- const map=svg('svg',{viewBox:p.focus?.join(' ')||'0 0 '+w+' '+h,class:'concourse',role:'img','data-view':p.sequence?'sequence':p.orientation?'orientation':'plan',
+ const map=svg('svg',{viewBox:p.focus?.join(' ')||'0 0 '+w+' '+h,class:'concourse',role:'img','data-view':p.order?'order':p.sequence?'sequence':p.orientation?'orientation':'plan',
   'aria-label':p.floor+'　'+p.start+'から'+p.end+'へ。'+p.title+(p.hint?'。'+p.hint:'')})
  const add=(...nodes)=>map.append(...nodes)
  const rect=(x,y,width,height,fill,rx=3,stroke='none')=>add(svg('rect',{x,y,width,height,rx,fill,stroke}))
@@ -50,7 +50,7 @@ export function floorMap(p,base='./'){
  const same=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<2*u
  function trace(points){
   line(points,'white',10*u)
-  line(points,blue,6.5*u,{'data-route':'walk'})
+  line(points,blue,6.5*u,{'data-route':p.order?'order':'walk'})
   for(let i=1;i<points.length;i++){
    const [x,y]=points[i-1],[a,b]=points[i],dx=a-x,dy=b-y,len=Math.hypot(dx,dy)
    if(len<23*u)continue
@@ -66,7 +66,18 @@ export function floorMap(p,base='./'){
   }
  }
  for(const branch of p.branches||[])trace(branch)
- if(p.orientation){
+ if(p.order){
+  for(const [i,[floor,name,,action]] of p.order.entries()){
+   const [,y]=points[i],last=i===points.length-1
+   rect(9,y-21,w-18,42,last?'#fff1b2':'#fff',8)
+   rect(53,y-14,68,28,last?'#ffd535':'#deedfa',6)
+   text(87,y,floor,Math.min(14,Math.floor(61/floor.length)))
+   const width=[...name].reduce((s,c)=>s+(c.charCodeAt(0)<128?.62:1),0)
+   text(224,y,name,Math.min(16,Math.floor(194/width)))
+   if(action)text(87,y-31,action,12,'#005da9')
+  }
+  trace(points)
+ }else if(p.orientation){
   // 位置の引き出し矢印は徒歩経路の青線と異なる見た目にする。始点や経路属性を付けない。
   const [[x,y],[a,b]]=points,dx=Math.sign(a-x)
   add(svg('path',{transform:'translate('+a+' '+b+') scale('+dx+' 1)',

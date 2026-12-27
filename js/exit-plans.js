@@ -1,9 +1,11 @@
+import {jrPassages} from './jr-passages.js'
+import {meitetsuPassages} from './meitetsu-passages.js'
 import {railContext} from './rail-context.js'
 import {metroLandings} from './metro-landings.js'
 import {metroGatePlans} from './metro-gates.js'
 import {subwayHalls} from './metro-halls.js'
-import {meitetsuFloors} from './plan-meitetsu.js'
-import {jrPlans,jrCrossings} from './plan-jr.js'
+import {meitetsuFloors,meitetsuInterchange} from './plan-meitetsu.js'
+import {jrPlans,jrCrossings,jrInterchange} from './plan-jr.js'
 import {kintetsuFloors} from './plan-kintetsu.js'
 import {metroLink} from './metro-link.js'
 import {metroLoop} from './metro-loop.js'
@@ -18,7 +20,7 @@ import {areaPlan} from './exit-area.js'
 import {kanayamaExitPlans} from './kanayama-exits.js'
 import {subwayExitPlans} from './subway-exit-plans.js'
 import {kozojiPlans} from './kozoji.js'
-import {firstPlatform,metroSequence,railRoutes,sequence} from './indoor.js'
+import {firstPlatform,metroSequence,railOrder,railRoutes,sequence,transferOrder} from './indoor.js'
 
 // 乗り換え専用の案内は駅外に誘導しない。地下街の図とは改札で接続する。
 export function exitPlans(ride,info,lift,areas,guide,railExits,next){
@@ -26,6 +28,7 @@ export function exitPlans(ride,info,lift,areas,guide,railExits,next){
  if(ride.symbol&&cards.some(p=>p.sequence))return metroLandings(cards,ride,info,guide)
  if(!ride.symbol&&cards.some(p=>p.sequence)){
   const joined=ride.op==='JR'?jrCrossings(cards,ride,info,lift):cards
+  if(ride.op==='JR'||ride.op==='名鉄')return railOrder(joined,ride,lift)
   return railContext(joined,ride,info,lift,areas,railExits)
  }
  return cards
@@ -43,6 +46,13 @@ function rawPlans(ride,info,lift,areas,guide,railExits,next){
  const stepFree=lift&&!!(info.origin?.liftApproach||info.origin?.elevator)
  const plan=mall?null:areaPlan(ride,info,areas,guide,railExits,next,ride.symbol?stepFree:lift)
  const fallback=plan?[plan]:[]
+ if(next&&(ride.op==='JR'||ride.op==='名鉄')&&next.from){
+  const same=next.op===ride.op&&next.from.name===ride.to.name
+  const interchange=same&&(ride.op==='JR'?jrInterchange:meitetsuInterchange)(ride,next,lift)
+  if(interchange?.length)return interchange
+  const order=transferOrder(ride,info,next,same)
+  return same?[order]:[order,...fallback]
+ }
  if(next||info.estimated)return fallback
  // 久屋大通の北改札は桜通の北側。駅と地下街が共用する4出口は、改札から両側の階段まで描く。
  if(ride.symbol&&ride.to.code==='M06'&&info.way?.gate==='北改札口'&&!mall&&!stepFree){
@@ -54,6 +64,8 @@ function rawPlans(ride,info,lift,areas,guide,railExits,next){
   }
  }
  const railway=({JR:jrPlans,名鉄:meitetsuFloors,近鉄:kintetsuFloors})[ride.op]
+ const passage=({JR:jrPassages,名鉄:meitetsuPassages})[ride.op]
+ const railPlan=preferLift=>railway?.(ride,info,preferLift,areas,railExits)||passage?.(ride,info,preferLift,areas,railExits)
  if(mall&&ride.to.name==='栄町'){
   const cards=meitetsuFloors(ride,info,lift,areas,railExits)
   if(cards?.length)cards.at(-1).end=info.way.gate
@@ -68,10 +80,10 @@ function rawPlans(ride,info,lift,areas,guide,railExits,next){
  }
  const custom=kanayamaExitPlans(ride,info,lift)||kozojiPlans(ride,info,lift)||meitetsuPlans(ride,info,lift)||kintetsuPlans(ride,info,lift)||
   (ride.symbol?subwayExitPlans(ride,info,lift):
-   !mall&&railway?.(ride,info,lift,areas,railExits))
+   !mall&&railPlan(lift))
  // 優先できるEVも別の改札も指定されていない場合、通常経路を明記して併記。
  if(!custom&&railway&&!mall&&lift&&!stepFree&&!info.board?.liftNote&&!info.origin?.liftGate){
-  const ordinary=railway(ride,info,false,areas,railExits)
+  const ordinary=railPlan(false)
   if(ordinary?.length){
    ordinary[0].hint=['一般経路の図です。段差を避ける経路は駅で確認してください。',ordinary[0].hint].filter(Boolean).join(' ')
    return ordinary

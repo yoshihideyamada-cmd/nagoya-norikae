@@ -1,3 +1,4 @@
+import {metroConnection} from './metro-landings.js'
 // 名古屋市交通局「地下鉄駅別構内図（交差駅）」と各駅の音声読み上げ対応
 // アクセスガイドに基づく平面略図。北が上。通路長は視認性のため縮尺を調整。
 // 出典と駅別の確認先は docs/subway-exits.md 参照。
@@ -359,11 +360,8 @@ function oasis(r,lift){
   h.start=first[0].end
   h.marks.push([...h.points[0],k])
  }
- const b=sheet('B1','東改札口からオアシス21へ',h.end,'オアシス21方面',
-  lift?[[136,169],[76,169],[76,106],[175,106],[175,148],[261,148],[261,54]]:
-   [[36,156],[76,156],[76,106],[175,106],[175,148],[277,148],[277,47]],
-  [[17,70,121,125,'paid'],[138,79,175,103,'hall'],[232,23,81,87,'hall']],
-  [[lift?136:36,lift?169:156,k],[138,106,gate],[lift?261:277,lift?54:47,k]],[[132,54,'東改札口']])
+ const b=metroConnection('H10','B1','東改札口',lift,[],r.arrivalDir)
+ b.start=h.end
  return [...first,h,b]
 }
 

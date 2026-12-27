@@ -555,12 +555,95 @@ function otherJunction(ride,info){
  }
 }
 
+// 在来線の連絡通路。改札へ分岐する手前で各ホームの階段が直接つながる駅のみ。
+// 名古屋の10番以上は1桁ずつ分けず、中央通路で使う番線の組をそのまま参照。
+const nagoyaBanks=[[1,2],[3,4],[5,6],[7,8],[10,11],[12,13]]
+function interchangeLayout(name,ride,next){
+ if(name==='名古屋')return {
+  banks:nagoyaBanks.map((nos,i)=>({name:nos.join('・')+'番',id:nos,y:47+i*46})),
+  ends:'岐阜/豊橋',signs:nagoyaBanks.map(()=>204),base:'高架',floor:'1F',x:235,down:true
+ }
+ const cross=transverse[name]
+ if(Array.isArray(cross)){
+  const [spec,ends,,signs,base,floor,landings]=cross
+  return {banks:bankRows(spec).map((row,i)=>({...row,y:landings[i][1]})),
+   ends,signs,base,floor,x:landings[0][0],down:base!=='1F'}
+ }
+ const high=Object.hasOwn(elevated,name)
+ let layout=high?elevated[name]:decks[name]
+ if(!layout&&['静岡','浜松','豊橋'].includes(name)){
+  layout=lineSpecific(ride)
+  if(!lineSpecific({...next,to:next.from}))return
+ }
+ if(!Array.isArray(layout)||['新富士','岐阜羽島'].includes(name))return
+ const [spec,ends,,signs,x,,,,floor=high?'1F':'橋上',base=high?'高架':'1F']=layout
+ return {banks:bankRows(spec),ends,signs,base,floor,x,down:high}
+}
+function matchPlatform(banks,value){
+ const text=String(value??'').normalize('NFKC').trim()
+ if(!text)return {label:'番線を確認'}
+ const m=/^(\d+(?:・\d+)*)(?:番(?:線|ホーム|のりば)?)?$/.exec(text)
+ if(!m)return
+ const numbers=m[1].split('・').map(Number)
+ const rows=numbers.map(n=>banks.find(b=>[...b.id].map(Number).includes(n)))
+ if(rows.includes(undefined))return
+ return {bank:rows.every(row=>row===rows[0])?rows[0]:undefined,label:m[1]+'番ホーム'}
+}
+
+export function jrInterchange(ride,next,lift){
+ const name=ride?.to?.name
+ if(!name||ride.op!=='JR'||next?.op!=='JR'||next.from?.name!==name||lift)return
+ if([ride,next].some(r=>/新幹線/.test((r.name||'')+(r.line||''))))return
+ const layout=interchangeLayout(name,ride,next)
+ if(!layout)return
+ const {banks,ends,signs,base,floor,x,down}=layout
+ const a=matchPlatform(banks,ride.arrivalPlatform),b=matchPlatform(banks,next.boardingPlatform)
+ if(!a||!b)return
+ const start=a.label,end=b.label
+ const passage=name==='名古屋'?'中央通路':'改札内の連絡通路'
+ const action=down?'下りる':'上がる',back=down?'上がる':'下りる'
+ // 同じ島では線路をまたぐ矢印を描かず、対象ホームの見出しを指す。
+ if(a.bank&&a.bank===b.bank){
+  const p=approach(banks,banks,ends,signs,base,floor,action)
+  const y=53+79*banks.indexOf(b.bank)
+  return [{floor:base,h:p.h,start,end,areas:p.areas,tracks:p.tracks,labels:p.labels,
+   orientation:true,points:[[52,y],[110,y]],marks:[],
+   title:'同じホームで乗り換え。階段は使いません',hint:'電光掲示板で次の列車と番線を確認してください。'}]
+ }
+ if(banks.length<2)return
+ const y0=banks[0].y,y1=banks.at(-1).y
+ const areas=[strip(x,y0,x,y1,'paid',44)]
+ const marks=banks.map(row=>[x,row.y,'stairs',row===a.bank?(down?'down':'up'):(down?'up':'down')])
+ const labels=banks.map(row=>[x>170?x-78:x+78,row.y,row.name+'ホーム',12])
+ const h=Math.max(196,y1+52)
+ if(!a.bank||!b.bank){
+  // 未指定の階段は選択しない。黒いポインタは通路名を示すだけ。
+  labels.push([170,h-15,passage,13])
+  return [{floor,h,start:a.bank?start:'降車ホーム',end:b.bank?end:'乗車ホーム',areas,marks,labels,
+   orientation:true,points:[[40,h-15],[94,h-15]],title:'改札内の階段とホームの配置',
+   hint:'掲示板で'+(!a.bank&&!b.bank?'降車・乗車の番線':!a.bank?'降りた番線':'次の列車の番線')+
+    'を確認。同じホームなら階段は使いません。'}]
+ }
+ const first=approach(banks,[a.bank],ends,signs,base,passage,action)
+ first.start=start
+ first.title=passage+'への階段を'+action
+ const stair=b.bank.name+'ホームの階段'
+ const hall={floor,h,start:passage,end:stair,areas,marks,labels,link:base+'へ'+back,
+  title:'改札を出ずに'+stair+'へ進み、'+back,points:[[x,a.bank.y],[x,b.bank.y]]}
+ const last=approach(banks,[b.bank],ends,signs,base,passage,action)
+ // 目的ホームに着いた階段の位置のみ示す。列車の停車位置は推測しない。
+ const [sx,sy]=last.points.at(-1)
+ return [first,hall,{floor:base,h:last.h,start:'階段',end,areas:last.areas,tracks:last.tracks,
+  labels:last.labels,marks:[[sx,sy,'stairs',down?'up':'down']],orientation:true,points:last.points,
+  title:end+'で次の列車を待つ',hint:'階段を出たら頭上の番線表示を確認してください。'}]
+}
+
 // JR名古屋駅の在来線。中央北口や桜通口改札を経由せず、中央通路から中央口に出る。
 function centralConcourse(ride,info){
  const exit=exitOf(info,['桜通口','太閤通口'])
  if(!exit)return
  const east=exit==='桜通口',y=east?31:314
- const banks=[[1,2],[3,4],[5,6],[7,8],[10,11],[12,13]]
+ const banks=nagoyaBanks
  const numbers=String(ride.arrivalPlatform||'').normalize('NFKC').match(/\d+/g)?.map(Number)||[]
  if(numbers.some(n=>!banks.flat().includes(n)))return
  const paths=[],areas=[strip(85,31,85,314,'hall',53),strip(235,43,235,285,'paid',50),

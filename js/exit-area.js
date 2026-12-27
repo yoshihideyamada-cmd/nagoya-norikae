@@ -20,6 +20,7 @@ export function areaPlan(ride,info,areas,guide,railExits,next,lift){
  const options=info.exits?.length?info.exits:ride.symbol?
   Object.entries(guide.exits[to.name]||{}).map(([number,origin])=>({origin,label:exitLabel(number)})):
   (rail?.exits?.length?rail.exits:rail?.gates||[]).map(origin=>({origin,label:origin.name?.split('・')[0]}))
+ const landmarks=areas.landmarks?.[op+':'+to.name]||[]
  const pins=[]
  const path=!lift&&!next&&origin&&area?.routes?.[gate]?.[info.number]
  const route=[]
@@ -45,13 +46,13 @@ export function areaPlan(ride,info,areas,guide,railExits,next,lift){
  if(next?.from&&next.from.name!==to.name)pin(next.from,next.from.name+'駅','next')
  if(!route.length)for(const o of options)if(o.origin)pin(o.origin,nameOf(o.label),o.origin.approximate?'near':'other')
  if(!pins.length)pins.push({x:0,y:0,label:to.name+'駅',kind:'area'})
- if(route.length)return {floor:'地下通路',start:gate,end:chosen,area,pins,route,
+ if(route.length)return {floor:'地下通路',start:gate,end:chosen,area,pins,route,landmarks,
   title:gate+'から'+chosen+'へ',hint:'通路の目安です。階段や踊り場では現地の表示を確認してください。'}
  const nextName=next&&(next.op==='地下鉄'?next.line:next.op+'線')
  const caption=origin?(exact?chosen+'の位置':chosen+'の目安'):gate||nextName||'駅と出入口'
  const title=origin?(exact?(/側|駅舎|出入口/.test(chosen)?chosen+'から外へ':gate&&gate!==chosen?gate+'から「'+chosen+'」の表示へ':'「'+chosen+'」の表示へ'):
    '黄色の範囲が徒歩開始の目安です'):nextName?nextName+'の乗り換え表示へ':gate?gate+'の表示へ':'行き先に近い出入口を確認'
- return {floor:'位置図',start:to.name+'駅',end:caption,title,area,pins,
+ return {floor:'位置図',start:to.name+'駅',end:caption,title,area,pins,landmarks,
   hint:origin&&!exact?'出入口の場所は駅の案内板で確認してください。':null}
 }
 
@@ -69,7 +70,19 @@ export function areaMap(plan){
  const focus=pins.filter(p=>!['other','near'].includes(p.kind))
  const extent=focus.length?focus:pins
  const coords=route||[[0,0],...extent.map(p=>[p.x,p.y])]
+ // 周囲に目印がある駅では、最寄りの数件と反対側の出口も可能な範囲で画面内に収める。
+ // 地下通路上に地上の停留所を混ぜたり、遠い地物に合わせて通路を縮めたりしない。
+ const landmarks=route?[]:plan.landmarks||[]
  const xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1])
+ if(landmarks.length){
+  const [px,py]=coords.at(1)||[0,0]
+  const nearby=[...landmarks].sort(([x,y],[a,b])=>Math.hypot(x-px,y-py)-Math.hypot(a-px,b-py))
+  for(const [x,y] of [...pins.map(p=>[p.x,p.y]),...nearby.slice(0,4)]){
+   if(Math.max(...xs,x)-Math.min(...xs,x)>245||Math.max(...ys,y)-Math.min(...ys,y)>177)continue
+   xs.push(x)
+   ys.push(y)
+  }
+ }
  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys)
  const scale=Math.min(route?3.5:1.8,222/(right-left||1),134/(bottom-top||1))
  const project=(x,y)=>[Math.round(170+(x-(left+right)/2)*scale),Math.round(118+(y-(top+bottom)/2)*scale)]
@@ -134,10 +147,15 @@ export function areaMap(plan){
   const font=active?15:small?11:12
   const width=Math.min(260,Math.ceil(Array.from(title).reduce((n,c)=>n+(c.charCodeAt(0)<128?0.65:1),0)*font)+16)
   const h=active?28:21
-  let pos=[[x,y-27],[x,y+27],[x+width/2+14,y],[x-width/2-14,y],
+  const positions=[[x,y-27],[x,y+27],[x+width/2+14,y],[x-width/2-14,y],
    [Math.max(5+width/2,Math.min(335-width/2,x)),y+30],
    [Math.max(5+width/2,Math.min(335-width/2,x)),y-30]]
-   .find(([a,b])=>space(a,b,width,h))
+   .filter(([a,b])=>space(a,b,width,h))
+  // 出口名の上下を選べる場合、周辺の施設が隠れない方を使う。
+  let pos=positions.find(([a,b])=>!landmarks.slice(0,4).some(([dx,dy])=>{
+   const [u,v]=project(dx,dy)
+   return Math.abs(u-a)<width/2+6&&Math.abs(v-b)<h/2+6
+  }))||positions[0]
   if(!pos&&small)continue
   if(!pos){
    const candidates=[]
@@ -156,6 +174,25 @@ export function areaMap(plan){
   reserve(a,b,width,h)
   labels.push(()=>{rect(a-width/2,b-h/2,width,h,active?'#ffcf18':'#fff',active?'#122f43':'#9aafbf',6)
    text(a,b,title,font,active?'#102538':'#26465e')})
+ }
+ // 名称のある駅前の目印だけを表示。ピンや経路を避け、離れた位置へは移さない。
+ const colors={bus:'#1765a4',shop:'#95511d',street:'#455968',parking:'#4b6287',facility:'#116458'}
+ let count=0
+ for(const [dx,dy,name,kind] of landmarks){
+  const [x,y]=project(dx,dy)
+  if(x<6||x>334||y<7||y>220||!space(x,y,6,6))continue
+  const color=colors[kind]||'#445369'
+  const caption=(kind==='bus'?'バス停 ':'')+name
+  const width=Array.from(caption).reduce((n,c)=>n+(c.charCodeAt(0)<128?.65:1),0)*12+6
+  if(width>179)continue
+  const pos=[[x+width/2+5,y],[x-width/2-5,y],[x,y-14],[x,y+14]]
+   .find(([a,b])=>space(a,b,width,15))
+  if(!pos)continue
+  reserve(...pos,width,15)
+  reserve(x,y,6,6)
+  circle(x,y,3.8,color,'white',1.5)
+  text(...pos,caption,12,color,{'data-landmark':kind,stroke:'white','stroke-width':3.4,'paint-order':'stroke'})
+  if(++count===5)break
  }
  const w=Math.min(238,start.length*13+10)
  if(!route&&!pins.some(p=>p.label===start))for(const dy of [0,-23,23,-45,45]){

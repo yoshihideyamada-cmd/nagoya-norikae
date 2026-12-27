@@ -17,11 +17,7 @@ export function transferPlans(r,preferLift=false){
  if(r.station==='名古屋'||r.station==='名鉄名古屋')base.push(...(bridges(r,lift)||[]))
  if(r.terminal==='名古屋駅 市バスターミナル')return [...base,...cityPlans(r,lift)]
  if(r.terminal==='名鉄バスセンター')return [...base,...meitetsuBus(r)]
- if(r.terminal?.includes('オアシス21')){
-  const bus=oasis(r,lift)
-  if(base.length)base.at(-1).end=bus.shift().end
-  return [...base,...bus]
- }
+ if(r.terminal?.includes('オアシス21'))return [...base,...oasis(r,lift)]
  if(r.from==='名鉄'&&r.to==='H')return [northGate('H'),...base]
  return base
 }
