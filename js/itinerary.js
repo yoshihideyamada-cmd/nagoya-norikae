@@ -120,6 +120,11 @@ function navitime(text,net,names,lines){
  return resolve(nodes,errors,net)
 }
 
+// 旧版の自動取り込みでは、駅名に隣接する注記が一緒に届く。
+export function webStationLabel(label){
+ return label.replace(/同じホーム乗換$/,'')
+}
+
 // Web版は一覧にも時刻が並ぶ。詳細の「時刻 発 駅名」だけを起点にし、
 // 「着 時刻 発 駅名」は同じ乗換駅の到着と出発として扱う。
 function webRoutes(text,net,names,lines){
@@ -129,7 +134,7 @@ function webRoutes(text,net,names,lines){
  const lineNames=[...lines.keys()].sort((a,b)=>b.length-a.length)
  let nodes=[]
  function station(label,time,kind){
-  return {...stationNode(names,label),time,kind}
+  return {...stationNode(names,webStationLabel(label)),time,kind}
  }
  for(const [i,start] of events.entries()){
   const end=events[i+1],next=events[i+2]

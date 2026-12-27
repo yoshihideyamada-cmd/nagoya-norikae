@@ -8,6 +8,13 @@ import {parseItinerary,arrivalMinutes} from '../js/itinerary.js'
 
 const net=network(data,places(data))
 const parse=s=>parseItinerary(s,net)
+test('旧スクリプトで駅名に注記が付いても大江と金山の乗換を復元する',()=>{
+ const {nodes,errors}=parse('08:59 発\n聚楽園\n名鉄常滑線普通 金山行\n09:08 着\n09:17 発\n大江同じホーム乗換\n名鉄常滑線急行 名鉄岐阜行\n09:24 着\n09:30 発\n金山\n名古屋市営名城線右回り\n09:36 着\n栄')
+ assert.deepEqual(errors,[])
+ assert.deepEqual(nodes.map(n=>n.station?.name),['聚楽園','大江','金山','栄'])
+ assert.equal(nodes[1].label,'大江')
+})
+
 test('実際の乗換NAVITIMEで、徒歩後の着時刻と駅名のない発時刻を分ける',()=>{
  const {nodes,errors}=parse(readFileSync('test/fixtures/navitime-bus.txt','utf8'))
  assert.deepEqual(errors,[])

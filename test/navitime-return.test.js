@@ -626,6 +626,21 @@ test('同時刻の金山経由610円と名古屋経由670円は、詳細の並�
  assert.equal(page.closed,1)
 })
 
+test('乗換駅に隣接した同じホーム乗換の注記は経由駅照合にも案内にも含めない',async()=>{
+ const {browser,page}=await startAuto()
+ mobileResults(page,{sameFare:true})
+ const detail=page.details[1],stop=detail.children[2]
+ const label={textContent:'金山同じホーム乗換',innerText:'金山同じホーム乗換',
+  querySelector:s=>s==='.section-name'?{textContent:'金山'}:null}
+ const query=stop.querySelector,all=detail.querySelectorAll
+ stop.querySelector=s=>s==='.place'?label:query(s)
+ detail.querySelectorAll=s=>all(s).map(n=>n.textContent==='金山'?label:n)
+ await browser.tick(500)
+ const {choices}=browser.tab[key]
+ assert.deepEqual(Array.from(choices[0].places),['聚楽園','金山','栄'])
+ assert.doesNotMatch(choices[0].text,/同じホーム乗換/)
+})
+
 test('時刻も金額も同じときは経由駅を照合し、GMの保存でキー順が変わっても自動復帰する',async()=>{
  const {browser,page}=await startAuto()
  mobileResults(page,{sameFare:true})

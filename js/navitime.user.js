@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         なごや乗りかえ NAVITIME自動取り込み
 // @namespace    https://yoshihideyamada-cmd.github.io/nagoya-norikae/
-// @version      1.9.0
+// @version      1.9.1
 // @updateURL    https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
 // @downloadURL  https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
 // @description  なごや乗りかえの画面を保ったまま、検索したWeb版の候補を受け取ります。
@@ -135,7 +135,12 @@
  const clock=s=>s.querySelector('.departure-arrival-time')?.textContent.match(/\d{1,2}:\d{2}/g)?.map(v=>v.padStart(5,'0')).join('/')
  const fare=s=>s.querySelector('.price')?.textContent?.normalize('NFKC').replace(/\s/g,'').match(/[\d,]+円/)?.[0]||''
  const tag=s=>clock(s)+'|'+fare(s)
- const via=(row,selector)=>Array.from(row.querySelectorAll?.(selector)||[],n=>n.textContent.normalize('NFKC').replace(/\s/g,''))
+ // .place には駅名の隣に「同じホーム乗換」などの案内も入る。
+ function placeName(el){
+  const name=el?.querySelector?.('.section-name')||el?.querySelector?.('.node-link')||el
+  return (name?.textContent||name?.innerText||'').replace(/\s+/g,'')
+ }
+ const via=(row,selector)=>Array.from(row.querySelectorAll?.(selector)||[],n=>placeName(n).normalize('NFKC'))
  function panel(detail){
   return detail.parentElement?.querySelector?.(':scope > .summary-area > .route-summary')
  }
@@ -189,7 +194,7 @@
   const parts=[]
   for(const row of rows){
    if(row.matches('.stop')){
-    const time=times(row),place=row.querySelector('.place')?.innerText.trim()
+    const time=times(row),place=placeName(row.querySelector('.place'))
     if(!time||!place)return
     parts.push(time,place)
    }else parts.push(row.innerText.trim())
@@ -247,7 +252,7 @@
    if(!row.matches('.stop'))return
    const t=row.querySelector('.time-list')?.innerText.normalize('NFKC')
    const stamps=[...(t||'').matchAll(/(\d{1,2}:\d{2})\s*([発着])/g)]
-   const place=row.querySelector('.place')?.innerText.trim().replace(/\s+/g,'')
+   const place=placeName(row.querySelector('.place'))
    if(!place||place.length>100||stamps.map(v=>v[2]).join('')!==(!i?'発':i===rows.length-1?'着':'着発'))return
    places.push(place)
    parts.push(...stamps.map(m=>m[1]+' '+m[2]),place)
@@ -444,6 +449,7 @@
   return
  }
  document.documentElement.dataset.nagoyaSameTime='ready'
+ document.documentElement.dataset.nagoyaStationLabels='ready'
  if(supportsBackground)document.documentElement.dataset.nagoyaBackground='ready'
  document.documentElement.dataset.nagoyaNavitime='ready'
  document.documentElement.dataset.nagoyaBusLookup='ready'

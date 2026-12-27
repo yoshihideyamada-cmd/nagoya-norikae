@@ -3,7 +3,7 @@ import {nearby,navitimeURL,japanNow,transportOptions} from './search.js'
 import {places,suggest,norm,distance,busEligible,busCandidates,busArrival,busKey} from './places.js'
 import {localRoutes,transferStation} from './local-routes.js'
 import {network,choices} from './lines.js'
-import {parseItinerary,arrivalMinutes} from './itinerary.js'
+import {parseItinerary,arrivalMinutes,webStationLabel} from './itinerary.js'
 import {exitLabel,subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,terminalStand,transferReason,exitGate,gateApproach,subwayExitWay,walkingStart} from './guide.js'
 import {railGuide,trainBand} from './positions.js'
 import {underground,indoorExitRoute} from './underground.js'
@@ -1941,7 +1941,7 @@ function returnCandidates(){
   const route=parseItinerary(item.text,local)
   // 発着時刻だけが同一の別経路、途中駅を読み落とした経路を混ぜない。
   if(!route.nodes||route.nodes.length<2||route.nodes.length!==item.places.length||
-     !route.nodes.every((n,i)=>typeof item.places[i]==='string'&&n.label?.normalize('NFKC')===item.places[i].normalize('NFKC'))||
+     !route.nodes.every((n,i)=>typeof item.places[i]==='string'&&n.label?.normalize('NFKC')===webStationLabel(item.places[i]).normalize('NFKC'))||
      !route.hasRide&&!route.nodes.slice(0,-1).every(isWalkingLeg)||
      !sameEndpoint(nodes[0].station,route.nodes[0])||!sameEndpoint(nodes.at(-1).station,route.nodes.at(-1)))continue
   const s=routeSummary(route)
