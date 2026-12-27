@@ -23,7 +23,7 @@ function svg(tag,attrs,text){
 export function floorMap(p,base='./'){
  if(p.area)return areaMap(p)
  const {points,h=210,w=340}=p
- const map=svg('svg',{viewBox:p.focus?.join(' ')||'0 0 '+w+' '+h,class:'concourse',role:'img','data-view':p.order?'order':p.sequence?'sequence':p.orientation?'orientation':'plan',
+ const map=svg('svg',{viewBox:p.focus?.join(' ')||'0 0 '+w+' '+h,class:'concourse',role:'img','data-view':p.schematic?'schematic':p.order?'order':p.sequence?'sequence':p.orientation?'orientation':'plan',
   'aria-label':p.floor+'　'+p.start+'から'+p.end+'へ。'+p.title+(p.hint?'。'+p.hint:'')})
  const add=(...nodes)=>map.append(...nodes)
  const rect=(x,y,width,height,fill,rx=3,stroke='none')=>add(svg('rect',{x,y,width,height,rx,fill,stroke}))
@@ -79,10 +79,14 @@ export function floorMap(p,base='./'){
   trace(points)
  }else if(p.orientation){
   // 位置の引き出し矢印は徒歩経路の青線と異なる見た目にする。始点や経路属性を付けない。
-  const [[x,y],[a,b]]=points,dx=Math.sign(a-x)
-  add(svg('path',{transform:'translate('+a+' '+b+') scale('+dx+' 1)',
-   d:'M-14 0 -25 -9 -25 -4 -36 -4 -36 4 -25 4 -25 9 Z',
-   stroke:'#fff','stroke-width':2,fill:'#24394c','data-pointer':'location'}))
+  const targets=p.equipmentPointers?marks:[points[1]]
+  for(const [a,b] of targets){
+   // 番線が未確定なら、案内対象の各ホーム上で設備の位置を指す。
+   const dx=p.equipmentPointers?(a<72||a>=171&&a<268?-1:1):Math.sign(a-points[0][0])
+   add(svg('path',{transform:'translate('+a+' '+b+') scale('+dx+' 1)',
+    d:'M-14 0 -25 -9 -25 -4 -36 -4 -36 4 -25 4 -25 9 Z',
+    stroke:'#fff','stroke-width':2,fill:'#24394c','data-pointer':'location'}))
+  }
  }else trace(points)
  for(const pt of p.orientation?[]:[points[0],points.at(-1)]){
   if(marks.some(m=>same(m,pt)))continue
@@ -90,7 +94,7 @@ export function floorMap(p,base='./'){
   add(svg('circle',{cx,cy,r:7*u,fill:pt===points[0]?'#fff':'#ffcb00',stroke:blue,'stroke-width':3*u}))
  }
  for(const [x,y,type,step] of marks){
-  const pt=[x,y],atStart=same(pt,points[0]),atEnd=same(pt,points.at(-1))
+  const pt=[x,y],atStart=same(pt,points[0]),atEnd=p.equipmentPointers||same(pt,points.at(-1))
   rect(x-11,y-11,22,22,atEnd?'#ffd324':atStart?blue:'#3b5266',4,atEnd?blue:'#fff')
   add(svg('path',{d:pictograms[type],stroke:atEnd?ink:'white','stroke-width':1.95,fill:'none',
    transform:'translate('+(x-12)+' '+(y-12)+')'+((step||p.step)==='down'&&type==='stairs'?' rotate(180 12 12)':'')}))

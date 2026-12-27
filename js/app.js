@@ -2,7 +2,7 @@ import {personalPlaces,modes} from './personal.js'
 import {nearby,navitimeURL,japanNow,transportOptions} from './search.js'
 import {places,suggest,norm,distance,busEligible,busCandidates,busArrival,busKey} from './places.js'
 import {localRoutes} from './local-routes.js'
-import {journeyNodes,busOptions,cityBusPlatform} from './local-journey.js'
+import {journeyNodes,busOptions,cityBusPlatform,nearbyRailOptions} from './local-journey.js'
 import {subwayDepartures} from './subway-schedule.js'
 import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes,webStationLabel} from './itinerary.js'
@@ -1688,22 +1688,23 @@ function showFloor(p){
  controls.append(less,more)
  resize(0)
  dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),
-  el('strong',p.floor+'　'+floorPair(p),'floorCaption'),viewport,el('span',p.title+(p.hint?' '+p.hint:''),'floorCaption floorDetail'),controls)
+  el('strong',p.floor+(p.schematic?'・模式図':'')+'　'+floorPair(p),'floorCaption'),viewport,el('span',[p.caution,p.title,p.hint].filter(Boolean).join(' '),'floorCaption floorDetail'),controls)
  dialog.showModal()
 }
 function drawFloors(box,maps){
  if(!maps.length)return
  const stack=el('div',null,'floorStack')
  for(const [i,p] of maps.entries()){
+  if(p.caution)stack.append(el('p',p.caution,'liftCaution'))
   if(p.alternative)stack.append(el('strong',p.alternative,'platformCase'))
   else if(i)stack.append(el('div',floorChange(maps[i-1],p),'floorLink'))
   if(p.sequence&&!maps[i-1]?.sequence&&!p.alternative)stack.append(el('small','構内の順路','sequenceLabel'))
   const preview=button(null,()=>showFloor(p),'concoursePreview')
   preview.setAttribute('aria-label',p.floor+' '+floorPair(p)+'の地図を拡大')
   const head=el('span',null,'floorHeader')
-  head.append(el('strong',p.floor,'floorBadge'),el('span',floorPair(p),'floorPair'),el('span','拡大','floorExpand'))
+  head.append(el('strong',p.floor+(p.schematic?'・模式図':''),'floorBadge'),el('span',floorPair(p),'floorPair'),el('span','拡大','floorExpand'))
   preview.append(head,floorMap(p,assetBase))
-  if(!p.sequence&&!p.order&&!p.locationOnly)preview.append(el('strong',p.title,'floorCaption'))
+  if(!p.sequence&&!p.order&&!p.locationOnly&&p.title!==p.link&&p.title!==floorPair(p))preview.append(el('strong',p.title,'floorCaption'))
   if(p.hint)preview.append(el('small',p.hint,'floorHint'))
   stack.append(preview)
  }
@@ -2012,7 +2013,7 @@ function render(focus=false){
   if(platformLabel)meta.append(platformLabel)
   box.append(meta,el('small',r.from.name+'駅で乗る'))
   if(n.time)box.append(el('small',n.time+'発'))
-  else if(n.local&&r.op==='地下鉄'){
+  else if(n.local&&r.op==='地下鉄'&&!isWalkingLeg(nodes[0])&&!isWalkingLeg(nodes.at(-2))){
    const dep=el('span',null,'localDepartures')
    box.append(dep)
    departureLabel(r,searchOptions(),new Date(stamp.date+'T'+stamp.time+':00+09:00'),dep)
@@ -2056,7 +2057,7 @@ function render(focus=false){
   const floors=route?[]:exitPlans(arriving,previewExit||info,lift,stationAreas,guide,railExits,connection)
   const platformPlan=floors[0]?.area&&!north&&platformExit(r,info,platform,approach)
   if(platformPlan)floors.unshift(platformPlan)
-  const mapped=platformPlan||floors[0]?.order||floors[0]?.sequence||floors.length>1&&!floors[0].area&&!/改札/.test(floors[0].start)
+  const mapped=platformPlan||floors[0]?.schematic||floors[0]?.order||floors[0]?.sequence||floors.length>1&&!floors[0].area&&!/改札/.test(floors[0].start)
   // 分岐や階段までの実際の動線を描く場合は、車両位置から推測した左右を重ねない。
   if(approach&&!floors[0]?.gatePlan){
    const row=timeline(box,'walk')
@@ -2290,14 +2291,14 @@ function departureLabel(ride,conditions,now,element){
 function busReference(times){
  return '参考　市バスの発車時刻 '+times.join('・')+'（鉄道との接続は未確認）'
 }
-function railLines(choice,rides,conditions,now){
+function railLines(choice,rides,conditions,now,showTimes=true){
  for(const r of rides){
   const badge=el('span',r.ring?r.label:r.symbol?r.line:r.op+' '+r.line,'badge')
   badge.setAttribute('data-line',r.symbol||r.op)
   const row=el('span',null,'journeyLines')
   row.append(badge,el('span',r.from.name+' → '+r.to.name))
   choice.append(row)
-  if(r.op==='地下鉄'){
+  if(showTimes&&r.op==='地下鉄'){
    const line=el('span',null,'journeySchedule')
    choice.append(line)
    departureLabel(r,conditions,now,line)
@@ -2325,6 +2326,7 @@ async function showLocalOptions(fallback){
  clearNavitimeReturn()
  const token=localSearch={},conditions=searchOptions(),now=new Date()
  const routes=localRoutes(net,from,to,conditions)
+ const nearbyRail=nearbyRailOptions(net,from,to,conditions)
  const select=journey=>button(null,()=>{
   if(token!==localSearch)return
   picker.close()
@@ -2334,7 +2336,7 @@ async function showLocalOptions(fallback){
   pasted=true
   nodes=journeyNodes(net,from,to,journey)
   retryInTab=false
-  $('status').textContent=journey.hub?'鉄道と市バスの接続時刻は未確認です。':
+  $('status').textContent=journey.walkFrom||journey.walkTo?'徒歩と鉄道の経路です。発着時刻は未計算です。':journey.hub?'鉄道と市バスの接続時刻は未確認です。':
    journey.rides?'鉄道の乗り換え案内。発車時刻は駅ごとの目安です。':'名古屋市バスの時刻表で案内します。'
   draw(true)
  },'journeyChoice')
@@ -2345,7 +2347,7 @@ async function showLocalOptions(fallback){
  $('routeInfo').textContent=(fallback?'NAVITIMEから受信できず、アプリ内で検索しました。':'')+
   (routes.length?(['arrival','nowArrival'].includes(conditions.mode)?'鉄道は到着時刻を逆算できません。':
    routes.some(rr=>rr.some(r=>r.symbol))?'地下鉄は駅ごとの発車時刻です。乗り継ぎは未計算です。':'')+
-   ((routes.some(rr=>rr.some(r=>!r.symbol)))?'名鉄・JR・近鉄は経路のみです。':''):'市バスは直通・乗換1回に対応しています。')
+   ((routes.some(rr=>rr.some(r=>!r.symbol)))?'名鉄・JR・近鉄は経路のみです。':''):nearbyRail.length?'近くの駅を使う経路です。発着時刻は含みません。':'市バスは直通・乗換1回に対応しています。')
  $('routeUpdate').hidden=!fallback||supportsRules(document.documentElement?.dataset)
  $('routeUpdate').textContent='スクリプトを更新'
  list.replaceChildren(...routes.map(rides=>{
@@ -2354,6 +2356,25 @@ async function showLocalOptions(fallback){
   railLines(choice,rides,conditions,now)
   return choice
  }))
+ for(const journey of nearbyRail){
+  const {rides,walkFrom,walkTo}=journey
+  const choice=select(journey)
+  choice.append(el('strong','徒歩＋鉄道　'+(rides.length>1?rides.slice(1).map(r=>r.from.name).join('・')+'で乗換':'乗換なし')))
+  function connection(text,a,b){
+   const row=el('span',null,'journeyLines')
+   row.append(el('span',text))
+   if(a&&b)row.append(el('span','直線 約'+Math.max(10,Math.round(distance(a,b)/10)*10)+'m','walkRange'))
+   choice.append(row)
+  }
+  if(walkFrom)connection(from.name+'バス停 → 徒歩で'+walkFrom.name+'駅へ',from,walkFrom)
+  railLines(choice,rides,conditions,now,false)
+  if(walkTo){
+   const goal=destination&&!destination.bus?destination:to
+   connection(walkTo.name+'駅 → 徒歩で'+(goal===to?to.name+'バス停':goal.facility||goal.name)+'へ',
+    walkTo,goal===to?to:null)
+  }
+  list.append(choice)
+ }
  $('reopenChoices').hidden=false
  $('reopenChoices').textContent='経路を選び直す'
  $('reopenChoices').onclick=()=>picker.showModal()
@@ -2390,7 +2411,7 @@ async function showLocalOptions(fallback){
    list.append(choice)
   }
  }
- if(!routes.length&&!found.routes.length&&!found.connections.length){
+ if(!routes.length&&!nearbyRail.length&&!found.routes.length&&!found.connections.length){
   message.hidden=false
   message.textContent=({date:'市バスの時刻表は'+data?.start+'〜'+data?.end+'に対応しています。',
    disabled:'検索条件で「路線バス」をオンにしてください。',fetch:'市バスの時刻表を読み込めませんでした。',

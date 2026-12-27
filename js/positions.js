@@ -24,7 +24,9 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
  }
  const single=names.size===1?[...names][0]:undefined
  function select(x){
-  const gate=gateName(x?.way?.gate||x?.gate)
+  const expressExit=ride.op==='JR'&&ride.to.name==='名古屋'&&/新幹線/.test(ride.name||ride.line)&&
+   !x?.way&&['太閤通口','桜通口'].includes(x?.label)
+  const gate=expressExit?'新幹線北口':gateName(x?.way?.gate||x?.gate)
   const steps=gate?[gate+'を出る']:[]
   const approach=lift&&x?.origin?.liftApproach||x?.origin?.approach
   if(x?.outside&&approach)steps.push(approach)
@@ -43,10 +45,17 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
   const pos=spot?.pos
   const guided=spot?.out&&(spot.step||spot.out==='level')
   if(!boardingGate&&!next&&!guided)return result
-  const ev=lift&&!['名鉄名古屋北','金山名鉄'].includes(way.start)?closest(entry.elevators||[],pos):undefined
+  // 駅のEVが別の改札にしか通じない場合は、選択した改札側の設備を優先。
+  const otherGate={
+   'JR:千種':'地下改札口','JR:大曽根':'南改札','JR:裾野':'東口',
+   '名鉄:名鉄名古屋':'北改札','名鉄:上小田井':'北改札口','名鉄:東岡崎':'中央改札口'
+  }[ride.op+':'+ride.to.name]
+  const ev=lift&&!(otherGate&&otherGate===boardingGate)&&!['名鉄名古屋北','金山名鉄'].includes(way.start)?
+   closest(entry.elevators||[],pos):undefined
   if((ev??pos)==null)return result
   const prefix=['osm','figure'].includes(entry.src)?'おおよそ・':''
   const board={text:prefix+position(ev??pos),liftNote:ev!=null?'エレベーターの近く':''}
+  if(ev!=null)board.landing=ev
   if(!next&&guided&&ev==null)Object.assign(board,{spot,doorSide:entry.doorSide})
   return {...result,board}
  }
@@ -79,6 +88,10 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
    choices.push({...x,m:distance(x.origin,target)})
   }
   choices.sort((a,b)=>a.m-b.m)
+ }
+ // EV優先の既定値は地上まで行ける南口。北口を明示した場合も徒歩の起点を勝手に変えない。
+ if(lift&&ride.op==='JR'&&ride.to.name==='富士'){
+  for(const x of choices)if(x.label==='南口')x.lift=true
  }
  const accessible=lift&&choices.some(x=>x.lift===true)
  const specific=target.mallExit&&choices.find(x=>x.mallExit===target.mallExit)

@@ -404,6 +404,7 @@ summary,.check{padding:12px 8px}
 .journeyFacts{font-size:.92rem;font-weight:600;color:var(--muted);gap:14px}
 .journeyVia{font-size:.95rem;font-weight:700}
 .journeyLines{font-size:.82rem;font-weight:500}
+.journeyLines .walkRange{white-space:nowrap;color:var(--muted);font-size:.8rem}
 .journeyLines [data-service]{display:inline-flex;align-items:center;gap:5px}
 .journeyLines [data-service]:before{content:'';width:5px;height:1em;border-radius:4px;background:var(--rail-color,var(--muted));flex:none}
 [data-service="名鉄"]{--rail-color:#dc3545}

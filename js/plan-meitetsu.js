@@ -767,3 +767,80 @@ export function meitetsuInterchange(ride,next,lift=false){
  }
  return out.length?out:undefined
 }
+
+// バリアフリールート。名鉄の駅別案内図のEV、改札口と地上側の接続をなぞる。
+// ホームのEVと上下階の出入口は別の座標。階段用の経路は流用しない。
+const bridgeEV={
+ 神宮前:{x:[247,247],land:[[282,54],[282,168]],bend:244,gate:[111,119],hall:60,
+  exit:[[60,29],[60,221]],features:[[208,167,'wc'],[150,77,'info']],landmark:['μPLAT側','あつたnagAya側']},
+ 西春:{x:[190,194],land:[[234,72],[234,175]],bend:234,gate:[135,110],hall:79,
+  exit:[[135,24],[29,219]],features:[[275,187,'wc'],[164,67,'info']],landmark:['西口','東口・ヨシヅヤ側']},
+ 知多半田:{x:[146,235],land:[[218,69],[278,170]],bend:241,gate:[141,115],hall:69,
+  exit:[[139,25],[43,222]],features:[[186,160,'wc'],[158,65,'info']],landmark:['東口','西口']}
+}
+function overheadLift(ride,info,nums,v){
+ const f=overhead[ride.to.name],i=approach(ride,nums,f.from,f.group)
+ const side=okSide(gateName(info),...f.edges)
+ if(i<0||side<0)return
+ const start=f.group[i].join('・')+'番ホーム',link=f.group[i].join('・')+'番側のEV'
+ const x=v.x[i]
+ const p=island('1F',start,link,'ホームのEVで'+f.floor+'の改札階へ',f.left,f.right,x,x>160?85:255,'lift')
+ if(ride.to.name==='知多半田'&&i)p.tracks.shift()
+ const [sx,sy]=v.land[i],[gx,gy]=v.gate,[ex,ey]=v.exit[side]
+ const points=[[sx,sy],[v.bend,sy],[v.bend,gy],[gx,gy],[v.hall,gy],[v.hall,ey],[ex,ey]]
+  .filter(([a,b],k,z)=>!k||a!==z[k-1][0]||b!==z[k-1][1])
+ const title='改札を出て'+(side?'左':'右')+'へ。'+v.landmark[side]+'のEVで地上へ'
+ const out=card(f.floor,250,link,f.edges[side]+'口のEV',title,points,
+  [paid(gx,39,311-gx,161),hall(v.hall-18,12,36,226),hall(v.hall,gy-18,gx-v.hall,36),
+   ...v.exit.map(([a,b])=>hall(Math.min(v.hall,a)-17,b-17,Math.abs(a-v.hall)+34,34))],
+  [[gx,gy,'gate'],...v.features,...[...v.land,...v.exit].map(pt=>[...pt,'lift'])],
+  [[gx,gy+25,'改札口',12],[v.exit[0][0]+72,24,v.landmark[0],12],[v.exit[1][0]+92,222,v.landmark[1],12]])
+ if(ride.to.name==='知多半田')out.hint='クラシティ半田への連絡通路は改札の外にあります。'
+ return [p,out]
+}
+
+export function meitetsuLiftPlans(ride,info,lift){
+ if(!lift||ride.op!=='名鉄'||info.estimated||info.way?.path?.length)return
+ const name=ride.to.name,label=gateName(info)
+ const raw=String(ride.arrivalPlatform||'').normalize('NFKC')
+ if(raw&&!/^\d+(?:・\d+)*番(?:線|ホーム|のりば)$/.test(raw))return
+ const nums=raw.match(/\d+/g)?.map(Number)||[]
+ if(Object.hasOwn(bridgeEV,name))return overheadLift(ride,info,nums,bridgeEV[name])
+ if(name==='津島'&&nums.every(n=>[1,2].includes(n))){
+  return [island('2F','1・2番ホーム','ホームのEV','両側の階段の間にあるEVで1階へ','弥富側','名古屋側',146,253,'lift',[[85,'stairs'],[231,'stairs']],'down'),
+   card('1F',196,'ホームのEV',label,'トイレ前から改札口へ。外に出ると駅前広場',
+   [[130,142],[177,142],[177,81],[177,32]],
+   [paid(51,81,238,84),hall(68,9,218,72)],
+   [[130,142,'lift'],[177,81,'gate'],[130,112,'wc'],[235,81,'info'],[104,33,'shop']],
+   [[179,58,'駅前広場'],[112,81,'改札口'],[235,56,'券売機',11],[85,112,'トイレ',11]])]
+ }
+ if(name==='東岡崎'&&label==='東改札口'){
+  const i=approach(ride,nums,[['岡崎公園前'],['男川']],[[3,4],[1,2]])
+  if(i<0)return
+  const link=(i?'1・2':'3・4')+'番側のEV'
+  const p=island('1F',i?'1・2番ホーム':'3・4番ホーム',link,'豊橋寄りのEVで3階の東改札口へ','名古屋側','豊橋側',244,109,'lift')
+  const y=i?149:42
+  return [p,card('3F',200,link,'東改札口','東改札口を出てペデストリアンデッキへ',
+   [[69,y],[69,96],[189,96],[262,96]],
+   [paid(41,16,148,161),hall(189,13,115,173)],
+   [[69,42,'lift'],[69,149,'lift'],[189,96,'gate'],[131,149,'wc'],[189,48,'info']],
+   [[125,42,'3・4番側',11],[69,176,'1・2番側',11],[186,123,'東改札口'],[256,69,'デッキへ',11]])]
+ }
+ if(name==='豊田市'){
+  const i=approach(ride,nums,[['梅坪'],['上挙母']],[[2,3],[1]]),side=okSide(label,'東','西')
+  if(i<0||side<0)return
+  const link=i?'EV（E）':'EV（B）'
+  const p=island('3F',i?'1番ホーム':'2・3番ホーム',link,'ホーム中央の'+link+'で中2階へ','梅坪側','知立側',171,258,'lift',[[108,'stairs'],[231,'stairs']],'down')
+  if(i)p.tracks.pop()
+  const y=i?163:77
+  const entry=card('中2階',264,link,side?'EV（K）':'EV（I）',side?'改札を出て右へ。EV（K）で2階の西口デッキへ':'改札を出て左。EV（I）で1階東口へ',
+   [[86,y],[133,y],[133,119],[183,119],[239,119],[239,side?229:29],[177,side?229:29]],
+   [paid(22,54,161,133),hall(183,103,60,32),hall(221,13,36,234),hall(156,12,98,34),hall(156,212,98,34)],
+   [[86,77,'lift'],[86,163,'lift'],[183,119,'gate'],[177,29,'lift'],[177,229,'lift'],[106,205,'wc']],
+   [[54,77,'B'],[54,163,'E'],[180,95,'改札口'],[109,28,'東口 I'],[114,230,'西口 K'],[286,175,'μPLAT',11]])
+  if(!side)return [p,entry]
+  return [p,entry,card('2F',188,'EV（K）','西口のEV（J）','デッキで国道155号を渡り、EV（J）で1階へ',
+   [[264,47],[264,96],[71,96],[71,140]],[hall(48,75,239,42),hall(243,23,44,82),hall(48,94,46,68)],
+   [[264,47,'lift'],[71,140,'lift']],[[204,46,'K・駅側'],[137,140,'J・西口側'],[160,67,'国道155号',11]])]
+ }
+}

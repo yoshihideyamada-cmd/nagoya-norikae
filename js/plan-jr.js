@@ -387,7 +387,10 @@ function lineSpecific(ride){
 }
 
 export function jrPlans(ride,info,lift,areas,rail){
- if(ride?.op!=='JR'||!ride.to?.name||!info||lift||info.way?.path?.length||info.board?.liftNote)return
+ if(ride?.op!=='JR'||!ride.to?.name||!info||info.way?.path?.length)return
+ if(ride.to.name==='朝日')return asahi(ride,info,lift)
+ if(ride.to.name==='新居町'&&(info.label||info.way?.gate)==='北口改札口')return araimachiNorth(ride,info,lift)
+ if(lift||info.board?.liftNote)return
  const name=ride.to.name
  if(name==='三河安城'&&/新幹線/.test(ride.name||ride.line))return
  if(Object.hasOwn(decks,name))return bridgeStation(ride,info,decks[name])
@@ -758,4 +761,59 @@ export function jrCrossings(cards,ride,info,lift){
   if(name==='新堂')return shindo(label==='南口')
   return crossingHall(name,layout,name==='長森'&&label==='北口')
  })
+}
+
+// 朝日はホーム同士が改札内でつながっていない。階段下が徒歩経路の起点。
+function asahi(ride,info,lift){
+ const east=info.label==='東側の階段下'
+ if(!east&&info.label!=='西側の階段下')return
+ const n=east?1:2,side=east?'東側':'西側',start=n+'番ホーム'
+ if(ride.arrivalPlatform&&Number(String(ride.arrivalPlatform).normalize('NFKC').match(/\d+/)?.[0])!==n)return
+ const y=east?57:142,outer=east?20:179
+ return [{floor:'ホーム階',start,end:'出口階段',h:203,link:'階段で地上へ下りる',
+  title:start+'のIC改札機を通って'+side+'の階段へ',
+  hint:'反対ホームへは地上の線路下の道を通ります。',
+  caution:lift?'出口は階段です。段差を避ける場合は駅に確認してください。':'',
+  areas:[[40,35,290,43,'platform'],[10,120,290,43,'platform'],[143,10,52,29,'hall'],[95,161,52,29,'hall']],
+  tracks:[[[12,92],[328,92]],[[12,107],[328,107]]],
+  labels:[[43,15,'← 桑名'],[281,182,'富田 →'],[254,57,'1番・亀山方面'],[223,142,'2番・名古屋方面'],[east?105:70,y+(east?-31:33),'IC改札',12],[east?224:181,outer,side+'出口',12]],
+  points:[[east?60:34,y],[east?169:121,y],[east?169:121,outer]],
+  marks:[[east?169:121,y,'gate'],[east?169:121,outer,'stairs','down']]},
+  {floor:'地上',h:132,start:'出口階段',end:info.label,title:side+'の道に出る',
+   areas:[[10,66,320,57,'outside'],[139,7,62,62,'hall']],
+   points:[[170,27],[170,94]],marks:[[170,27,'stairs','down'],[170,94,'exit']],
+   labels:[[85,27,start+'から'],[245,94,info.label]]}]
+}
+
+// 新居町の臨時北口。JR東海図の浜松側を左、北側を下にそろえる。
+function araimachiNorth(ride,info,lift){
+ if((info.label||info.way?.gate)!=='北口改札口')return
+ const nums=String(ride.arrivalPlatform||'').normalize('NFKC').match(/\d+/g)?.map(Number)||[]
+ if(nums.some(n=>n<1||n>3))return
+ const one=!nums.length||nums.includes(1),two=!nums.length||nums.some(n=>n>1)
+ const kind=lift?'lift':'stairs',device=lift?'EV':'階段'
+ const xs=lift?[193,129]:[193,193],pts=lift?[[[193,44],[162,44],[162,180],[220,180]],[[129,117],[162,117],[162,180],[220,180]]]:
+  [[[193,44],[162,44],[162,180],[117,213]],[[193,117],[162,117],[162,180],[117,213]]]
+ const marks=[],routes=[]
+ for(const i of [0,1])if(i?two:one){
+  marks.push([xs[i],i?117:44,kind])
+  routes.push(pts[i])
+ }
+ const x=lift?220:117
+ return [{floor:'ホーム階',start:one&&two?'降車ホーム':one?'1番ホーム':'2・3番ホーム',end:'跨線橋の'+device,
+  title:'「北口」の表示を確認して跨線橋へ',caution:'北口は臨時改札です。閉鎖時は南口を選んでください。',
+  h:179,areas:[[11,24,318,40,'platform'],[11,97,318,40,'platform']],
+  tracks:[74,87,148].map(y=>[[8,y],[332,y]]),
+  labels:[[52,12,'← 浜松',12],[281,12,'豊橋 →',12],[63,44,'1番'],[63,117,'2・3番'],[258,162,'北口側 ↓',12]],
+  equipmentPointers:true,orientation:true,marks,points:[[marks[0][0]+48,marks[0][1]],marks[0].slice(0,2)],link:device+'で跨線橋に上がる'},
+  {floor:'橋上',start:device+'の上',end:'北口側の'+device,h:244,
+   title:'南口と反対の北口側へ。突き当たりで'+(lift?'左のEVへ':'右の階段へ'),
+   areas:[[144,19,36,175,'paid'],[103,164,139,34,'paid']],
+   corridors:routes,points:routes[0],branches:routes.slice(1),marks:[...marks,[...routes[0].at(-1),kind,'down']],
+   labels:[[72,44,'1番から'],[261,117,'2・3番から'],[70,172,'北口側'],[263,219,device+'で下へ',12]],
+   link:device+'で北口へ下りる'},
+  {floor:'地上',start:device+'の下',end:'北口',title:'臨時改札を出て北口へ',
+   h:167,areas:[[39,9,219,80,'paid'],[39,89,219,67,'hall']],
+   points:[[x,37],[85,37],[85,90],[85,134]],marks:[[x,37,kind,'down'],[85,90,'gate'],[85,134,'exit']],
+   labels:[[201,90,'北口改札口'],[164,134,'北口']]}]
 }

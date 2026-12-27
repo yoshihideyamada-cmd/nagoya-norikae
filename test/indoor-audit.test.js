@@ -43,7 +43,7 @@ test('全駅で降車方向と選択できる出口を組み合わせ、位置�
      }
      assert.ok(!cards.some(m=>m.sequence),id)
      if(ride.symbol)assert.ok(!cards.some(m=>m.orientation),id)
-     if(!cards.some(m=>m.orientation))plans.add(station+'/'+sel.label)
+     if(!cards.some(m=>m.schematic||m.orientation&&!m.equipmentPointers))plans.add(station+'/'+sel.label)
      count++
      stations.add(station)
      exits.add(station+'/'+sel.label)

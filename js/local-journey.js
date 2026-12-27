@@ -1,6 +1,28 @@
 import {busJourneys,interchangePoints} from './bus-schedule.js'
 import {localRoutes,transferStation} from './local-routes.js'
-import {distance} from './places.js'
+import {distance,busKey} from './places.js'
+
+// バス停は指定したまま。徒歩圏に駅があれば、別候補として鉄道に接続する。
+// 駅名だけでは結び付けず、乗る路線が決まった後も実際の駅までの距離を確かめる。
+export function nearbyRailOptions(net,from,to,options={}){
+ if(!from.bus&&!to.bus)return []
+ const limit=300
+ function nearest(stop){
+  if(!stop.bus)return stop
+  const key=busKey(stop.name).replace(/駅(?:前|東口|西口|南口|北口)?$/,'')
+  const nearby=net.stations.filter(s=>distance(s,stop)<=limit).sort((a,b)=>distance(a,stop)-distance(b,stop))
+  return nearby.find(s=>busKey(s.name)===key)||nearby[0]
+ }
+ const a=nearest(from),b=nearest(to)
+ if(!a||!b)return []
+ const station=p=>net.stations.find(s=>s.name===p.name&&s.lat===p.lat&&s.lon===p.lon)
+ return localRoutes(net,a,b,options).flatMap(rides=>{
+  const walkFrom=from.bus?station(rides[0].from):undefined
+  const walkTo=to.bus?station(rides.at(-1).to):undefined
+  if(from.bus&&(!walkFrom||distance(from,walkFrom)>limit)||to.bus&&(!walkTo||distance(to,walkTo)>limit))return []
+  return [{rides,walkFrom,walkTo}]
+ })
+}
 
 // 鉄道の発着時刻との接続を保証しない。混合候補の時刻は市バス区間の参考として分ける。
 export function busOptions(net,data,from,to,options,now){
@@ -36,9 +58,14 @@ export function busOptions(net,data,from,to,options,now){
 
 export const cityBusPlatform=l=>l.platform?l.platform+'番のりば':''
 
-export function journeyNodes(net,from,to,{rides=[],legs=[],hub,first=false,times}){
- const rail=rides.map((r,i)=>({station:i?transferStation(net,rides[i-1]):first?hub:from,lineId:r.id,local:true}))
- if(rides.length)rail.push({station:hub&&!first?hub:to})
+export function journeyNodes(net,from,to,{rides=[],legs=[],hub,first=false,times,walkFrom,walkTo}){
+ const rail=rides.map((r,i)=>({station:i?transferStation(net,rides[i-1]):first?hub:walkFrom||from,lineId:r.id,local:true}))
+ if(rides.length)rail.push({station:hub&&!first?hub:walkTo||to})
+ if(walkFrom)rail.unshift({station:from,raw:'徒歩',local:true})
+ if(walkTo){
+  rail.at(-1).raw='徒歩'
+  rail.push({station:to,local:true})
+ }
  const bus=legs.map((l,i)=>{
   const terminal=l.from.name==='名古屋駅'&&+l.platform>=1&&+l.platform<=12?
    net.terminals.find(t=>t.name==='名古屋駅 市バスターミナル'):undefined

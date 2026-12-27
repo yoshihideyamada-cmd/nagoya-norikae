@@ -1530,4 +1530,22 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  $('restart').click()
  assert.equal(location.hash,'')
  assert.equal(store.get('nagoya-last'),previousTrip)
+
+ // 市バス時刻表の対象外でも、選択したバス停は残して駅までの徒歩を案内する。
+ noBus=offline=false
+ store.delete('nagoya-last')
+ await import('../js/app.js?nearbyRail')
+ for(const [input,box,name] of [['from','departure','聚楽園駅前'],['to','arrival','名古屋城']]){
+  $(input).value=name
+  $(input).oninput()
+  $(box).firstChild.children[1].firstChild.click()
+ }
+ await $('railOnly').click()
+ assert.equal($('routePicker').open,true)
+ const routeChoice=$('routeList').firstChild
+ assert.match(routeChoice.text,/徒歩＋鉄道.*金山で乗換.*聚楽園駅前バス停.*徒歩で聚楽園駅.*聚楽園 → 金山.*金山 → 名古屋城/)
+ assert.doesNotMatch(routeChoice.text,/\d+:\d+|最速/)
+ routeChoice.click()
+ assert.match(result.text,/聚楽園駅前から聚楽園まで徒歩.*聚楽園駅で乗る.*金山で降りる.*金山駅で乗る.*名古屋城で降りる/s)
+ assert.doesNotMatch(result.text,/検索時刻を基準|乗り継ぎは未計算/)
 })

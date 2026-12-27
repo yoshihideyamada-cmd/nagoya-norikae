@@ -145,32 +145,6 @@ function orderCard(order,extra={}){
   orientation:true,marks:order.map((row,i)=>[...points[i],row[2]]),...extra}
 }
 const platformName=ride=>/^\d+(?:・\d+)*番(?:ホーム|線|のりば)$/.test(String(ride.arrivalPlatform||'').normalize('NFKC'))?ride.arrivalPlatform:'ホーム'
-export function railOrder(cards,ride,lift){
- const maps=[]
- for(let i=0;i<cards.length;){
-  const first=cards[i++]
-  if(!first.sequence){maps.push(first);continue}
-  const part=[first]
-  while(cards[i]?.sequence&&!cards[i].alternative)part.push(cards[i++])
-  const order=[]
-  for(const p of part)for(const label of p.stops){
-   const name=label==='ホーム'&&!order.length?platformName(ride):label
-   const prev=order.at(-1)?.[0]
-   const action=prev&&prev!==p.floor?change(prev,p.floor):''
-   order.push([p.floor,name,/駅の[東西南北]側/.test(name)?'exit':sign(label),action])
-  }
-  // 確認済みの平面図との接続。単独の設備にも直前または直後の接続先を添える。
-  if(order.length===1){
-   if(first.link)order.push(['次の階',first.link,'walk'])
-   else order.unshift(['直前',maps.at(-1)?.end||first.labels[0][2],'walk'])
-  }
-  const note=lift&&!order.some(row=>row[2]==='lift')?'段差を避ける経路は駅で確認してください。':''
-  maps.push(orderCard(order,{alternative:first.alternative,link:part.at(-1).link,
-   hint:[first.hint,note].filter(Boolean).join(' ')}))
- }
- return maps
-}
-
 export function transferOrder(ride,info,next,same){
  const name=next.line||next.name||(next.op?next.op+'線':'次のホーム')
  const order=[['降車',platformName(ride),'train']]
