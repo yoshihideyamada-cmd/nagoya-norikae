@@ -1,4 +1,5 @@
 import {session,outside,bindSearch} from './google.js'
+import {mapInput} from './map-input.js'
 import {suggest} from './places.js'
 import {nearby} from './search.js'
 
@@ -248,9 +249,17 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
    return
   }
   field.reset()
-  search(input.value.trim(),false)
+  search(input.value.trim(),false,false,true)
  }
- function search(q,composing,retry=false){
+ function search(raw,composing,retry=false,submitted=false){
+  const {query:q}=mapInput(raw)
+  if(raw&&!q){
+   request?.abort()
+   lookup.reset()
+   list.replaceChildren()
+   status.textContent='リンクの代わりに、施設名か住所を入力してください。'
+   return
+  }
   request?.abort()
   status.textContent=retry?'番地が見つからないので、近い場所を選んでください':''
   const local=suggest(groups,q,6)
@@ -274,7 +283,7 @@ export function personalPlaces({$,button,client,net,groups,favorites,restore,rem
     credit.textContent='Google Maps'
     list.append(credit,...items.map(g=>button(g.name+' '+g.address,()=>choose(g))))
    }
-  },{town:retry})
+  },{town:retry,submitted,hasLocal:!!local.length})
  }
  $('placeGPS').onclick=()=>{
   cancel()

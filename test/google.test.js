@@ -218,7 +218,11 @@ test('変換中・住所・駅名は送らず、350msで候補を取得し同じ
  assert(!JSON.stringify([place,calls.map(c=>c.url)]).includes('personal'))
  for(let i=0;i<9;i++){run('平和'+i);t.mock.timers.tick(350);await tick()}
  assert.equal(calls.length,9)
- assert.match(result.error,/上限/)
+ assert.match(result.error,/探す/)
+ s.search('平和ビル本館',groups,undefined,false,r=>result=r,{submitted:true})
+ t.mock.timers.tick(0);await tick()
+ assert.equal(result.items[0].placeId,'abc')
+ assert.equal(JSON.parse(calls[9].options.body).input,'平和ビル本館')
  assert(outside({lat:35,lon:136,address:'滋賀県大津市'}))
 })
 for(const status of [400,403,429])test(status+' とオフラインでは繰り返し送信しない',async t=>{
@@ -335,4 +339,90 @@ test('改行した最終区間の道路名と目的地の左右を保持し、�
  state.matrix={routes:[{distanceMeters:60,duration:'50s',legs:[{steps}]}]}
  const result=await googleClient().directions(points[0],points[0])
  assert.deepEqual(result.route.steps.map(s=>s.text),[first+'\n'+second])
+})
+
+test('地域外の候補しか出ないときだけ名古屋を補って検索し、選択時は同じ位置を使う',async t=>{
+ const state=mock(t),client=googleClient(),lookup=session(client)
+ await client.ready
+ t.mock.timers.enable({apis:['setTimeout']})
+ const tokyo={placePrediction:{placeId:'other',structuredFormat:{mainText:{text:'別支店'},secondaryText:{text:'東京都世田谷区'}}}}
+ state.matrix={suggestions:[tokyo]}
+ let rows
+ const run=(q,submitted=false)=>lookup.search(q,[],undefined,false,r=>rows=r,{submitted})
+ run('おみせ')
+ t.mock.timers.tick(350);await tick()
+ assert.equal(state.calls.length,1)
+ const shop={id:'shop_1',displayName:{text:'SHOP'},formattedAddress:'愛知県名古屋市中区錦',
+  location:{latitude:35.17,longitude:136.91}}
+ state.matrix={places:[shop,{...shop,id:'other',formattedAddress:'東京都渋谷区'},shop,null,{id:'abc'}]}
+ t.mock.timers.tick(400);await tick()
+ assert.equal(state.calls.length,2)
+ const extra=state.calls[1]
+ assert.match(extra.url,/:searchText$/)
+ assert.equal(JSON.parse(extra.options.body).textQuery,'名古屋 おみせ')
+ assert.equal(JSON.parse(extra.options.body).sessionToken,undefined)
+ assert.deepEqual(rows.items.map(g=>g.name),['SHOP'])
+ const {place}=await client.details(rows.items[0])
+ assert.deepEqual(place,{placeId:'shop_1',input:'おみせ',name:'SHOP',lat:35.17,lon:136.91,landmark:true})
+ run('おみせ',true);t.mock.timers.tick(0);await tick()
+ assert.equal(state.calls.length,2)
+ run('三重県の店舗',true);t.mock.timers.tick(0);await tick()
+ assert.equal(JSON.parse(state.calls.at(-1).options.body).textQuery,'三重県の店舗')
+})
+
+test('住所は行き先で入力しただけでは送らず、探すを押すと番地まで検索できる',async t=>{
+ const state=mock(t),client=googleClient(),lookup=session(client)
+ await client.ready
+ t.mock.timers.enable({apis:['setTimeout']})
+ const search=(q,submitted)=>lookup.search(q,[],undefined,false,()=>{},{submitted})
+ search('錦３丁目１４−２１',false)
+ t.mock.timers.tick(800);await tick()
+ assert.equal(state.calls.length,0)
+ search('錦３丁目１４−２１',true)
+ t.mock.timers.tick(0);await tick()
+ assert.equal(state.calls.length,1)
+ assert.match(state.calls[0].url,/:searchText$/)
+ assert.equal(JSON.parse(state.calls[0].options.body).textQuery,'名古屋 錦3丁目14-21')
+})
+
+test('施設の追加検索の応答が遅れても新しい検索に混ぜない。通常候補は重複させない',async t=>{
+ const pending=[],seen=[]
+ const item={name:'喫茶店',address:'愛知県',placeId:'a'}
+ const lookup=session({ready:Promise.resolve(),enabled:()=>true,unavailable:()=>null,
+  predict:async()=>({items:[item]}),
+  searchPlaces:(q,center,signal)=>new Promise(resolve=>pending.push({q,signal,resolve}))})
+ t.mock.timers.enable({apis:['setTimeout']})
+ const run=async q=>{
+  lookup.search(q,[],undefined,false,r=>seen.push(r.items),{submitted:true})
+  t.mock.timers.tick(0);await tick()
+ }
+ await run('珈琲')
+ await run('喫茶')
+ assert(pending[0].signal.aborted)
+ const next={name:'喫茶別館',placeId:'b'}
+ pending[1].resolve({items:[item,next]})
+ pending[0].resolve({items:[{name:'古い結果',placeId:'c'}]})
+ await tick()
+ assert.deepEqual(seen,[[item,next]])
+})
+
+test('追加検索のみ利用不可のときも、入力補完と選択は続けられる',async t=>{
+ const state=mock(t),client=googleClient()
+ state.statuses=[403,200,200]
+ assert.match((await client.searchPlaces('おみせ')).error,/追加検索/)
+ const result=await client.predict('おみせ')
+ assert.equal(result.items[0].placeId,'abc')
+ assert.equal((await client.details(result.items[0])).place.name,'平和ビル')
+})
+
+test('海外式の住所は日本語の順番で階数まで表示する。並びが曖昧な場合は元の表記を使う',async t=>{
+ const state=mock(t),client=googleClient()
+ const parts=['subpremise','premise','sublocality_level_4','sublocality_level_3','sublocality_level_2','sublocality_level_1','locality','administrative_area_level_1']
+ const addressComponents=['3F','６','５','１丁目','本町','中区','名古屋市','愛知県'].map((longText,i)=>({longText,types:[parts[i]]}))
+ const formattedAddress='3F, １丁目-５-６ 本町 中区 名古屋市 愛知県'
+ const shop={id:'place',displayName:{text:'店舗'},formattedAddress,addressComponents,location:{latitude:35.17,longitude:136.91}}
+ state.matrix={places:[shop,{...shop,id:'place2',addressComponents:[]}]}
+ const {items}=await client.searchPlaces('店舗')
+ assert.equal(items[0].address,'愛知県名古屋市中区本町1丁目5-6 3F')
+ assert.equal(items[1].address,formattedAddress)
 })

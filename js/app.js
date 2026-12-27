@@ -18,16 +18,31 @@ import {exitPlans} from './exit-plans.js'
 import {floorMap} from './floor-map.js'
 import {diagram,gateDiagram,walkingDiagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
-import {googleClient,session,outside,bindSearch} from './google.js'
+import {mapInput} from './map-input.js'
+import {googleClient,session,outside,bindSearch,addressInput} from './google.js'
 import {takeShare,shortcutURL} from './shortcut.js'
 import {readingRules,supportsRules,scriptUpdate} from './navitime-bridge.js'
 import {holdUpdate} from './update.js'
 
 // データ読み込み中も URL からすぐに消し、目的地の復元開始後に処理する。
-let pendingShare=takeShare(),ready=false
+function takeQuery(){
+ const hash=location.hash
+ if(!hash.startsWith('#q='))return
+ history.replaceState(history.state,'',location.href.split('#')[0])
+ if(hash.length>1800)return
+ const q=new URLSearchParams(hash.slice(1)).get('q')?.trim()
+ if(q&&q.length<=200&&!/[\x00-\x1f\x7f]/.test(q))return q
+}
+let pendingShare=takeShare(),pendingQuery=takeQuery(),ready=false
 const finishStartup=holdUpdate(()=>$('source').value||(!destination&&!activeSlot&&$('goal').value)||
  nodes.some(n=>n.name&&!n.station))
 window.addEventListener('hashchange',()=>{
+ const query=takeQuery()
+ if(query){
+  if(ready)return openQuery(query)
+  pendingQuery=query
+  return
+ }
  const text=takeShare()
  if(text===undefined)return
  if(ready)return receive(text)
@@ -648,7 +663,16 @@ async function chooseGoal(g,restoring=false){
  if(!restoring&&!showing)$('steps').scrollIntoView({block:'start'})
  if(registering){registering=false;$('register').click()}
 }
-function searchGoal(composing){
+function openQuery(query){
+ showing=pasted=opened=false
+ $('routePicker').close()
+ nodes=[{station:nodes[0].station},{}]
+ $('goal').value=query
+ goalField.reset()
+ searchGoal(false)
+ $('steps').scrollIntoView({block:'start'})
+}
+function searchGoal(composing,submitted=false){
  clearNavitimeReturn()
  cancelBus()
  extraStops=[]
@@ -666,11 +690,25 @@ function searchGoal(composing){
  detail=undefined
  destination=undefined
  $('notice').textContent=''
- const q=$('goal').value.trim(),list=$('suggestions'),status=$('searchStatus')
+ const raw=$('goal').value.trim(),list=$('suggestions'),status=$('searchStatus')
+ const {query:q,link}=mapInput(raw)
  const pick='行き先を選んでください'
  status.textContent=q?'探しています…':''
  layout()
  if(!q&&!pasted)$('status').textContent=''
+ if(raw&&!q){
+  lookup.reset()
+  list.replaceChildren()
+  status.textContent=link?'短いリンクだけでは場所が分かりません。地図を開いて、店名か住所を貼り付けてください。':'施設名か住所を入力してください。'
+  if(link){
+   const open=el('a','Google マップで開く')
+   open.href=link
+   open.target='_blank'
+   open.rel='noopener noreferrer'
+   list.append(open)
+  }
+  return
+ }
  const number=q.normalize('NFKC').toUpperCase().match(/^(\d+[A-Z]?)(?:番(?:出口)?|出口)?$/)?.[1]
  const station=nodes.at(-1).station
  const ride=number&&selected(nodes.length-2)
@@ -685,10 +723,24 @@ function searchGoal(composing){
  const local=suggest(number?groups:searchableGoals,q,/(地下街|ちかがい)$/.test(norm(q))?20:6)
  if(local.length)status.textContent=pick
  list.replaceChildren(...local.map(g=>button(g.bus?label(g):g.facility||g.name+(g.area||''),()=>chooseGoal(g))))
+ if(!submitted&&!composing&&addressInput(q)){
+  lookup.cancel()
+  status.textContent='「探す」を押すと、この住所をGoogleで検索します。'
+  return
+ }
  lookup.search(q,groups,undefined,composing,({items,error})=>{
   status.textContent=items.length||local.length?pick:error||'見つかりません。別の言葉で探してください'
-  if(items.length)list.append(el('small','Google Maps'),...items.map(g=>button(g.name+' '+g.address,()=>chooseGoal(g))))
- })
+  if(!items.length)return
+  list.append(el('small','Google Maps'))
+  for(const g of items){
+   const row=button(null,()=>chooseGoal(g),'placeResult')
+   const label=el('span')
+   label.append(el('strong',g.name))
+   if(g.address)label.append(el('small',g.address))
+   row.append(label)
+   list.append(row)
+  }
+ },{submitted,hasLocal:!!local.length})
 }
 const goalField=bindSearch($('goal'),searchGoal)
 $('findGoal').onclick=()=>{
@@ -698,7 +750,7 @@ $('findGoal').onclick=()=>{
   return
  }
  goalField.reset()
- searchGoal(false)
+ searchGoal(false,true)
  $('goal').blur?.()
 }
 $('goal').onkeydown=e=>{
@@ -966,7 +1018,7 @@ function expireAt(time){
  expiryTimer.unref?.()
 }
 function saveSearch(launch=false){
- if(!ready||detail)return
+ if(!ready||detail||pendingQuery)return
  const goal=storedGoal()
  if(!goal&&!nodes.some(n=>n.station||n.busFrom||isWalkingLeg(n)))return put('nagoya-last',null)
  const stations=nodes.map((n,i)=>{
@@ -2274,7 +2326,7 @@ $('paste').disabled=false
 $('status').textContent=''
 saved()
 drawGoalHistory()
-let last=(!pendingShare&&savedRequest()?.state)||get('nagoya-last')
+let last=pendingQuery?null:(!pendingShare&&savedRequest()?.state)||get('nagoya-last')
 if(last&&!(last.expires>Date.now())){
  put('nagoya-last',null)
  last=null
@@ -2360,6 +2412,9 @@ window.addEventListener('nagoya-navitime-no-result',()=>{
   else $('hint').textContent='経路を受信できませんでした。Web版で経路を選び直せます。'
  }
 })
-try{await receive(pendingShare)}finally{finishStartup()}
+try{
+ if(pendingQuery)openQuery(pendingQuery)
+ else await receive(pendingShare)
+}finally{pendingQuery=undefined;finishStartup()}
 pendingShare=undefined
 returnCandidates()

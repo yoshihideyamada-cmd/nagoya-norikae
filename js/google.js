@@ -16,9 +16,10 @@ function busPlace(p){
  const name=text.trim().replace(/(?:（バス停?）|\(バス停?\)|バス停)$/,'').trim()
  if(name)return {placeId:p.id,name,lat,lon,bus:true,count:null,operators:null}
 }
+export const addressInput=input=>/丁目|番地|\d+[-−ー]\d+|〒\d{3}/u.test(norm(input))
 export function eligible(input,groups,addresses=false){
  const q=norm(input),station=q.replace(/(?:駅|えき)$/,'')
- if([...q].length<2||/[市区郡町村]$/u.test(q)||!addresses&&/丁目|番地|\d+[-−ー]\d+/u.test(q))return false
+ if([...q].length<2||/[市区郡町村]$/u.test(q)||!addresses&&addressInput(q))return false
  return !groups.some(g=>g.stationKeys?.some(k=>k===q||k===station))
 }
 export function outside({lat,lon,address=''}){
@@ -26,6 +27,33 @@ export function outside({lat,lon,address=''}){
  if(pref)return !Object.values(prefectures).includes(pref)
  // 県名のない候補と履歴の再取得では、座標だけで明らかな範囲外を除く。
  return lat<33.7||lat>36.5||lon<135.8||lon>139.3
+}
+// 読みだけでは別の支店が優先される店名は、正式表記も検索語に使う。
+// 位置・営業情報などは固定せず、ほかの候補と同じ検索で取得する。
+function alternateName(input){
+ const name=norm(input).replace(/[・･]/g,'')
+ if(/^(?:名古屋|栄)?(?:しゅらすこ)?ぴっこべー?っ?ろ(?:名古屋店?|なごや|栄店?)?$/.test(name))
+  return 'CHURRASCO PICCO BELLO NAGOYA'
+}
+// 表示言語によっては、フロア・番地が先頭に来る。日本の住所で構成要素を
+// 確定できる場合だけ並び替え、不明な建物名や部屋番号は削らない。
+function addressLabel(place){
+ const raw=place.formattedAddress
+ if(!Array.isArray(place.addressComponents)||/^(?:〒|日本)/.test(raw))return raw
+ const parts=place.addressComponents
+ const part=key=>parts.find(c=>c?.types?.includes(key))?.longText
+ const pref=part('administrative_area_level_1'),city=part('locality')
+ if(!pref||!city||raw.indexOf(city)<0||raw.indexOf(pref)<raw.indexOf(city))return raw
+ const line=parts.filter(c=>c?.longText&&!c.types?.some(t=>t==='country'||t==='postal_code')).reverse()
+ if(line[0]?.longText!==pref||line[1]?.longText!==city)return raw
+ let address=''
+ for(const c of line){
+  const word=c.longText.replace(/[０-９]/g,n=>n.normalize('NFKC'))
+  if(c.types?.some(t=>t==='floor'||t==='subpremise')||c.types?.includes('premise')&&!/^\d+$/.test(word))address+=' '
+  else if(/\d$/.test(address)&&/^\d/.test(word))address+='-'
+  address+=word
+ }
+ return address
 }
 export function googleClient(){
  let shared='',blocked=false,usage
@@ -57,7 +85,7 @@ export function googleClient(){
   await ready
   secret=secret||key()
   if(signal?.aborted||!secret)return {}
-  const nearby=path===':searchNearby'
+  const nearby=path===':searchNearby',text=path===':searchText'
   const error=unavailable(!!body&&!nearby)
   if(error)return {error}
   if(body&&!nearby){usage.count++;save()}
@@ -67,7 +95,8 @@ export function googleClient(){
    const r=await fetch(base+path,{method:body?'POST':'GET',headers,body:JSON.stringify(body),
     cache:'no-store',redirect:'error',referrerPolicy:'strict-origin-when-cross-origin',
     signal:AbortSignal.any([AbortSignal.timeout(8000),...(signal?[signal]:[])])})
-   // バス停検索だけの失敗で、目的地検索まで止めない。
+   // 追加検索だけの失敗で、通常の候補や選択後の場所確認まで止めない。
+   if(text&&!r.ok)return {error:'施設の追加検索を利用できません。'}
    if(nearby&&!r.ok)return {}
    if([400,403].includes(r.status)){blocked=true;return {error:invalid}}
    if(r.status===429){quota().stop=true;save();return {error:daily}}
@@ -88,7 +117,29 @@ export function googleClient(){
   }
   return {items,error}
  }
+ // 入力候補に出ない施設は、独立したテキスト検索で所在地も確認する。
+ async function searchPlaces(input,center=fallback,signal,regional=false){
+  const q=input.normalize('NFKC').replace(/(\d)[−ー](?=\d)/g,'$1-').trim()
+  const specifyCity=regional&&!/名古屋|nagoya|なごや|ナゴヤ|愛知|三重|岐阜|静岡|[市区郡町村]/i.test(q)
+  const textQuery=alternateName(q)||(specifyCity?'名古屋 '+q:q)
+  const {data,error}=await request(':searchText','places.id,places.displayName,places.formattedAddress,places.addressComponents,places.location',signal,
+   {textQuery,languageCode:'ja',regionCode:'JP',pageSize:10,
+    locationBias:{circle:{center:{latitude:center.lat,longitude:center.lon},radius:50000}}})
+  const items=[]
+  for(const place of Array.isArray(data?.places)?data.places:[]){
+   const name=place?.displayName?.text,address=place?.formattedAddress||''
+   const {latitude:lat,longitude:lon}=place?.location||{}
+   if(!validId(place?.id)||typeof name!=='string'||!name.trim()||typeof address!=='string'||
+      !validPoint({lat,lon})||outside({lat,lon,address}))continue
+   items.push({placeId:place.id,name:name.trim(),input,address:addressLabel(place)||address,lat,lon,fromText:true})
+  }
+  return {items,error}
+ }
  async function details(g,signal){
+  // この検索で受け取った位置だけを使う。保存した履歴はIDで再取得する。
+  if(g.fromText&&validId(g.placeId)&&validPoint(g))return {place:{placeId:g.placeId,
+   input:g.input,name:g.name,lat:g.lat,lon:g.lon,landmark:true}}
+
   const params=new URLSearchParams({languageCode:'ja',regionCode:'JP',sessionToken:g.sessionToken||crypto.randomUUID()})
   const {data,error}=await request('/'+encodeURIComponent(g.placeId)+'?'+params,'id,location',signal)
   const {latitude:lat,longitude:lon}=data?.location||{}
@@ -171,7 +222,7 @@ export function googleClient(){
   walks.set(id,pending)
   return pending
  }
- return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,busStops,busDetails,compare,directions,
+ return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,searchPlaces,details,busStops,busDetails,compare,directions,
   embed:(origin,target)=>embedUrl(key(),origin,target),
   panorama({pano,heading,location,radius,turn,pitch=streetPitch}){
    const secret=key()
@@ -278,30 +329,58 @@ export function bindSearch(input,search){
 
 export function session(client,{addresses=false}={}){
  let timer,controller,token,count=0
- const cache=new Map()
+ const cache=new Map(),extra=new Map()
  function cancel(){clearTimeout(timer);controller?.abort()}
- function reset(){cancel();token=null;count=0;cache.clear()}
- function search(input,groups,center,composing,show,{town=false}={}){
+ function reset(){cancel();token=null;count=0;cache.clear();extra.clear()}
+ function search(input,groups,center,composing,show,{town=false,submitted=false,hasLocal=false}={}){
   cancel()
   if(!input){reset();return}
   if(composing)return
   const c=controller=new AbortController()
   const deliver=result=>{if(!c.signal.aborted)show(result)}
-  // 番地から絞り直した町名には「錦」や「本町」もある。
-  if(!(addresses&&town)&&!eligible(input,groups,addresses))return client.ready.then(()=>deliver({items:[]}))
+  // 番地を含む行き先は、明示的に「探す」を押した場合だけ送る。
+  const address=addressInput(input)
+  const explicit=address&&!addresses&&submitted
+  if(!(addresses&&town)&&!eligible(input,groups,addresses||explicit))return client.ready.then(()=>deliver({items:[]}))
   timer=setTimeout(async()=>{
    await client.ready
    if(c.signal.aborted)return
    if(!client.enabled())return deliver({items:[]})
    const error=client.unavailable(true)
    if(error)return deliver({items:[],error})
-   if(cache.has(input))return deliver(cache.get(input))
-   if(count>=8)return deliver({items:[],error:'この入力でのGoogle検索は上限に達しました。'})
-   count++
-   const result=await client.predict(input,token??=crypto.randomUUID(),center,c.signal)
-   if(!c.signal.aborted&&!result.error)cache.set(input,result)
-   deliver(result)
-  },350)
+   let result=cache.get(input)
+   if(!result&&!explicit){
+    if(count>=8&&!submitted)return deliver({items:[],error:'「探す」を押すと、入力した名前で検索できます。'})
+    count++
+    result=await client.predict(input,token??=crypto.randomUUID(),center,c.signal)
+    if(c.signal.aborted)return
+    if(result.error)return deliver(result)
+    cache.set(input,result)
+   }
+   const matches=(result?.items||[]).filter(g=>!outside(g))
+   const expand=client.searchPlaces&&!town&&(explicit||!address&&(submitted||alternateName(input)||
+    !hasLocal&&!matches.length&&[...input].length>=3))
+   if(!expand)return deliver({items:matches})
+   let found=extra.get(input)
+   if(!found){
+    if(!submitted){
+     // 入力途中の断片ごとに追加検索しない。
+     await new Promise(resolve=>setTimeout(resolve,400))
+     if(c.signal.aborted)return
+    }
+    found=await client.searchPlaces(input,center,c.signal,!matches.length)
+    if(c.signal.aborted)return
+    if(!found.error)extra.set(input,found)
+   }
+   const seen=new Set()
+   const ordered=alternateName(input)?[...found.items,...matches]:[...matches,...found.items]
+   const items=ordered.filter(g=>{
+    if(seen.has(g.placeId))return false
+    seen.add(g.placeId)
+    return true
+   })
+   deliver({items,error:items.length?undefined:found.error})
+  },submitted?0:350)
  }
  return {search,cancel,reset}
 }
