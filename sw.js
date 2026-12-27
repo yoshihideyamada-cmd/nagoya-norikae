@@ -1,11 +1,11 @@
 const prefix='nagoya-norikae-'
-const version='c3d94b344b4e51a8'
+const version='9d82a5ad7ff16055'
 const release=''
 const cacheName=prefix+version
 const assets=['./','./index.html','./about.html','./setup.html','./safari.html','./js/setup.js','./js/safari-setup.js','./js/navitime.user.js','./css/style.css','./manifest.webmanifest','./js/boot.js',
  './js/update.js','./js/shortcut.js','./js/diagram.js','./js/concourse.js','./js/subway-layouts.js','./js/floor-map.js','./js/station-plans-a.js',
  './js/station-plans-b.js','./js/station-kanayama.js','./js/station-nagoya.js','./js/station-links.js','./js/station-bridges.js','./data/plans/kanayama-1f.svg','./data/shortcut.json','./data/bus-stops.json',
- './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/route-cards.js','./js/lines.js','./js/guide.js','./js/exits.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/walking.js','./js/street-arrow.js','./js/google.js','./js/map-input.js','./js/settings.js','./js/install.js',
+ './js/app.js','./js/personal.js','./js/search.js','./js/itinerary.js','./js/route-cards.js','./js/lines.js','./js/guide.js','./js/exits.js','./js/places.js','./js/positions.js','./js/navigation.js','./js/underground.js','./js/walking.js','./js/street-arrow.js','./js/google.js','./js/map-input.js','./js/arrival-map.js','./js/stop-comparison.js','./js/map-times.js','./js/walk-origin.js','./js/settings.js','./js/install.js',
  './js/fushimi-plans.js','./js/mall-plan.js','./js/mall-routes.js','./js/local-routes.js','./js/local-journey.js','./js/navitime-bridge.js','./js/bus-schedule.js','./js/subway-schedule.js','./data/bus-schedule.json','./data/subway-schedule.json','./js/indoor.js','./js/kozoji.js','./js/metro-link.js','./js/metro-gates.js','./js/metro-loop.js','./js/metro-east.js','./js/metro-sakura.js','./js/metro-tsuruma.js','./js/meitetsu-exits.js','./js/kintetsu-exits.js','./js/platform-exit.js','./js/exit-plans.js','./js/metro-halls.js','./js/metro-landings.js','./js/rail-context.js','./js/plan-jr.js','./js/plan-kintetsu.js','./js/plan-meitetsu.js','./js/exit-area.js','./js/kanayama-exits.js','./js/subway-exit-plans.js','./data/station-areas.json',
  './data/transfers.json','./data/stations.json','./data/navitime-codes.json','./data/rail-exits.json','./data/station-guide.json','./data/underground.json','./icons/sign.svg','./icons/sign-180.png','./icons/sign-192.png','./icons/sign-512.png']
 const releaseAsset=path=>release&&path==='./'?release+'index.html':

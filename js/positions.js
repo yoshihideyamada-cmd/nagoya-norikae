@@ -61,7 +61,7 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
   return fallback?.board?fallback:{needsGoal:!!entry}
  }
  const options=(points,outside)=>points.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&isOpen(p,time)&&
-  (!p.from||p.from.includes(ride.previous)))
+  (!p.from||ride.walkingStart||p.from.includes(ride.previous)))
   .map(origin=>({origin,label:outside?origin.name:gateName(origin.name),
    gate:outside?gateName(lift&&origin.liftGate||origin.gate):origin.name,outside,lift:origin.elevator,m:distance(origin,target)}))
   .sort((a,b)=>a.m-b.m)

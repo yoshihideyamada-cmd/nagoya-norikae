@@ -224,6 +224,12 @@ export function googleClient(){
  }
  return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,searchPlaces,details,busStops,busDetails,compare,directions,
   embed:(origin,target)=>embedUrl(key(),origin,target),
+  area:({lat,lon},zoom)=>{
+   const secret=key()
+   if(!secret||!Number.isFinite(lat)||!Number.isFinite(lon)||!Number.isInteger(zoom)||zoom<1||zoom>21)return
+   const center=lat.toFixed(7)+','+lon.toFixed(7)
+   return 'https://www.google.com/maps/embed/v1/view?'+new URLSearchParams({key:secret,center,zoom,language:'ja',region:'JP'})
+  },
   panorama({pano,heading,location,radius,turn,pitch=streetPitch}){
    const secret=key()
    if(!secret||!Number.isFinite(heading)||heading<(-180)||heading>360)return

@@ -39,6 +39,20 @@ function mock(t,key=secret){
  return state
 }
 const points=[{lat:35,lon:136},{lat:35.1,lon:136}]
+test('候補地図は中心と縮尺だけを指定し、未設定時は埋め込まない',async t=>{
+ const state=mock(t),client=googleClient()
+ assert.equal(client.area(points[0],15),undefined)
+ await client.ready
+ const url=new URL(client.area({...points[0],name:'テスト',placeId:'123'},15))
+ assert.equal(url.origin+url.pathname,'https://www.google.com/maps/embed/v1/view')
+ assert.equal(url.searchParams.get('center'),'35.0000000,136.0000000')
+ assert.equal(url.searchParams.get('zoom'),'15')
+ assert.equal(url.searchParams.get('key'),secret)
+ assert.deepEqual([...url.searchParams.keys()].sort(),['center','key','language','region','zoom'])
+ assert.equal(client.area({},15),undefined)
+ assert.equal(client.area(points[0],100),undefined)
+ assert.equal(state.calls.length,0)
+})
 test('周辺のバス停は必要な項目だけ取得し、回数を制限しない',async t=>{
  const state=mock(t),client=googleClient(),center=points[0]
  const location={latitude:35,longitude:136}

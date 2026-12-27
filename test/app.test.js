@@ -28,6 +28,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  let busDetail
  const fire=(input,type,props={})=>input.dispatchEvent(Object.assign(new Event(type),props))
  class Element extends EventTarget{
+  style={}
+  prepend(...items){this.children.unshift(...items)}
   children=[]
   value=''
   textContent=''
@@ -107,6 +109,8 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   t.after(()=>old?Object.defineProperty(globalThis,name,old):delete globalThis[name])
  }
  await import('../js/app.js?first')
+ assert.equal($('boarding').hidden,false)
+ assert.equal($('beforeTrip').hidden,true)
  function restart(canUndo){
   scroll=undefined
   $('restart').click()
@@ -569,7 +573,25 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   $('navitime').dataset={}
   $('from').value='聚楽園'
   $('from').oninput()
+  const area=$('arrivalMap'),board=area.children[1]
+  assert.equal(area.hidden,false)
+  board.clientWidth=288
+  board.clientHeight=326
   $('departure').firstChild.children[1].firstChild.click()
+  const pin=name=>board.children.at(-1).children.find(b=>b['aria-label']?.startsWith(name+'　'))
+  // 降車地の自動提案に出ないバス停でも、連携用の照合データが切り替わる。
+  $('arrivals').children.find(b=>b.text.startsWith('矢場町')).click()
+  pin('栄大津（バス停）').click()
+  assert.equal($('to').value,'栄大津（バス停）')
+  assert.equal(pin('栄大津（バス停）')['aria-pressed'],'true')
+  assert.equal(JSON.parse($('navitime').dataset.navitimeBusStops)[1].name,'栄大津')
+  assert.equal(JSON.parse(store.get('nagoya-last')).stations.at(-1).manual,true)
+  pin('栄町駅').click()
+  assert.equal(new URL($('navitime').href).searchParams.get('dnvStationCode'),'00000655')
+  pin('栄駅').click()
+  assert.equal(new URL($('navitime').href).searchParams.get('dnvStationCode'),'00000651')
+  assert.equal($('from').value,'聚楽園')
+  board.clientWidth=0
   $('navitime').click()
   events['nagoya-navitime-start']()
   assert.equal($('cancelSearch').hidden,false)
