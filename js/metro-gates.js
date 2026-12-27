@@ -99,6 +99,31 @@ function island(floor,start,end,title,points,device){
   [[[15,28],[325,28]],[[15,182],[325,182]]],device)
 }
 
+// 久屋大通 1101・1102。2番線は交通局の誘導ブロックの起点（3番ドア）を図示。
+// 名城線から桜通の北側へは南改札から地下街を迂回せず北改札を使う。
+function hisayaNorth(up,ev,gate){
+ const link=ev?'北端EV':'北端階段'
+ const start=up?'2番ホーム 3番ドア':'1番ホーム 18番ドア'
+ const path=up?(ev?[[269,164],[172,164],[172,97],[148,73],[148,39]]:[[269,164],[100,164],[100,39]]):
+  [[62,164],[229,164],[229,ev?90:39],[157,ev?90:39]]
+ const entry=platform('B2',start,link,up?(ev?
+  '3番ドア前から約4m進んで右へ。通路に沿って北端EVへ':
+  '3番ドア前から約10m進んで右へ。左の下り階段を過ぎて北端階段へ'):
+  '18番ドア前から約15m進んで左へ。約'+(ev?'4':'7')+'m先でもう一度左へ',
+  path,up?[[205,10,94,185,'platform'],[80,145,152,38,'paid'],[80,21,40,144,'paid'],[9,86,90,36,'paid'],
+   [129,20,62,105,'paid'],[153,105,38,62,'paid']]:
+   [[39,10,85,185,'platform'],[107,145,142,38,'paid'],[210,20,39,145,'paid'],[139,20,91,38,'paid'],[139,71,91,38,'paid']],
+  up?[[249,31,'2番線'],[250,130,'3番ドア'],[47,103,'下り階段',11],[52,39,'北端階段'],[190,39,'EV']]:
+   [[79,31,'1番線'],[80,130,'18番ドア'],[301,39,'北端階段'],[284,90,'EV']],
+  [[[up?315:25,9],[up?315:25,197]]],ev?'lift':'stairs')
+ if(up)entry.hint='1番ドアから降りたら、ホームを電車の後ろの方へ歩いて3番ドア前の誘導ブロックへ。'
+ const concourse=corridor('B1',link,gate,(ev?(up?'EVを降りてすぐ左へ。':'EVを降りて左へ進み、突き当たりを左へ。'):
+  (up?'踊り場を右へ。上がった先を右に曲がり、':'階段の先を左に曲がり、')+'約7m先を左へ。')+'スロープを下りて左斜め前の改札へ',
+  [...(ev&&up?[49,34,49,147]:[up?37:196,34,112,34,112,147]),252,147,296,103],ev?'lift':'stairs')
+ concourse.labels.push([202,188,'下りスロープ',12])
+ return [entry,concourse]
+}
+
 // 久屋大通 1101・1102。桜通線からは名城線2番ホームを経由。
 // 中央東寄りEVはB3を通過し、B2で別のEVに乗り継ぐ。
 function hisaya(sakura,up,ev,gate){
@@ -152,7 +177,7 @@ function nagoya(sakura,dir,info,gate){
  if(!sakura){
   if(gate==='北改札口'||gate==='中改札口'){
    const cards=nagoyaGate(dir,board,gate)
-   if(gate==='中改札口'&&(String(info.number)==='4'||info.way.path?.[0]?.id==='DN中')){
+   if(gate==='中改札口'&&(String(info.number)==='4'||['DN中','GW北'].includes(info.way.path?.[0]?.id))){
     const first=dir==='up'&&!ev
     const path=first?[278,20,278,74]:ev?[292,118,292,144,252,144,252,184,171,184,171,74]:
      [252,218,252,184,171,184,171,74]
@@ -187,6 +212,7 @@ export function metroGatePlans(ride,info,lift){
  if(code==='M05'&&gate==='南西改札口')cards=sakaeSouthwest(up,up&&ev,gate)
  if(code==='H10'||code==='M05'&&gate==='南改札口')cards=sakae(code,dir,gate,ev)
  if(code==='S03'&&gate==='改札口')cards=kokusai(up,ev,gate)
+ if(code==='M06'&&gate==='北改札口')cards=hisayaNorth(up,ev,gate)
  if((code==='M06'||code==='S05')&&gate==='南改札口')cards=hisaya(code==='S05',up,ev,gate)
  if(code==='H08'||code==='S02')cards=nagoya(code==='S02',dir,info,gate)
  if(!cards)return

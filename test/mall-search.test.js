@@ -56,7 +56,7 @@ test('全出入口の施設名・出口記号・座標・ノードIDが一致し
   assert(g.landmark)
   assert.equal(g.lat,p.lat)
   assert.equal(g.lon,p.lon)
-  assert(g.name.startsWith(p.mall+' '+p.ref+'出口'),id)
+  assert(g.name.startsWith(p.mall+' '+p.ref+(p.internal?'接続口':'出口')),id)
   for(const key of ['stationKeys','center','exitNumber','enter'])assert(!(key in g),id+'/'+key)
   assert.equal(busEligible(g,4000),false)
   assert.equal(hits(g.name)[0],g,g.name)

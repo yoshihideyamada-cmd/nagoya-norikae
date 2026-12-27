@@ -11,7 +11,7 @@ const gateName=name=>name?.split('・')[0]
 const closest=(values,point=.5)=>values.filter(Number.isFinite)
  .sort((a,b)=>Math.abs(a-point)-Math.abs(b-point))[0]
 
-export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boardingGate){
+export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boardingGate,date){
  const matches=s=>s.operator===ride.op&&s.name===ride.to.name
  const station=coordinates.stations.find(matches)
  const entry=data.stations.find(s=>matches(s)&&s.from===ride.previous&&!('hidden' in s))
@@ -31,7 +31,7 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
   if(x?.outside)steps.push(x.origin.approximate?x.label+'へ進む':x.label+'から外へ')
   const way=x?.way||{gate,steps}
   const boardingGate=gate||single
-  const result={...x,way,board:undefined}
+  const result={mallExit:undefined,...x,way,board:undefined}
   if(!entry)return result
   const unnamed=!next&&spots.every(s=>!s.gate)&&spots.some(s=>s.out)
   const stairs=spots.filter(s=>boardingGate?
@@ -43,12 +43,12 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
   const pos=spot?.pos
   const guided=spot?.out&&(spot.step||spot.out==='level')
   if(!boardingGate&&!next&&!guided)return result
-  const ev=lift?closest(entry.elevators||[],pos):undefined
+  const ev=lift&&!['名鉄名古屋北','金山名鉄'].includes(way.start)?closest(entry.elevators||[],pos):undefined
   if((ev??pos)==null)return result
   const prefix=['osm','figure'].includes(entry.src)?'おおよそ・':''
   const board={text:prefix+position(ev??pos),liftNote:ev!=null?'エレベーターの近く':''}
   if(!next&&guided&&ev==null)Object.assign(board,{spot,doorSide:entry.doorSide})
-  return {...x,way,board}
+  return {...result,board}
  }
  if(boardingGate)return select({gate:boardingGate})
  if(next){
@@ -67,14 +67,19 @@ export function railGuide(data,coordinates,ride,lift,next,target,graph,time,boar
   .sort((a,b)=>a.m-b.m)
  let choices=options(exits,true)
  if(!choices.length)choices=options(gates,false)
- if(ride.op==='JR'&&graph?.has(ride.to.name)){
-  const stop={name:ride.to.name,operator:'JR'}
-  const way=graph.lookup(stop,target,time)
+ if(graph?.has(ride.to.name)){
+  const stop={name:ride.to.name,operator:ride.op}
+  const way=graph.lookup(stop,target,time,date)
   if(way?.direct||way?.center)return select({way})
-  for(const x of graph.outdoor(stop,target,time))choices.push({...x,m:distance(x.origin,target)})
+  for(const x of graph.outdoor(stop,target,time,date)){
+   const same=choices.findIndex(p=>p.label.replaceAll(' ','')===x.label.replaceAll(' ',''))
+   if(same>=0)choices.splice(same,1)
+   choices.push({...x,m:distance(x.origin,target)})
+  }
   choices.sort((a,b)=>a.m-b.m)
  }
  const accessible=lift&&choices.some(x=>x.lift===true)
- const candidates=choices.filter(x=>!accessible||x.lift===true).slice(0,5)
+ const specific=target.mallExit&&choices.find(x=>x.mallExit===target.mallExit)
+ const candidates=specific?[specific]:choices.filter(x=>!accessible||x.lift===true).slice(0,5)
  return {...select(candidates[0]||{gate:single}),exits:choices,candidates,select}
 }

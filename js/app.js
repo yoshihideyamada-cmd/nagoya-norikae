@@ -16,7 +16,7 @@ import {platformExit} from './platform-exit.js'
 import {areaPlan} from './exit-area.js'
 import {exitPlans} from './exit-plans.js'
 import {floorMap} from './floor-map.js'
-import {centralParkPlan} from './mall-plan.js'
+import {mallPlans} from './mall-routes.js'
 import {diagram,gateDiagram,walkingDiagram} from './diagram.js'
 import {navigation,device} from './navigation.js'
 import {mapInput} from './map-input.js'
@@ -654,7 +654,13 @@ async function chooseGoal(g,restoring=false){
    ?{station:net.stations.find(s=>s.name===g.exitStation&&s.operators.includes('地下鉄'))}
    :nearby(net,g)[0]
   const best=g.bus?g:busCandidates(g,nearest?.meters,busStops).find(row=>row.auto)?.station
-  const manual=!g.mallStation&&!g.exitNumber&&nodes.at(-1).manual&&distance(nodes.at(-1).station,g)<=3000
+  const last=nodes.at(-1)
+  const servesMall=g.mallStation&&(last.station?.name===g.mallStation||
+   g.mallStation==='名古屋'&&['名鉄名古屋','近鉄名古屋'].includes(last.station?.name)||
+   last.station?.name==='栄町'&&(g.center==='CP中'||g.mallExit?.startsWith('出口セントラルパーク'))||
+   last.station?.name==='国際センター'&&(g.center==='UM887'||g.mallExit?.startsWith('出口ユニモール'))||
+   last.station?.name==='久屋大通'&&(g.center==='CP中'||g.mallExit?.startsWith('出口セントラルパーク')))
+  const manual=!g.exitNumber&&last.manual&&(!g.mallStation||servesMall)&&distance(last.station,g)<=3000
   nodes=[{station:nodes[0].station},manual&&!g.bus?nodes.at(-1):{station:best||nearest?.station}]
   if(!best&&busEligible(g,nearest?.meters))findBus(g,nearest?.meters)
   $('status').textContent=''
@@ -1134,8 +1140,9 @@ function exitSign(row,x,step){
  }
 }
 function showDiagram(box,way){
- const plan=centralParkPlan(way)
- if(plan)return drawFloors(box,[plan])
+ const plans=mallPlans(mall,way)
+ drawFloors(box,plans)
+ if(plans.length&&!way.path.some(p=>p.area==='サカエチカ'))return
  const map=diagram(mall,way)
  if(!map)return
  const open=button(null,()=>{
@@ -1144,7 +1151,10 @@ function showDiagram(box,way){
   dialog.showModal()
  },'mapPreview')
  open.append(map,el('small','案内図を拡大'))
- box.append(open)
+ if(!plans.length)return box.append(open)
+ const detail=el('details')
+ detail.append(el('summary','お店の位置を確認'),open)
+ box.append(detail)
 }
 function showIndoorStep(box,station,view){
  timeline(box,'walk',view.text)
@@ -1736,11 +1746,11 @@ function render(focus=false){
   const exact=end&&by==='walking'&&r.symbol&&goal?.exitStation===r.to.name&&goal?.exitNumber
   const number=exact||((!end||!goal||tail)&&stop.exit)
   const exit=r.symbol&&number&&guide.exits[r.to.name]?.[number]
-  const closed=exit&&!isOpen(exit,at)
+  const closed=exit&&!isOpen(exit,at,undefined,searchOptions().date)
   // 指定出口が閉鎖中でも駅の中心に戻さず、営業中の出入口を案内する。
   const exitTarget=closed?target||exit:exact&&exit?null:target
   let info=r.symbol?subwayGuide(guide,graph,r,guideNext,exitTarget,at,lift,route,searchOptions().date):
-   railGuide(data.positions,railExits,r,lift,guideNext,target,graph,at,lift&&route?.liftGate||route?.board||route?.gate)
+   railGuide(data.positions,railExits,r,lift,guideNext,target,graph,at,lift&&route?.liftGate||route?.board||route?.gate,searchOptions().date)
   if(end&&route)final={way:{direct:true}}
   else if(end&&goal&&(!exact||closed||!exit)){
    final=exitGuide(info,r,by,goal)
@@ -1762,9 +1772,9 @@ function render(focus=false){
   let exitChoices,mallChoices,previewExit
   if(end&&!goal&&!number&&!route&&!guideNext&&Number.isFinite(r.to.lat)){
    const station=r.symbol?subwayGuide(guide,graph,r,null,r.to,at,lift,null,searchOptions().date):
-    railGuide(data.positions,railExits,r,lift,null,r.to,graph,at)
-   exitChoices=station.exits?.filter(x=>!x.mallExit&&!x.way?.path)
-   mallChoices=r.symbol&&station.exits?station.exits.filter(x=>x.mallExit):[]
+    railGuide(data.positions,railExits,r,lift,null,r.to,graph,at,null,searchOptions().date)
+   exitChoices=station.exits?.filter(x=>!x.way?.path)
+   mallChoices=station.exits?station.exits.filter(x=>x.mallExit&&x.way?.path?.length):[]
    if((exitChoices?.length||mallChoices?.length)&&station.select){
     const options=exitChoices.concat(mallChoices)
     const selectedExit=options.find(x=>x.label===stop.indoorExit)
@@ -1913,6 +1923,10 @@ function render(focus=false){
    timeline(box,'walk','バス停「'+toBus+'」'+(busLeg.platform||'')+'へ。バス乗り場は駅の案内板で確認')
   }
   const fushimi=r.to.name==='伏見'&&(target?.center==='伏見中'||target?.mallExit?.startsWith('出口伏見地下街'))
+  if(end&&target?.mallExit&&!fushimi&&!info.way?.connection&&info.mallExit!==target.mallExit&&
+   !info.exits?.some(x=>x.mallExit===target.mallExit)){
+   box.append(el('p','指定した地下街の出口まで通れる経路を確認できません。表示中の出口から地上を歩きます。','warning'))
+  }
   if(fushimi&&!info.way?.start?.startsWith('伏見東')&&!info.exits?.some(x=>x.way?.start?.startsWith('伏見東'))){
    box.append(el('p','伏見地下街の東改札口を通らない経路です。直結は月〜土曜の7:30〜23:00（日祝・休業日を除く）。開場状況をご確認ください。','warning'))
    const hours=el('a','伏見地下街の開場案内 ↗')
@@ -1925,7 +1939,7 @@ function render(focus=false){
    drawFloors(preview,exitPlans(r,{way:previewWay},lift,stationAreas,guide,railExits))
    box.append(hours,preview)
   }
-  if(end&&!goal&&!route&&(r.symbol||r.op==='JR')&&graph.has(r.to.name)){
+  if(end&&!goal&&!route&&graph.has(r.to.name)){
    const links=groups.filter(g=>g.center&&graph.lookup({...r.to,operator:r.op},g,at,searchOptions().date)?.center)
    if(links.length){
     const tunnels=el('div',null,'mallLinks')

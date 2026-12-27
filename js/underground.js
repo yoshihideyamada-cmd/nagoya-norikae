@@ -38,7 +38,7 @@ const holidays={
  2027:'01-01 01-11 02-11 02-23 03-21 03-22 04-29 05-03 05-04 05-05 07-19 08-11 09-20 09-23 10-11 11-03 11-23'
 }
 export function passable({open,close,margin=15,closedSundays,closedHolidays,closedDates},time,date){
- if(closedSundays||closedHolidays){
+ if(closedSundays||closedHolidays||closedDates){
   const day=new Date((date||new Date(Date.now()+9*3600000).toISOString().slice(0,10))+'T00:00:00Z')
   if(!Number.isFinite(+day))return false
   if(time>=1440)day.setUTCDate(day.getUTCDate()+1)
@@ -55,12 +55,19 @@ export function passable({open,close,margin=15,closedSundays,closedHolidays,clos
 }
 
 // 複数の改札を始点にして、各節までの最短経路と案内板の順を保存する。
+const operators=['JR','名鉄','近鉄']
+const serviceLine=code=>operators.includes(code)?code:code?.[0]
+function entrance(line,ref){
+ if(line==='JR'&&ref==='G8')return 'JR8階段'
+ if((line==='JR'||line==='H'||line==='名鉄'||line==='近鉄')&&ref==='E9')return '太閤通口前'
+}
 export function underground({nodes,edges,areas,cues={}},guide){
  const adj=new Map(),gates=new Map(),trees=new Map()
- const sides=new Map(),first=new Map()
+ const sides=new Map(),first=new Map(),common=new Map()
  for(const [id,node] of Object.entries(nodes)){
   adj.set(id,[])
   if(node.type==='exit'){
+   if(node.station)common.set(node.station+'/'+node.ref,id)
    const key=node.mall+'/'+node.ref,other=first.get(key)
    if(other){
     const [west,east]=[node,other].sort((a,b)=>a.lon-b.lon)
@@ -73,13 +80,13 @@ export function underground({nodes,edges,areas,cues={}},guide){
    gates.get(node.station).push(id)
   }
  }
- for(const {a,b,area} of edges){
+ for(const {a,b,area,floor,jrOnly,only} of edges){
   const m=distance(nodes[a],nodes[b])
-  adj.get(a).push({to:b,area,m})
-  adj.get(b).push({to:a,area,m})
+  adj.get(a).push({to:b,area,m,floor,jrOnly,only})
+  adj.get(b).push({to:a,area,m,floor,jrOnly,only})
  }
  function paths(station,code,time,date){
-  const line=code==='JR'?code:code[0]
+  const line=serviceLine(code)
   const open=Object.keys(areas).filter(k=>time==null||passable(areas[k],time,date))
   const key=[station,code,...open].join('/')
   if(trees.has(key))return trees.get(key)
@@ -87,7 +94,7 @@ export function underground({nodes,edges,areas,cues={}},guide){
   for(const id of gates.get(station)){
    if((nodes[id].line||nodes[id].operator)!==line)continue
    // 地下街側だけに載っている改札を出発点にせず、ホームにつながる別の改札から探す。
-   if(line!=='JR'&&!guide.platforms[code]?.gates.some(g=>g.name===nodes[id].gate))continue
+   if(!operators.includes(line)&&!guide.platforms[code]?.gates.some(g=>g.name===nodes[id].gate))continue
    found.set(id,{gate:nodes[id].gate,start:id,m:0,path:[]})
    pending.add(id)
   }
@@ -96,10 +103,12 @@ export function underground({nodes,edges,areas,cues={}},guide){
    for(const k of pending)if(!id||found.get(k).m<found.get(id).m)id=k
    pending.delete(id)
    const p=found.get(id)
-   for(const {to,area,m} of adj.get(id)){
-    if(station==='国際センター'&&area!=='ユニモール'||station==='久屋大通'&&area!=='セントラルパーク')continue
+   for(const {to,area,m,floor,jrOnly,only} of adj.get(id)){
+    if(jrOnly&&line!=='JR'||only&&!(Array.isArray(only)?only.includes(line):only===line))continue
+    if(station==='国際センター'&&area!=='ユニモール'||['久屋大通','栄町'].includes(station)&&area!=='セントラルパーク')continue
     if(!open.includes(area)||found.has(to)&&found.get(to).m<=p.m+m)continue
     const step={id:to,area:areas[area].name||area,label:nodes[to].label}
+    if(floor)step.floor=floor
     found.set(to,{gate:p.gate,start:p.start,m:p.m+m,path:[...p.path,step]})
     pending.add(to)
    }
@@ -109,13 +118,13 @@ export function underground({nodes,edges,areas,cues={}},guide){
  }
  function choose(station,target,time,code,date){
   if(!gates.has(station))return
-  const line=code==='JR'?'JR':code[0]
-  const exits=line==='JR'?{}:guide.exits[station]
+  const line=serviceLine(code)
+  const exits=operators.includes(line)?{}:guide.exits[station]||{}
   const local=guide.platforms[code]?.gates||[]
   const better=(old,ground,cost)=>!old||cost<old.cost
   let normal,traditional
   for(const [number,p] of Object.entries(exits)){
-   if(!isOpen(p,time)||!Number.isFinite(p.lat)||!Number.isFinite(p.lon))continue
+   if(!isOpen(p,time,undefined,date)||!Number.isFinite(p.lat)||!Number.isFinite(p.lon))continue
    for(const id of gates.get(station)){
     const g=nodes[id]
     if(g.line!==line||!local.some(l=>l.name===g.gate&&l.exits.includes(number)))continue
@@ -129,18 +138,27 @@ export function underground({nodes,edges,areas,cues={}},guide){
    let winner=normal
    for(const [id,p] of tree){
     const node=nodes[id]
-    if(node.type!=='exit')continue
+    if(node.type!=='exit'||node.internal||entrance(line,node.ref)||!isOpen(node,time,undefined,date))continue
     const ground=distance(node,target),cost=p.m+1.3*ground
     if(better(winner,ground,cost))winner={...p,exit:node,ground,cost}
    }
    return winner
   }
   const tree=paths(station,code,time,date)
-  const direct=target.enter?.filter(e=>tree.has(e.node)&&isOpen(e,time))
+  const chosen=nodes[target.mallExit]
+  if(chosen&&isOpen(chosen,time,undefined,date)){
+   // 駅側から入る階段そのものが目的地なら、地上で案内を終了する。
+   const end=entrance(line,chosen.ref)||chosen.internal&&target.mallExit
+   if(end&&tree.has(end)){
+    const result={...tree.get(end),direct:true,destination:target.name,connection:true}
+    return {...result,...instructions(result,target,cues)}
+   }
+  }
+  const direct=target.enter?.filter(e=>tree.has(e.node)&&isOpen(e,time,undefined,date))
    .map(e=>tree.get(e.node)).sort((a,b)=>a.m-b.m)[0]
   const center=target.center&&tree.get(target.center)
   let result
-  if(direct||center)result={...(direct||center),direct:!!direct,center:!!center,ground:0}
+  if(direct||center)result={destination:target.name,...(direct||center),direct:!!direct,center:!!center,ground:0}
   else{
    result=best(tree)
    if(!result)return
@@ -154,7 +172,7 @@ export function underground({nodes,edges,areas,cues={}},guide){
   }
   return {...result,...instructions(result,target,cues)}
  }
- const service=stop=>stop.operator==='JR'?'JR':stop.code
+ const service=stop=>operators.includes(stop.operator)?stop.operator:stop.code
  function lookup(stop,target,time,date){
   if(gates.has(stop.name))return choose(stop.name,target,time,service(stop),date)
  }
@@ -164,14 +182,14 @@ export function underground({nodes,edges,areas,cues={}},guide){
   const code=service(stop)
   for(const [id,path] of paths(stop.name,code,time,date)){
    const exit=nodes[id]
-   if(exit.type!=='exit'||!isOpen(exit,time))continue
+   if(exit.type!=='exit'||exit.internal||entrance(serviceLine(code),exit.ref)||!isOpen(exit,time,undefined,date))continue
    const side=sides.get(exit)||''
    const way={...path,exit,side}
    options.push({origin:exit,mallExit:id,way:{...way,...instructions(way,target,cues)},label:exit.mall+' '+exit.ref+'出口'+side})
   }
   return options
  }
- return {lookup,outdoor,has:name=>gates.has(name)}
+ return {lookup,outdoor,shared:(station,n)=>common.get(station+'/'+n),has:name=>gates.has(name)}
 }
 
 export function instructions(r,target,cues){
@@ -186,9 +204,15 @@ export function instructions(r,target,cues){
   }else steps.push('A・Bの階段を過ぎると地下街の中央です')
   return {steps,turns}
  }
+ if(['金山名鉄','金山JR'].includes(r.start))return {steps:[r.gate+'を出る','北口方面へ。地下鉄のエスカレーターで地下1階へ','地下鉄の改札には入らず、3番出口側から中改札口の前の金山地下街へ'],turns}
+ if(r.start==='金山北M')return {steps:['北改札口を出る','正面に約4m進む。T字路が金山地下街です'],turns}
  const steps=[],e=r.exit
  const name=r.center?target.name:e?e.mall+'の'+e.ref+'出口'+(r.side||'')+(e.toward?'（'+e.toward+'方面）':''):'駅の'+exitLabel(r.number)
- if(r.start==='国際中'){
+ if(r.start==='名鉄名古屋北'){
+  steps.push('北改札を出る','まっすぐ進み、突き当たりで左へ。正面の階段を下りる')
+ }else if(r.start==='近鉄地下'){
+  steps.push('地下改札口を出る','特急券売場の左側から階段を上がる。直進して、正面の階段を下りる')
+ }else if(r.start==='国際中'){
   steps.push('改札口を出て正面の突き当たりを左へ','1番出口の階段を通り過ぎ、4番出口との分岐で右、すぐ左。上りスロープからユニモールへ')
  }else if(r.start?.startsWith('久屋南')){
   if(r.start==='久屋南S')steps.push('名城線2番ホームで「南改札口」の表示をたどる')
@@ -197,6 +221,11 @@ export function instructions(r,target,cues){
  const path=r.path
  for(const [i,p] of path.entries()){
   const from=i?path[i-1].id:r.start,to=path[i+1]?.id
+  if(['名鉄名古屋北','近鉄地下'].includes(r.start)){
+   if(['名駅中地下','近鉄連絡階段'].includes(p.id))continue
+   if(p.id==='GW西南'&&to==='GW南')steps.push('階段を下りたら左へ。ゲートウォークを進む')
+   if(p.id==='GW西南'&&to==='名南')steps.push('階段を下りたら右へ。地下鉄東山線の南改札口方面へ')
+  }
   const cue=to&&cues[p.id]?.find(c=>c.from===from&&c.to===to)
   if(cue){
    turns[steps.length]=cue
@@ -208,9 +237,11 @@ export function instructions(r,target,cues){
    if(next)steps.push(p.area+'を通って「'+next.area+'」の案内板のほうへ')
    else if(!i&&r.start!=='国際中'&&!r.start?.startsWith('久屋南'))steps.push('「'+p.area+'」の案内板のほうへ')
   }
-  if(p.label)steps.push(p.label+'を通る')
+  if(p.id==='桜通改札前')steps.push('改札に入らず、手前を左へ')
+  else if(p.id==='時計分岐')steps.push('金の時計側の交差点で右へ。太閤通口まで直進')
+  else if(p.label&&p.label!==target.name&&!(r.connection&&i===path.length-1))steps.push(p.label+'を通る')
  }
- if(r.center){steps.push(target.name+'に到着');return {steps,turns}}
- steps.push(r.direct?target.name+'へは外に出ずに地下から入れます':name+'から外へ出る')
+ if(r.center||r.connection){steps.push(target.name+'に到着');return {steps,turns}}
+ steps.push(r.direct?(target.name?.startsWith('森の地下街')||r.start?.startsWith('JR')?target.name+'の案内表示へ':target.name+'へは外に出ずに地下から入れます'):name+'から外へ出る')
  return {steps,turns}
 }

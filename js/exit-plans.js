@@ -44,7 +44,28 @@ function rawPlans(ride,info,lift,areas,guide,railExits,next){
  const plan=mall?null:areaPlan(ride,info,areas,guide,railExits,next,ride.symbol?stepFree:lift)
  const fallback=plan?[plan]:[]
  if(next||info.estimated)return fallback
+ // 久屋大通の北改札は桜通の北側。駅と地下街が共用する4出口は、改札から両側の階段まで描く。
+ if(ride.symbol&&ride.to.code==='M06'&&info.way?.gate==='北改札口'&&!mall&&!stepFree){
+  const out=subwayHalls(ride,info,'B1',false)
+  const before=out&&metroGatePlans(ride,info,lift)
+  if(before){
+   if(lift)out[0].hint='ここから地上までは階段です。段差を避ける場合は1A・1B方面の地上行きEVへ。'
+   return [...before,...out]
+  }
+ }
  const railway=({JR:jrPlans,名鉄:meitetsuFloors,近鉄:kintetsuFloors})[ride.op]
+ if(mall&&ride.to.name==='栄町'){
+  const cards=meitetsuFloors(ride,info,lift,areas,railExits)
+  if(cards?.length)cards.at(-1).end=info.way.gate
+  return cards||fallback
+ }
+ if(mall&&ride.to.name==='名鉄名古屋'&&info.way?.gate==='北改札'&&lift){
+  const stairs=meitetsuPlans(ride,info,false)
+  if(stairs){
+   stairs[0].hint='北改札には階段があります。段差を避ける場合は中央改札のEVへ。'
+   return stairs
+  }
+ }
  const custom=kanayamaExitPlans(ride,info,lift)||kozojiPlans(ride,info,lift)||meitetsuPlans(ride,info,lift)||kintetsuPlans(ride,info,lift)||
   (ride.symbol?subwayExitPlans(ride,info,lift):
    !mall&&railway?.(ride,info,lift,areas,railExits))

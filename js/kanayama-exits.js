@@ -163,6 +163,7 @@ function southExit(){
 export function kanayamaExitPlans(ride,info,lift=false){
  if(ride?.to?.name!=='金山'||!info||info.estimated)return
  if(ride.symbol==='M'||ride.symbol==='E'){
+  if(info.way?.start==='金山北M'&&['up','down'].includes(ride.dir))return subwayInside(ride,'北改札口',false)
   const n=String(info.number)
   if(!/^[1-6]$/.test(n))return
   const gate=['1','2','6'].includes(n)?'北改札口':n==='4'?'南改札口':'中改札口'
@@ -171,6 +172,17 @@ export function kanayamaExitPlans(ride,info,lift=false){
   const outside=gate==='北改札口'?northExits(n):gate==='中改札口'?middleExits(n):southExit()
   if(lift)outside[0].hint='この出口では地上までに階段があります。'
   return ['up','down'].includes(ride.dir)?[...subwayInside(ride,gate,lift),...outside]:outside
+ }
+ if(info.way?.start==='金山JR')return jr(ride,lift,'北口').slice(0,-1)
+ if(info.way?.start==='金山名鉄'){
+  const cards=meitetsu(ride,info,false,'北口')
+  if(!cards?.length)return
+  const last=cards.at(-1)
+  last.points=last.points.slice(0,-2)
+  last.end='中央改札'
+  last.title='中央改札を出て、南北自由通路へ'
+  if(lift)cards[0].hint='中央改札へは階段を使います。ホームのEVは西改札側です。'
+  return cards.length>1?cards:undefined
  }
  const exit=info.label||info.origin?.name
  if(ride.op==='JR'&&['東口','北口','南口'].includes(exit))return jr(ride,lift,exit)

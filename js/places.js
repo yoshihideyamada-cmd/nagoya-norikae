@@ -67,8 +67,9 @@ const mallNames={
  キタチカ:['名古屋','きたちか','新名フード地下街']
 }
 const mallPrefixes={
- 名古屋:['名古屋駅','なごやえき','名古屋','なごや','名駅','めいえき'],
+ 名古屋:['名鉄名古屋駅','近鉄名古屋駅','名鉄名古屋','近鉄名古屋','名古屋駅','なごやえき','名古屋','なごや','名駅','めいえき'],
  栄:['栄駅','さかええき','栄','さかえ'],
+ 久屋大通:['栄町駅','栄町','久屋大通駅','久屋大通','ひさやおおどおり','栄駅','栄'],
  伏見:['伏見駅','ふしみえき','伏見','ふしみ'],
  金山:['金山駅','かなやまえき','金山','かなやま']
 }
@@ -90,7 +91,7 @@ function mallExits(nodes){
  }
  for(const rows of pairs.values())for(const [i,{id,p}] of rows.sort((a,b)=>a.p.lon-b.p.lon).entries()){
   const side=rows.length===2?i?'東側':'西側':''
-  const name=p.mall+' '+p.ref+'出口'+(side?'（'+side+'）':'')
+  const name=p.mall+' '+p.ref+(p.internal?'接続口':'出口')+(side?'（'+side+'）':'')
   const mallStation=p.station||mallNames[p.mall]?.[0]
   const code=norm(String(p.ref))
   // 省略形の「U2」などは候補を選ぶ検索専用。徒歩の終点照合は東西を含む正式名だけにする。
@@ -106,13 +107,15 @@ function mallQuery(q){
  const compact=q.replace(/・/g,'').replace(/\(([東西]側)\)$/,'$1')
  const code=compact.replace(/([a-z])[-‐](?=\d)/,'$1')
   .replace(/(?:出入り口|出入口|出口|入口)(?=[a-z]\d*[a-z]?$|\d+[a-z]?$)/,'')
-  .replace(/(?:番)?(?:出入り口|出入口|出口|入口|でぐち|いりぐち|でいりぐち|番)(?=[東西]側$|$)/,'')
+  .replace(/(?:番)?(?:出入り口|出入口|出口|入口|接続口|でぐち|いりぐち|でいりぐち|番)(?=[東西]側$|$)/,'')
  return {compact,code}
 }
 function mallMatch(g,query){
  const station=g.mallStation||mallNames[g.name]?.[0]
  const q=g.mallExit?query.code:query.compact
  const values=[q]
+ if(g.mallExit?.startsWith('出口ユニモール'))for(const prefix of ['国際せんたー駅','国際せんたー','こくさいせんたー'])if(q.startsWith(prefix))values.push(q.slice(prefix.length))
+ if(g.mallExit?.startsWith('出口セントラルパーク'))for(const prefix of mallPrefixes.久屋大通)if(q.startsWith(prefix))values.push(q.slice(prefix.length))
  for(const prefix of mallPrefixes[station]||[])if(q.startsWith(prefix)&&q!==prefix)values.push(q.slice(prefix.length))
  if(!g.mallExit){
   if(values.some(v=>g.keys.includes(v)))return 0
@@ -174,16 +177,16 @@ export function places({stops,railStations=[],links=[],terminals=[],underground}
   g.keys=[...new Set([g.name,g.kana,...g.keys,...(g.stationKeys||[]),...(g.rail&&!(underground&&g.name==='栄')&&aliases[g.name]||'').split(' ')].filter(Boolean).map(norm))]
  }
  if(underground){
-  const malls=[['サカエチカ','Phenix'],['ユニモール','UM8862'],['セントラルパーク','CP中'],['サンロード','SR中'],['森の地下街','錦大津']]
+  const malls=[['サカエチカ','Phenix'],['ユニモール','UM887'],['セントラルパーク','CP中'],['サンロード','SR中'],['森の地下街','錦大津']]
   for(const [area,info] of Object.entries(underground.areas||{})){
    if(area==='中央コンコース'||area==='桜通線の連絡通路'||malls.some(([name])=>name===area||name===info.name))continue
    const ids=underground.edges.filter(e=>e.area===area).flatMap(e=>[e.a,e.b])
     .filter(id=>!['gate','exit'].includes(underground.nodes[id].type))
-   const center=ids.find(id=>id.endsWith('中'))||ids[Math.floor(ids.length/2)]
+   const center=info.center||ids.find(id=>id.endsWith('中'))||ids[Math.floor(ids.length/2)]
    if(center)malls.push([info.name||area,center])
   }
   const centers=malls.filter(([,center])=>underground.nodes[center])
-   .map(([name,center])=>({name,center,kana:mallNames[name]?.[1]||name,...underground.nodes[center]}))
+   .map(([name,center])=>({name,center,mallStation:mallNames[name]?.[0],kana:mallNames[name]?.[1]||name,...underground.nodes[center]}))
   // 東海市「庁舎の概要・アクセス」「地域強靱化計画」第2章（世界測地系）
   const hall={name:'東海市役所',kana:'とうかいしやくしょ',address:'愛知県東海市中央町一丁目1番地',lat:35+1/60+23/3600,lon:136+54/60+9/3600}
   for(const p of [...underground.landmarks,...centers,hall]){

@@ -88,7 +88,7 @@ function yokkaichi(exit,nums,previous,lift){
 
 export function kintetsuPlans(ride,info,lift){
  if(ride.op!=='近鉄')return
- const exit=(info.label||info.way?.gate||info.origin?.name||'').split('・')[0]
+ const exit=(info.way?.path?.length?info.way.gate:info.label||info.way?.gate||info.origin?.name||'').split('・')[0]
  const nums=String(ride.arrivalPlatform||'').normalize('NFKC').match(/\d+/g)?.map(Number)||[]
  if(ride.to.name==='近鉄名古屋')return nagoya(exit,nums,lift)
  if(ride.to.name==='桑名')return kuwana(exit,nums,ride.previous,lift)

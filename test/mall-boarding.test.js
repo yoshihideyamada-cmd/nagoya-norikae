@@ -82,7 +82,11 @@ test('全地下鉄駅の到着方向ごとに地下街を含む全候補を選�
     const id=[code,dir,lift,x.label].join('/')
     assert(gate&&s.board?.door&&!s.board.approximate,id)
     assert.equal(s.board.car,Math.ceil(s.board.door/s.board.doorsPerCar),id)
-    if(x.mallExit){
+    if(x.mallExit&&x.number){
+     assert.equal(mall.nodes[x.mallExit].station,r.to.name,id)
+     assert.equal(mall.nodes[x.mallExit].ref,x.number,id)
+     assert.equal(s.origin,guide.exits[r.to.name][x.number],id)
+    }else if(x.mallExit){
      assert.equal(mall.nodes[s.way.start].gate,gate.name,id)
      assert.equal(s.origin,mall.nodes[x.mallExit],id)
      malls++

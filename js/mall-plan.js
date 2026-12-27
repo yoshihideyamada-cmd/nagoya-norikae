@@ -56,60 +56,114 @@ export function fushimiMallPlan(way,nodes){
   h:410,points,areas,marks,labels}
 }
 
-// 北を上にして、通る横通路だけを表示。出口の文字と店舗が重ならないよう通路幅を拡大。
+// 北を上にして、通る横通路だけを表示。階段と文字が重ならないよう通路幅を拡大。
+// 名古屋市「セントラルパーク地下街屋内地図」の階段、歩行ネットワークを加工。
+// https://data.bodik.jp/dataset/231002_1515010000_toshin01
 // https://www.centralpark.co.jp/access/ ・ https://www.centralpark.co.jp/floormap/
 // 名古屋市交通局の栄駅・久屋大通駅「改札口から出入り口へ」trp0000713・trp0001109
-// 矢印の順は、文章の案内と同じ地下街グラフから取る。
 const parkCrossings=[
- {id:'CP北',number:'5',side:1,opposite:'6A・6B',names:[
-  [-75,30,'成城石井'],[68,30,'カネキ書店'],[92,-28,'わしたショップ']]},
- {id:'CP中',number:'8',side:-1,opposite:'7A・7B',names:[
+ {id:'CP北',east:5,names:[
+  [-75,27,'成城石井'],[68,27,'カネキ書店'],[92,-28,'わしたショップ']]},
+ {id:'CP中',east:7,names:[
   [-75,-27,'スターバックス'],[-98,-75,'コメダ珈琲店']]},
- {id:'CP南',number:'10',side:-1,opposite:'9A・9B',names:[
-  [-99,-27,'丸亀製麺'],[78,-27,'OSLO COFFEE'],[-72,28,'メディアヒロバ'],[88,31,'名鉄 栄町駅']]}
+ {id:'CP南',east:9,names:[
+  [-99,-27,'丸亀製麺'],[78,-27,'OSLO COFFEE'],[-72,27,'メディアヒロバ'],[88,27,'名鉄 栄町駅']]}
 ]
+const park='セントラルパーク',blue='#0059ac'
+const branch=n=>'CP'+n+'分岐'
+const exitId=key=>'出口'+park+key
+
+// 久屋大通の1A〜4Bは西改札側の地下鉄1〜4番と別。桜通をくぐる連絡通路には段差がある。
+function northernAisle({areas,labels,marks,stands,coords},hisaya,start,ref,y){
+ const west=/^[24]/.test(ref),underpass=/^[12]/.test(ref)
+ const side=west?-1:1,x=170+side*96,n=west?4:3
+ const link=west?'CP西':'CP東'
+ coords['CP久屋左']=[108,y]
+ coords['CP久屋右']=[170,y]
+ coords[branch(n)]=[x,y]
+ areas.push([10,y-13,320,26,'hall'],[x-13,y-45,26,123,'hall'])
+ const stair=(num,a,b,labelX,labelY)=>{
+  coords[exitId(num)]=[a,b]
+  marks.push([a,b,'stairs'])
+  stands.push([labelX,labelY,num,ref===num])
+ }
+ stair(n+'A',x+side*50,y,x+side*50,y+30)
+ stair(n+'B',x,y+65,x-side*37,y+65)
+ labels.push([170-side*110,y,(west?'3A・3B':'4A・4B')+' 方面',12,'#455b6a'])
+ if(hisaya){
+  areas.push([201,y-87,24,35,'paid'],[95,y-82,106,26,'hall'],[95,y-69,26,69,'hall'])
+  coords[start]=[201,y-69]
+  coords['久屋南角']=[108,y-69]
+  labels.push([158,y-96,'久屋大通駅 南改札口',13],[152,y-45,'左へ 約11m',12,blue])
+ }else labels.push([170,y-32,'久屋大通駅',13],[170,y-53,'南改札口方面',12])
+ if(!underpass){
+  labels.push([x,y-65,(n-2)+'A・'+(n-2)+'Bへ',12])
+  return
+ }
+ const top=y-160
+ areas.push([x-13,top-62,26,222,'hall'],[Math.min(x,x+side*50)-13,top-13,76,26,'hall'])
+ coords[link+'下り']=[x,y-40]
+ coords[link+'上り']=[x,top+40]
+ coords[branch(n-2)]=[x,top]
+ marks.push([...coords[link+'下り'],'stairs','down'],[...coords[link+'上り'],'stairs','up'])
+ labels.push([x+side*34,y-40,'下り',12],[x+side*34,top+40,'上り',12],
+  [170,top,'桜通の下を通る',13],[170,top+21,'連絡通路',13])
+ stair((n-2)+'A',x,top-48,x-side*38,top-48)
+ stair((n-2)+'B',x+side*50,top,x+side*50,top-29)
+}
 
 export function centralParkPlan(way){
  const hisaya=['久屋南M','久屋南S'].includes(way?.start)
- if(!hisaya&&!['栄北','栄中'].includes(way?.start))return
+ if(!hisaya&&!['栄北','栄中','栄町名鉄'].includes(way?.start))return
  const ids=way.path?.map(p=>p.id)
- const mall='セントラルパーク'
  const center=way.center&&ids?.at(-1)==='CP中'
  const ref=way.exit?.ref
- if(!center&&(!ref||way.exit.mall!==mall||ids?.at(-1)!=='出口'+mall+ref))return
+ if(!center&&(!ref||way.exit.mall!==park||ids?.at(-1)!==exitId(ref)))return
+ const north=/^[1-4][AB]$/.test(ref)
  const rows=parkCrossings.filter(c=>ids.includes(c.id))
- if(!rows.length)return
- const top=hisaya?218:91,bottom=top+155*(rows.length-1)
- const h=bottom+(hisaya?86:167)
- const areas=[[151,hisaya?89:0,38,h-(hisaya?89:0),'hall']],marks=[],labels=[[310,14,'↑ 北',12]],stands=[]
+ if(!rows.length&&!(hisaya&&north))return
+ const crossY=north?(/^[12]/.test(ref)?234:133):104
+ const top=north?crossY+184:hisaya?218:91,bottom=top+155*(rows.length-1)
+ const h=north&&hisaya?crossY+90:bottom+(hisaya?86:173)
+ const hallTop=north||hisaya?crossY-13:0
+ const areas=[[151,hallTop,38,h-hallTop,'hall']],marks=[],labels=[],stands=[]
  const coords={}
- const blue='#0059ac'
- for(const [i,{id,number,side,opposite,names}] of rows.entries()){
-  const y=top+155*i,x=170+side*146
+ if(!north)labels.push([310,14,'↑ 北',12])
+ else labels.push([170,16,'↑ 北',12])
+ for(const [i,{id,east,names}] of rows.entries()){
+  const y=top+155*i
   coords[id]=[170,y]
-  coords['CP'+number+'分岐']=[x,y]
-  areas.push([10,y-14,320,28,'hall'],[x-12,y-62,24,124,'hall'])
-  // 十字路の向かい側の出口表示も載せ、逆側へ曲がるのを防ぐ。
-  labels.push([170-side*99,y,opposite+' 方面',12,'#495c6f'])
-  for(const sign of [-1,1]){
-   const key=number+(sign<0?'A':'B')
-   const landing=y+sign*50
-   coords['出口'+mall+key]=[x,landing]
-   marks.push([x,landing,'stairs'])
-   stands.push([x-side*38,landing,key,key===ref])
+  areas.push([10,y-14,320,28,'hall'])
+  for(const side of [-1,1]){
+   const number=side===1?east:east+1
+   if(!ids.includes(branch(number))){
+    labels.push([170+side*99,y,number+'A・'+number+'B 方面',12,'#495c6f'])
+    continue
+   }
+   const x=170+side*146
+   coords[branch(number)]=[x,y]
+   areas.push([x-12,y-67,24,134,'hall'])
+   for(const sign of [-1,1]){
+    const key=number+(sign<0?'A':'B')
+    const landing=y+sign*(id==='CP中'?50:55)
+    coords[exitId(key)]=[x,landing]
+    marks.push([x,landing,'stairs'])
+    stands.push([x-side*38,landing,key,key===ref])
+   }
   }
   for(const [dx,dy,name] of names){
+   if(way.start==='栄町名鉄'&&name==='名鉄 栄町駅')continue
    const w=Math.sign(dx)
    const length=Math.min(110,name.length*13+16)
    const left=Math.max(w<0?38:191,Math.min(170+dx-length/2,(w<0?149:302)-length))
    const height=23
-   // メディアヒロバと栄町駅側は店舗区画でなく、広場・通路。
    areas.push([left,y+dy-height/2,length,height,id==='CP南'&&dy>0?'hall':'room'])
    labels.push([left+length/2,y+dy,name,name.length>10?12:13])
   }
   if(center&&id==='CP中')labels.push([235,y+32,'地下街中央',14,blue])
  }
- if(hisaya){
+ if(north)northernAisle({areas,labels,marks,stands,coords},hisaya,way.start,ref,crossY)
+ if(hisaya&&!north){
   areas.push([174,20,116,32,'paid'],[77,0,33,104,'hall'],[80,21,96,30,'hall'],[12,89,316,30,'hall'])
   coords[way.start]=[176,36]
   coords['久屋南角']=[94,36]
@@ -117,16 +171,22 @@ export function centralParkPlan(way){
   coords['CP久屋右']=[170,104]
   labels.push([235,36,'南改札口',14],[235,11,'久屋大通駅',12],
    [43,36,'左へ',14,blue],[45,104,'4A・4B',12],[257,104,'3A・3B 方面',12],
-   [134,73,'約11m',12],[132,128,'約12m',12],[245,150,'地下街へ右折',13,blue])
- }else{
+   [134,73,'約11m',12],[132,128,'約12m',12],[245,137,'地下街へ右折',13,blue])
+ }else if(!hisaya){
   const y=bottom+100
   if(way.start==='栄北'){
    areas.push([79,y+40,37,26,'paid'],[82,y-15,102,30,'hall'],[82,y,30,48,'hall'])
    coords['栄北']=[97,y+42]
    coords['CP栄右']=[97,y]
    coords['CP栄左']=[170,y]
-   labels.push([42,y+42,'北改札口',14],[97,y+60,'栄駅',12],
+   labels.push([42,y+42,'北改札口',14],[97,y+63,'栄駅',12],
     [50,y,'右へ',14,blue],[242,y,'通路で左へ',14,blue])
+  }else if(way.start==='栄町名鉄'){
+   coords['栄町名鉄']=[234,y+27]
+   coords['CP栄町前']=[170,y+27]
+   areas.push([234,y+11,100,33,'paid'],[159,y+12,75,30,'hall'])
+   labels.push([284,y+27,'改札口',13],[285,y+2,'名鉄 栄町駅',13],
+    [85,y+27,'すぐ右へ',14,blue],[85,y-10,'久屋大通駅方面',12,blue])
   }else{
    coords['栄中']=[111,y+27]
    coords['CP中改札前']=[170,y+27]
@@ -138,9 +198,10 @@ export function centralParkPlan(way){
  const points=[way.start,...ids].map(id=>coords[id])
  if(points.some(p=>!p))return
  marks.push([...points[0],'gate'])
- const end=center?mall+'中央':mall+' '+ref+'出口'
+ const end=center?park+'中央':park+' '+ref+'出口'
  const finalTurn=Object.values(way.turns||{}).find(c=>c.to===ids.at(-1))
  const title=center?'中央の通路を、スターバックスのある交差点まで進む':
   finalTurn?.text||ref+'出口の階段を上がる'
- return {floor:'B1',start:way.gate,end,title,h,points,areas,marks,labels,stands}
+ const hint=/^[12][AB]$/.test(ref)?'桜通の下で一度階段を下り、反対側で上がります。':undefined
+ return {floor:'B1',start:way.gate,end,title,hint,h,points,areas,marks,labels,stands}
 }

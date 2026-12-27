@@ -39,6 +39,8 @@ export function floorMap(p,base='./'){
  for(const [x,y,a,b,type] of p.areas||[])rect(x,y,a,b,palette[type]||type,3,'#c6d0d9')
  // 通路とホームの重なり部分には壁を残さない。
  for(const [x,y,a,b,type] of p.areas||[])if(type!=='room')rect(x,y,a,b,palette[type]||type,3)
+ for(const row of p.corridors||[])line(row,'#c6d0d9',31)
+ for(const row of p.corridors||[])line(row,palette.hall,28)
  for(const row of p.tracks||[]){
   line(row,'#94a6b4',9,{'stroke-dasharray':'1 5'})
   line(row,'#8294a0',6)
@@ -76,11 +78,11 @@ export function floorMap(p,base='./'){
   const [cx,cy]=pt
   add(svg('circle',{cx,cy,r:7*u,fill:pt===points[0]?'#fff':'#ffcb00',stroke:blue,'stroke-width':3*u}))
  }
- for(const [x,y,type] of marks){
+ for(const [x,y,type,step] of marks){
   const pt=[x,y],atStart=same(pt,points[0]),atEnd=same(pt,points.at(-1))
   rect(x-11,y-11,22,22,atEnd?'#ffd324':atStart?blue:'#3b5266',4,atEnd?blue:'#fff')
   add(svg('path',{d:pictograms[type],stroke:atEnd?ink:'white','stroke-width':1.95,fill:'none',
-   transform:'translate('+(x-12)+' '+(y-12)+')'+(p.step==='down'&&type==='stairs'?' rotate(180 12 12)':'')}))
+   transform:'translate('+(x-12)+' '+(y-12)+')'+((step||p.step)==='down'&&type==='stairs'?' rotate(180 12 12)':'')}))
  }
  for(const [x,y,name,size,fill] of p.labels||[])text(x,y,name,size,fill||ink,700,'#ffffffc9')
  for(const [x,y,num,active] of p.stands||[]){

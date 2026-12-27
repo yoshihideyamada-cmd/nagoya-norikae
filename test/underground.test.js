@@ -48,7 +48,7 @@ test('地下街の配布データと改札からの到達性（建物直結を�
   for(const {a,b} of data.edges)if(seen.has(a)||seen.has(b)){seen.add(a);seen.add(b)}
  }
  assert.deepEqual([...seen].sort(),Object.keys(data.nodes).sort())
- assert.deepEqual([...seen].filter(id=>!used.has(id)).sort(),['JR太閤南','JR広小路'])
+ assert.deepEqual([...seen].filter(id=>!used.has(id)).sort(),[])
 })
 test('施設・地下街の読み、表記ゆれと重複',()=>{
  for(const q of ['三越','みつこし','ＫＩＴＴＥ','きって','サカエチカ','ゆにもーる','セントラルパーク','びーの','まるえい','ちゅうにちびる']){

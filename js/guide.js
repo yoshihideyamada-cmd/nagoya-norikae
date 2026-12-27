@@ -5,10 +5,10 @@ export {exitLabel,isOpen}
 
 const family=line=>line==='E'?'M':line
 const direction=stop=>stop.up?'up':'down'
-export function nearestExit(exits,gates,target,arrival){
+export function nearestExit(exits,gates,target,arrival,date){
  const sorted=Object.entries(exits||{}).filter(([,p])=>Number.isFinite(p.lat)&&Number.isFinite(p.lon))
   .map(([number,p])=>({number,...p,m:distance(p,target)})).sort((a,b)=>a.m-b.m)
- const first=sorted[0],best=sorted.find(p=>isOpen(p,arrival))
+ const first=sorted[0],best=sorted.find(p=>isOpen(p,arrival,undefined,date))
  const closed=first&&first!==best?first:null
  const partial=!gates.length||gates.some(g=>!g.exits.length||g.exits.some(n=>!sorted.some(p=>p.number===n)))
  return {best,closed,partial}
@@ -235,14 +235,20 @@ export function subwayGuide(guide,graph,ride,next,target,time,elevator,route,dat
  const numbered=gates.some(g=>g.exits.length)
  const local=Object.fromEntries(Object.entries(guide.exits[to.name]||{}).filter(([n])=>
   !numbered||gates.some(g=>g.exits.includes(n))))
- const near=nearestExit(local,gates,target,time)
+ const near=nearestExit(local,gates,target,time,date)
  const way=graph.lookup(to,target,time,date)
  if(way?.direct||way?.center)return {way,board:boardFor({gateName:way.gate})}
  const exits=graph.outdoor(to,target,time,date)
  for(const [number,origin] of Object.entries(local)){
-  if(!isOpen(origin,time)||!Number.isFinite(distance(origin,target)))continue
+  if(!isOpen(origin,time,undefined,date)||!Number.isFinite(distance(origin,target)))continue
   const gate=exitGate(platform,dir,number,elevator)
-  exits.push({number,origin,label:exitLabel(number),way:subwayExitWay(gate?.name,origin,number,elevator)})
+  // 久屋大通と地下街で共用している階段は1候補。北改札から直接行ける場合は地下街を迂回しない。
+  const shared=exits.findIndex(x=>x.origin.station===to.name&&x.origin.ref===number)
+  if(shared>=0&&!(to.code==='M06'&&/^[12][AB]$/.test(number)))continue
+  const choice={number,origin,label:exitLabel(number),way:subwayExitWay(gate?.name,origin,number,elevator)}
+  if(shared>=0)choice.mallExit=exits.splice(shared,1)[0].mallExit
+  else if(graph.shared?.(to.name,number))choice.mallExit=graph.shared(to.name,number)
+  exits.push(choice)
  }
  for(const x of exits){
   x.lift=x.origin.elevator??!!liftDoors(platform,dir,gates.find(g=>g.name===x.way.gate)).length

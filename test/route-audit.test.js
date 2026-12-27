@@ -139,7 +139,7 @@ for(const [op,minStations] of [['地下鉄',99],['JR',302],['名鉄',276],['近�
       const gates=guide.platforms[to.code].gates
       for(const [number,exit] of Object.entries(guide.exits[to.name])){
        if(located(exit)&&isOpen(exit,time)&&gates.some(g=>g.exits.includes(number)))
-        assert(options.some(x=>x.number===number),id+' '+number+'番出口が候補にない')
+        assert(options.some(x=>x.number===number||x.way?.exit?.station===to.name&&x.way.exit.ref===number),id+' '+number+'番出口が候補にない')
       }
       if(lift&&options.some(x=>x.lift))assert(info.lift,id)
      }
