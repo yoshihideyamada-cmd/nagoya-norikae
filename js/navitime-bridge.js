@@ -10,6 +10,43 @@ export function supportsRules(data){
  return data?.nagoyaBridgeVersion===bridgeVersion&&data.nagoyaTabCleanup==='ready'
 }
 
+// 案内を見た記録だけを保存する。連携の可否は毎回、拡張機能からの通知で判断する。
+export function setupIntro(doc,win){
+ const key='nagoya-navitime-intro'
+ const dialog=doc.getElementById('navitimeIntro')
+ if(!dialog?.showModal||doc.querySelector('dialog[open],input:focus,textarea:focus,select:focus'))return
+ for(const store of ['localStorage','sessionStorage']){
+  try{if(win[store].getItem(key))return}catch{}
+ }
+ function remember(){
+  try{win.localStorage.setItem(key,'1')}
+  catch{try{win.sessionStorage.setItem(key,'1')}catch{}}
+ }
+ const data=doc.documentElement.dataset
+ const flags=['nagoyaNavitime','nagoyaAutoReturn','nagoyaRouteChoices','nagoyaTabCleanup','nagoyaBackground']
+ const fromSetup=doc.referrer.split(/[?#]/)[0]===new URL('./safari.html',win.location.href).href
+ if(fromSetup||data.nagoyaBridgeVersion||flags.some(k=>data[k]==='ready')){
+  remember()
+  return
+ }
+ const ua=win.navigator.userAgent
+ const hint=doc.getElementById('introBrowser')
+ if(/Line\//i.test(ua))hint.textContent='連携するには、LINEの「…」からSafariで開いてください。'
+ else if(win.navigator.standalone||!/Safari/i.test(ua)||/CriOS|FxiOS|EdgiOS/i.test(ua)){
+  hint.textContent='自動連携を使うときは、このページをSafariで開いてください。設定はあとでもできます。'
+ }
+ const close=()=>dialog.close()
+ const events=['nagoya-navitime-extension','hashchange','pagehide']
+ for(const name of events)win.addEventListener(name,close)
+ dialog.onclose=()=>{
+  for(const name of events)win.removeEventListener(name,close)
+ }
+ doc.getElementById('introLater').onclick=close
+ doc.getElementById('introSetup').onclick=close
+ dialog.showModal()
+ remember()
+}
+
 // ユーザーが更新を開いたときだけ再読込する。権限の許可や更新の承認はSafari側で行う。
 export function scriptUpdate({doc,win,save,canReload}){
  const key='nagoya-script-check'

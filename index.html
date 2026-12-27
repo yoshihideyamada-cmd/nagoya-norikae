@@ -20,7 +20,7 @@
 </head>
 <body class="transit">
 <header id="appHeader">
-<div class="appBrand"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 15V6C5 2 19 2 19 6v9q0 3-3 3H8q-3 0-3-3ZM5 7H19M5 12H19M12 7V12M8 15h.4M16 15h.4M8 18l-3 3m11-3 3 3"/></svg><h1>なごや乗りかえ<small class="appVersion">Ver.1.43</small></h1></div>
+<div class="appBrand"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 15V6C5 2 19 2 19 6v9q0 3-3 3H8q-3 0-3-3ZM5 7H19M5 12H19M12 7V12M8 15h.4M16 15h.4M8 18l-3 3m11-3 3 3"/></svg><h1>なごや乗りかえ<small class="appVersion">Ver.1.44</small></h1></div>
 <button id="restart" aria-label="最初に戻る"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-7v-7h-4v7H3z"/></svg>最初へ</button>
 <button id="menu" aria-label="その他のメニュー" aria-haspopup="dialog">•••</button>
 </header>
@@ -199,6 +199,14 @@
 <input id="installUrl" readonly aria-label="コピーするリンク" hidden></div>
 </div>
 <button id="installDone">表示しない</button>
+</dialog>
+<dialog id="navitimeIntro" aria-labelledby="introTitle" aria-describedby="introInfo introBrowser">
+<h2 id="introTitle"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>NAVITIMEの自動連携</h2>
+<p id="introInfo">Safariで連携すると、NAVITIMEの経路候補をこのアプリで選べます。</p>
+<p id="introBrowser">設定しなくても、アプリ内の経路検索や構内図は使えます。</p>
+<a id="introSetup" class="primary" href="./safari.html">設定手順を見る</a>
+<button id="introLater" type="button">あとで設定する</button>
+<small>右上の「•••」からいつでも設定できます。</small>
 </dialog>
 <dialog id="largeMap" aria-label="改札からの案内図"></dialog>
 </main>

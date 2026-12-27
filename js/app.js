@@ -28,7 +28,7 @@ import {arrivalMap} from './arrival-map.js'
 import {mapInput} from './map-input.js'
 import {googleClient,session,outside,bindSearch,addressInput} from './google.js'
 import {takeShare,shortcutURL} from './shortcut.js'
-import {readingRules,supportsRules,scriptUpdate} from './navitime-bridge.js'
+import {readingRules,supportsRules,scriptUpdate,setupIntro} from './navitime-bridge.js'
 import {holdUpdate} from './update.js'
 
 // データ読み込み中も URL からすぐに消し、目的地の復元開始後に処理する。
@@ -40,6 +40,7 @@ function takeQuery(){
  const q=new URLSearchParams(hash.slice(1)).get('q')?.trim()
  if(q&&q.length<=200&&!/[\x00-\x1f\x7f]/.test(q))return q
 }
+const startedWithLink=!!location.hash
 let pendingShare=takeShare(),pendingQuery=takeQuery(),ready=false
 const incoming=location.hash.startsWith('#r=')?location.hash:''
 let sharedView,openingLink
@@ -2814,3 +2815,9 @@ try{
 }finally{pendingQuery=undefined;finishStartup()}
 pendingShare=undefined
 returnCandidates()
+
+// 共有・検索の復元を優先し、使い始めの空の画面だけで案内する。
+if(os==='ios'&&!startedWithLink&&!location.hash&&!last&&!sharedView&&!showing&&!opened&&!background&&
+ !recent.length&&!favorites.length&&!goalHistory.length&&!nodes.some(n=>n.station||n.name)&&!destination){
+ setupIntro(document,window)
+}
