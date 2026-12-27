@@ -7,7 +7,7 @@ import {parseItinerary,arrivalMinutes,webStationLabel} from './itinerary.js'
 import {exitLabel,subwayGuide,isOpen,boarding,matchesTransfer,terminalWay,terminalStand,transferReason,exitGate,gateApproach,subwayExitWay,walkingStart} from './guide.js'
 import {railGuide,trainBand} from './positions.js'
 import {underground,indoorExitRoute} from './underground.js'
-import {walkingSections,walkingPhoto} from './walking.js'
+import {walkingSections,walkingPhotos} from './walking.js'
 import {transferPlans,floorChange} from './concourse.js'
 import {routeSummary} from './route-cards.js'
 import {platformExit} from './platform-exit.js'
@@ -1134,21 +1134,53 @@ function walkPointLink(step,first){
  link.rel='noopener noreferrer'
  return link
 }
+function streetArrow(turn){
+ const make=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag)
+ const svg=make('svg'),path=make('path')
+ svg.setAttribute('aria-hidden','true')
+ svg.setAttribute('class','streetArrow')
+ svg.setAttribute('viewBox','0 0 300 244')
+ // 尾を手前に置き、矢印の先を分岐側へ。左右は同じ図形を反転する。
+ let d='M119 171 L126 141 Q130 119 157 119 H189 V108 L219 125 L189 142 V131 H158 Q143 131 142 144 L140 171 Z'
+ if(/SLIGHT|FORK|KEEP|RAMP/.test(turn))d='M119 172 L127 144 Q129 135 139 128 L177 105 L171 96 L205 95 L192 125 L186 116 L151 139 Q144 144 143 152 L140 172 Z'
+ if(turn.includes('SHARP'))d='M119 171 L129 128 Q134 101 167 118 L192 132 L198 122 L217 155 L179 154 L185 144 L158 130 Q146 125 145 138 L140 171 Z'
+ if(turn.startsWith('UTURN'))d='M114 170 L120 137 C125 95 190 95 193 137 H203 L186 166 L169 137 H179 C176 111 138 111 137 137 L134 170 Z'
+ if(turn.endsWith('_LEFT'))path.setAttribute('transform','translate(300 0) scale(-1 1)')
+ path.setAttribute('d',d)
+ svg.append(path)
+ return svg
+}
 function walkPhoto(step,view,link){
  if(!view)return
  const url=client.panorama(view)
  if(!url)return
  function frameForPhoto(){
   const frame=el('iframe')
-  frame.title='徒歩ルート付近のストリートビュー'
+  frame.title=view.turn?walkAction(view.turn)+'・曲がる手前のストリートビュー':'徒歩ルート付近のストリートビュー'
   frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin')
   frame.src=url
   return frame
  }
+ function scene(frame){
+  if(!view.turn)return frame
+  const box=el('div',null,'turnScene')
+  frame.setAttribute('tabindex','-1')
+  box.append(frame,streetArrow(view.turn))
+  return box
+ }
  const open=button('写真を拡大',()=>{
-  const dialog=$('largeMap'),frame=frameForPhoto()
-  dialog.replaceChildren(button('閉じる',()=>dialog.close(),'close'),el('p',view.caption),frame,walkPointLink(step,false))
-  dialog.addEventListener('close',()=>frame.remove(),{once:true})
+  const dialog=$('largeMap')
+  const close=button('閉じる',()=>dialog.close(),'close')
+  const point=walkPointLink(step,false)
+  // 操作して向きが変わる間は矢印を外す。案内に戻すときは元の向きから読み直す。
+  function display(guided){
+   const frame=frameForPhoto()
+   dialog.replaceChildren(close,el('p',view.caption),guided?scene(frame):frame)
+   if(view.turn)dialog.append(button(guided?'写真を動かす':'矢印に戻す',()=>display(!guided),'switchScene'))
+   dialog.append(point)
+  }
+  display(!!view.turn)
+  dialog.addEventListener('close',()=>dialog.replaceChildren(),{once:true})
   dialog.showModal()
  },'walkPoint')
  const preview=el('figure',null,'walkPhotoPreview')
@@ -1156,7 +1188,7 @@ function walkPhoto(step,view,link){
  frame.setAttribute('loading','lazy')
  frame.setAttribute('tabindex','-1')
  caption.append(el('span',view.caption),link,open)
- preview.append(frame,caption)
+ preview.append(scene(frame),caption)
  return preview
 }
 const meters=m=>'約'+(m?Math.max(10,Math.round(m/10)*10):0)+'m'
@@ -1218,25 +1250,24 @@ function arrival(box,info,from,target,via=false){
     holder.append(numbered)
    }else holder.append(overview)
   }
-  const used=new Set()
+  const photos=walkingPhotos(sections)
   const rows=sections.map((step,i)=>{
    const {text,maneuver}=step
    const row=el('div',null,'step turn'),visual=el('span',null,'turnVisual')
    const description=el('div',null,'turnDetail')
-   const view=walkingPhoto(step,used,sections[i-1])
+   const view=photos[i]
    const direction=i===0&&!view?.pano&&departureAction(info.origin,step)
    const junction=text.match(/^([^（(]+)[（(]交差点[）)]/)?.[1]
-   const action=step.action||view?.afterTurn||(i?(maneuver==='DEPART'?'この地点から次の道へ':walkAction(maneuver)):
+   const action=step.action||(i?(maneuver==='DEPART'?'この地点から次の道へ':walkAction(maneuver)):
     direction?direction.action:startName+'から歩き始める')
-   visual.append(el('span',String(i+1)),turnIcon(step.icon||(view?.afterTurn?'STRAIGHT':i?maneuver:'DEPART'),step.icon?undefined:direction?.relative))
-   if(step.before||view?.before)description.append(el('small',step.before||view.before))
-   else if(junction)description.append(el('small',junction+'交差点'))
+   visual.append(el('span',String(i+1)),turnIcon(step.icon||(i?maneuver:'DEPART'),step.icon?undefined:direction?.relative))
+   if(junction)description.append(el('small',junction+'交差点'))
    else if(direction&&!step.action)description.append(el('small',startName+'を背にして'))
    description.append(el('strong',action||text||'道なりに進む'))
    if(step.m)description.append(el('span',meters(step.m)+(i===sections.length-1?'で到着':'進む'),'turnFrom'))
-   if(!view?.afterTurn&&action&&action!==text&&/(?:線|通り|道路|国道|県道|橋|交差点|入口|広場|側道)/.test(text)){
-    const road=text.replace(/^(?:[左右]折して|(?:斜め)?[左右]方向に曲がり|[左右]に曲がって)\s*/,'')
-    description.append(el('small',road))
+   if(action&&action!==text&&/(?:線|通り|道路|国道|県道|橋|交差点|入口|広場|側道)/.test(text)){
+    const road=text.split('\n')[0].replace(/^[^（(]+[（(]交差点[）)]\s*を?/,'').replace(/^(?:[左右]折して|(?:斜め)?[左右]方向に曲がり|[左右]に曲がって)\s*/,'')
+    if(road&&road!==action)description.append(el('small',road))
    }
    const side=text.match(/目的地は(?:前方)?([左右])側/)
    if(side&&i===sections.length-1&&!description.textContent.includes(side[0]))description.append(el('small','目的地は'+side[1]+'側'))

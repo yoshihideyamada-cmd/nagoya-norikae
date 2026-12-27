@@ -172,10 +172,15 @@ export function googleClient(){
  }
  return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,busStops,busDetails,compare,directions,
   embed:(origin,target)=>embedUrl(key(),origin,target),
-  panorama({pano,heading,location,radius}){
+  panorama({pano,heading,location,radius,turn,pitch=-6}){
    const secret=key()
    if(!secret||!Number.isFinite(heading)||heading<(-180)||heading>360)return
    const query=new URLSearchParams({key:secret,heading,language:'ja'})
+   if(turn){
+    query.set('fov',95)
+    if(!Number.isFinite(pitch)||Math.abs(pitch)>90)return
+    query.set('pitch',pitch)
+   }
    if(validId(pano))query.set('pano',pano)
    else if(!pano&&validPoint(location)&&Number.isInteger(radius)&&radius>0&&radius<=15){
     query.set('location',location.lat+','+location.lon)

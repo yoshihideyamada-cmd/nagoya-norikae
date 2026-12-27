@@ -191,6 +191,10 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .walkLook a{display:inline-flex;align-items:center;min-height:44px;font-size:.875rem}
 .walkPhotoPreview{grid-column:1/-1;margin:0;color:var(--muted);font-size:.75rem}
 .walkPhotoPreview iframe{display:block;width:100%;height:200px;background:var(--field);pointer-events:none}
+/* Street View の操作ボタンと下端のクレジットを避け、案内と拡大で同じ画角にする。 */
+.turnScene{position:relative;aspect-ratio:300/244;width:100%;min-height:200px}
+.turnScene .streetArrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:#ffd016;stroke:#17150e;stroke-width:3.6;filter:drop-shadow(0 1px 2px #fff)}
+.walkPhotoPreview .turnScene iframe,#largeMap .turnScene iframe{position:absolute;inset:0;margin:0;height:100%;min-height:0;pointer-events:none}
 .walkPhotoPreview figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;padding-top:6px}
 .walkPhotoPreview figcaption>span{flex:0 0 100%}
 .walkPhotoPreview :is(a,button){display:inline-flex;align-items:center;min-height:44px;margin:0;padding-inline:6px;background:transparent;font-size:.875rem;white-space:nowrap}
@@ -206,6 +210,8 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 #largeMap[open]{display:flex;flex-direction:column;align-items:center}
 #largeMap .close{align-self:flex-end;font-size:1rem}
 #largeMap iframe{width:100%;height:auto;min-height:220px;flex:1;margin:8px 0}
+#largeMap .turnScene{flex:none;max-width:min(720px,calc((100dvh - 232px)*1.23));min-width:220px;margin:8px 0}
+#largeMap .switchScene{background:var(--field);padding-inline:16px}
 #largeMap .walkPoint{min-height:44px;display:inline-flex;align-items:center}
 svg.diagram{display:block;width:100%;height:auto;stroke:none;overflow:hidden;--route:#0067ae;--road:#c9d4df;--plaza:#fff5c9}
 #largeMap .diagram{height:100%;flex:1;min-height:0}

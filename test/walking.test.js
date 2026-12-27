@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {walkingSections,walkingPhoto} from '../js/walking.js'
+import {walkingSections,walkingPhoto,walkingPhotos} from '../js/walking.js'
 import {indoorExitRoute} from '../js/underground.js'
 import {walkingDiagram} from '../js/diagram.js'
 
@@ -45,26 +45,27 @@ test('同じ向きの区間をまとめ、横断や番号付き道路への移�
  assert.deepEqual(sections[0].tailStart,b)
 })
 
-test('S8出口の地上と左折後は別の写真を使い、別方向や別地点に登録写真を流用しない',()=>{
+test('S8出口の直後は地上から左折前、続いて入江町通へ右折する手前を選ぶ',()=>{
  const a=point(35.1687204,136.905942),b=point(35.1687098,136.9057884),c=point(35.1676758,136.9058796)
  const departure=step(a,b,'DEPART',17),turn=step(b,c,'TURN_LEFT',119)
  const used=new Set()
- const first=walkingPhoto(departure,used),second=walkingPhoto(turn,used)
+ const first=walkingPhoto(departure,used),second=walkingPhoto(turn,used,departure)
  assert.equal(first.heading,270)
- assert.equal(second.heading,180)
- assert.equal(second.afterTurn,'伊勢町通をまっすぐ進む')
+ assert.equal(second.heading,228)
+ assert.equal(second.turn,'TURN_LEFT')
  assert.notEqual(first.pano,second.pano)
  assert.equal(walkingPhoto(departure,used),undefined)
- assert.equal(walkingPhoto({...turn,end:a},new Set())?.pano,undefined)
- assert.equal(walkingPhoto({...turn,start:point(35.18),end:point(35.179)},new Set()).heading,180)
+ assert.equal(walkingPhoto({...turn,end:a},new Set(),departure)?.pano,undefined)
+ assert.equal(walkingPhoto(turn,new Set(),step(point(b.lat-.001,b.lon),b,'DEPART',100))?.pano,undefined)
+ assert.equal(walkingPhoto(turn,new Set()),undefined)
  const final=step(c,point(35.167635,136.90554),'TURN_RIGHT',30)
- const third=walkingPhoto(final,used)
- assert.equal(third.afterTurn,'入江町通を進む')
- assert.equal(third.heading,270)
+ const third=walkingPhoto(final,used,turn)
+ assert.equal(third.turn,'TURN_RIGHT')
+ assert.equal(third.heading,213)
  assert.equal(used.size,3)
 })
 
-test('金山南口は確認済みの道順のみをまとめ、右折後の進行方向を示す',()=>{
+test('金山南口は確認済みの道順のみをまとめ、右折の指示と道の名前を残す',()=>{
  const a=point(35.1),b=point(35.0998),c=point(35.0996),d=point(35.0994),e=point(35.0994,136.898)
  const route=[step(a,b,'DEPART',20,'南へ'),step(b,c,'TURN_SLIGHT_RIGHT',25,'金山町第7号線へ'),
   step(c,d,'TURN_RIGHT',20,'金山町第7号線に入る'),step(d,e,'TURN_RIGHT',170,'新尾頭金山線に入る')]
@@ -72,8 +73,9 @@ test('金山南口は確認済みの道順のみをまとめ、右折後の進�
  const [first,next]=walkingSections(route,{walkHint:'kanayamaSouth'})
  assert.equal(first.action,'南口を出て南へ')
  assert.equal(first.m,65)
- assert.equal(next.action,'国道19号方面へ直進')
- assert.equal(next.before,'新尾頭金山線で右折したら')
+ assert.equal(next.action,'ここを右折')
+ assert.equal(next.maneuver,'TURN_RIGHT')
+ assert.match(next.text,/新尾頭金山線.*国道19号/)
 })
 
 test('踏査済みの改札と出口・進行方向にだけ地下通路の写真を使う',()=>{
@@ -90,26 +92,33 @@ test('踏査済みの改札と出口・進行方向にだけ地下通路の写�
  assert.equal(indoorExitRoute('栄','H',{...sakae,path:[{id:'別の通路'}]},undefined,false),undefined)
 })
 
-test('金山南口からの5区間で、登録済み2地点に続く県道・曲がり角・目的地手前にも進行方向の写真を付ける',()=>{
+test('金山から中部菱成は、歩道の3mの折れを分けて手前から見える横断歩道の角に合わせる',()=>{
  const a=point(35.1425173,136.9009433),b=point(35.1423,136.90093),c=point(35.1421,136.90098)
  const d=point(35.1419952,136.9009412),e=point(35.14256,136.89934),f=point(35.14250,136.89829)
  const g=point(35.14162,136.89826),h=point(35.14167,136.89761)
+ const bend=point(35.1425821,136.8982956)
  const route=[step(a,b,'DEPART',29),step(b,c,'TURN_SLIGHT_RIGHT',32,'金山町第7号線へ'),
   step(c,d,'TURN_RIGHT',16,'金山町第7号線に入る'),step(d,e,'TURN_RIGHT',169,'新尾頭金山線に入る'),
-  {...step(e,f,'NAME_CHANGE',91,'県道115号を進む'),path:[e,point(35.14256,136.89881),f]},
+  {...step(e,f,'NAME_CHANGE',91,'県道115号を進む'),path:[e,point(35.14256,136.89881),point(35.142589,136.898497),bend,f]},
   step(f,f,'',3),{...step(f,g,'TURN_RIGHT',98,'右折して正木町第20号線に入る'),path:[f,point(f.lat,g.lon),g]},
   step(g,h,'TURN_RIGHT',61,'右折して金山線支線第1号に入る\n目的地は前方左側です')]
  const used=new Set()
- const photos=walkingSections(route,{walkHint:'kanayamaSouth'}).map(s=>walkingPhoto(s,used))
+ const sections=walkingSections(route,{walkHint:'kanayamaSouth'})
+ const photos=sections.map((s,i)=>walkingPhoto(s,used,sections[i-1]))
  assert.equal(photos.length,5)
- assert(photos[0].pano&&photos[1].pano)
- assert.deepEqual(photos.slice(2).map(v=>v.heading),[270,180,275])
- assert.equal(photos[3].afterTurn,'正木町第20号線を進む')
- assert.equal(photos[4].before,'右折したら')
- assert.equal(photos[4].afterTurn,'金山線支線第1号を進む')
- assert(photos[3].location.lat<f.lat&&photos[3].location.lat>g.lat)
- assert.equal(photos[3].location.lon,g.lon)
- assert(photos[4].location.lon<g.lon&&photos[4].location.lon>h.lon)
+ assert(photos.every(Boolean))
+ assert.deepEqual(photos.map(v=>v.turn),[undefined,'TURN_RIGHT',undefined,'TURN_LEFT','TURN_RIGHT'])
+ assert.deepEqual(sections.map(s=>s.maneuver),['DEPART','TURN_RIGHT','NAME_CHANGE','TURN_LEFT','TURN_RIGHT'])
+ assert.equal(route[6].maneuver,'TURN_RIGHT')
+ assert.equal(sections[3].start,bend)
+ assert.equal(sections[2].end,bend)
+ assert.equal(sections[3].path[0],bend)
+ assert.equal(sections[3].text,'左折して正木町第20号線に入る')
+ assert.equal(sections.reduce((sum,s)=>sum+s.m,0),route.reduce((sum,s)=>sum+s.m,0))
+ assert(new Set(photos.filter(v=>v.pano).map(v=>v.pano)).size===4)
+ assert(photos[3].heading>180&&photos[3].heading<270)
+ assert(photos[4].heading>180&&photos[4].heading<270)
+ assert.equal(walkingSections(route.map(s=>({...s,path:undefined}))).at(-2).maneuver,'TURN_RIGHT')
 })
 
 test('登録外の道でも曲線に沿って向きを決め、同じ写真の検索範囲や階段・地下への誤誘導を避ける',()=>{
@@ -124,9 +133,11 @@ test('登録外の道でも曲線に沿って向きを決め、同じ写真の�
  }
  assert.equal(walkingPhoto(step(a,a,'DEPART',0),new Set()),undefined)
  assert.equal(walkingPhoto(step(a,null,'DEPART',23),new Set()),undefined)
- const second=walkingPhoto(step(b,c,'TURN_LEFT',180,'左折して桜通に入る'),used)
- assert.equal(second.heading,90)
- assert.equal(second.before,'左折したら')
+ const second=walkingPhoto(step(b,c,'TURN_LEFT',180,'左折して桜通に入る'),new Set(),step(a,b,'DEPART',45))
+ assert.equal(second.heading,160)
+ assert.equal(second.turn,'TURN_LEFT')
+ assert(second.location.lat>b.lat&&second.location.lat<a.lat)
+ assert.equal(second.location.lon,b.lon)
 })
 
 test('短い区間では直前の道から分岐を見せ、統合した区間の前半の写真を繰り返さない',()=>{
@@ -136,10 +147,37 @@ test('短い区間では直前の道から分岐を見せ、統合した区間�
  const used=new Set()
  const start=walkingPhoto(first,used),view=walkingPhoto(corner,used,first)
  assert(start.location.lat<b.lat&&view.location.lat>b.lat&&view.location.lat<c.lat)
- assert.equal(view.heading,0)
- assert.equal(view.afterTurn,undefined)
+ assert.equal(view.heading,20)
+ assert.equal(view.turn,'TURN_RIGHT')
  assert.match(view.caption,/曲がる手前/)
- const after=walkingPhoto(step(c,point(35.202,136.901),'TURN_RIGHT',90,'右折する'),new Set())
- assert.equal(after.before,'右折したら')
- assert.equal(after.afterTurn,'道なりに進む')
+ const after=walkingPhoto(step(c,point(35.202,136.901),'TURN_RIGHT',90,'右折する'),new Set(),first)
+ assert.deepEqual(after,view)
+})
+
+test('各種の分岐で曲がった後の道路を使わず、案内直前の折れ線と接続を調べる',()=>{
+ const a=point(35.2,136.899),b=point(35.2),c=point(35.201),d=point(35.201,136.901)
+ const prev={...step(a,c,'DEPART',200),path:[a,b,c]}
+ for(const maneuver of ['TURN_SHARP_RIGHT','TURN_SLIGHT_RIGHT','TURN_RIGHT','UTURN_RIGHT','FORK_RIGHT','KEEP_RIGHT','RAMP_RIGHT']){
+  const turn=step(c,d,maneuver,90)
+  const view=walkingPhoto(turn,new Set(),prev)
+  assert.equal(view.turn,maneuver)
+  assert(view.location.lat<c.lat&&view.location.lat>b.lat)
+  assert.equal(view.location.lon,c.lon)
+  assert(view.heading>0&&view.heading<=20)
+  assert.equal(walkingPhoto(turn,new Set(),{...prev,text:'地下道を通る'}),undefined)
+  assert.equal(walkingPhoto(turn,new Set(),{...prev,end:a}),undefined)
+  assert.equal(walkingPhoto(turn,new Set(),step(c,c,'DEPART',2)),undefined)
+ }
+})
+
+test('短い間隔で別方向へ曲がるときは、どの写真もそれぞれの手前から表示する',()=>{
+ const a=point(35.20),b=point(35.201),c=point(35.201,136.90011),d=point(35.202,136.90011)
+ const route=[step(a,b,'DEPART',110),step(b,c,'TURN_RIGHT',10,'右折する'),step(c,d,'TURN_LEFT',110,'左折する')]
+ const [start,first,second]=walkingPhotos(route)
+ assert(start.location.lat<first.location.lat)
+ assert(first.location.lat<b.lat)
+ assert.equal(first.turn,'TURN_RIGHT')
+ assert.equal(second.turn,'TURN_LEFT')
+ assert.equal(second.location.lat,b.lat)
+ assert(second.location.lon>b.lon&&second.location.lon<c.lon)
 })

@@ -314,6 +314,11 @@ test('屋外は指定範囲を検索し、構内の写真は指定したパノ�
  assert.equal(url.searchParams.get('source'),'outdoor')
  assert.equal(url.searchParams.get('radius'),'15')
  assert(!url.searchParams.has('pano'))
+ const approach=new URL(client.panorama({...view,turn:'TURN_LEFT'})).searchParams
+ assert.equal(approach.get('pitch'),'-6')
+ assert.equal(approach.get('fov'),'95')
+ assert.equal(new URL(client.panorama({pano:'known',turn:'TURN_RIGHT',heading:220,pitch:-3})).searchParams.get('pitch'),'-3')
+ assert.equal(client.panorama({...view,turn:'TURN_LEFT',pitch:NaN}),undefined)
  const id=new URL(client.panorama({heading:80,pano:'pin_123'})).searchParams
  assert.equal(id.get('pano'),'pin_123')
  assert(!id.has('location')&&!id.has('source'))
