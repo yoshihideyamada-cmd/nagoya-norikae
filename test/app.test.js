@@ -362,7 +362,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
    distanceMeters:118,
    startLocation:{latLng:{latitude:35.17021+i*.001,longitude:136.90799}},
    endLocation:{latLng:{latitude:35.17021+(i+1)*.001,longitude:136.90799}},
-   navigationInstruction:{instructions:text+i+' 道路へ',maneuver:i?'TURN_RIGHT':'DEPART'}
+   navigationInstruction:{instructions:i===5?'右折して金山線支線第1号に入る\n目的地は前方左側です':text+i+' 道路へ',maneuver:i?'TURN_RIGHT':'DEPART'}
   }))
  }]}]})
  directions[2].reply(response('右に曲がる'))
@@ -374,8 +374,19 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.deepEqual(turns.map(e=>e.firstChild.firstChild.text),['1','2','3','4','5','6'])
  assert.match(turns[0].text,/3番出口から歩き始める約120m.*地図で確認/)
  assert.match(turns[1].text,/右に曲がる約120m.*地図で確認/)
+ assert.match(turns[5].text,/右折したら金山線支線第1号を進む約120mで到着目的地は左側/)
+ assert.equal(turns[5].firstChild.children[1].firstChild.d,'M12 21V3m-6 6 6-6 6 6')
  assert(turns.every(e=>!e.hidden))
- assert(!all(result).some(e=>e.className==='walkPhotoPreview'))
+ const photos=turns.map(turn=>all(turn).find(e=>e.className==='walkPhotoPreview'))
+ assert.equal(new Set(photos.map(photo=>photo.firstChild.src)).size,6)
+ for(const photo of photos){
+  const url=new URL(photo.firstChild.src)
+  assert.equal(url.pathname,'/maps/embed/v1/streetview')
+  assert.equal(url.searchParams.get('source'),'outdoor')
+  assert.equal(url.searchParams.get('heading'),'0')
+  assert.equal(photo.firstChild.loading,'lazy')
+  assert.match(photo.text,/地図で確認写真を拡大/)
+ }
  assert(!all(result).some(e=>e.class==='walkingDiagram'))
  assert.doesNotMatch(result.text,/次の手順|全手順を見る/)
  const corner=new URL(all(turns[1]).find(e=>e.className==='walkPoint').href)

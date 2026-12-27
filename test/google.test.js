@@ -301,3 +301,33 @@ test('行政区名を含む施設は検索し、行政区だけの入力や番�
  for(const q of ['東海市役所','東海市芸術劇場','中村区役所','瑞穂区民センター','町田商店'])assert(eligible(q,groups),q)
  for(const q of ['東海市','中村区','知多郡','東浦町','飛島村','本町２丁目','栄3番地','錦１－２'])assert(!eligible(q,groups),q)
 })
+
+test('屋外は指定範囲を検索し、構内の写真は指定したパノラマだけを表示する',async t=>{
+ mock(t)
+ const client=googleClient()
+ await client.ready
+ const view={location:{lat:35.14256,lon:136.89914},heading:269,radius:15}
+ const url=new URL(client.panorama(view))
+ assert.equal(url.origin+url.pathname,'https://www.google.com/maps/embed/v1/streetview')
+ assert.equal(url.searchParams.get('location'),'35.14256,136.89914')
+ assert.equal(url.searchParams.get('heading'),'269')
+ assert.equal(url.searchParams.get('source'),'outdoor')
+ assert.equal(url.searchParams.get('radius'),'15')
+ assert(!url.searchParams.has('pano'))
+ const id=new URL(client.panorama({heading:80,pano:'pin_123'})).searchParams
+ assert.equal(id.get('pano'),'pin_123')
+ assert(!id.has('location')&&!id.has('source'))
+ for(const invalid of [{location:{lat:95,lon:1}},{heading:NaN},{radius:0},{radius:50},{pano:'bad id'}]){
+  assert.equal(client.panorama({...view,...invalid}),undefined)
+ }
+})
+
+test('改行した最終区間の道路名と目的地の左右を保持し、不正な制御文字は拒否する',async t=>{
+ const state=mock(t)
+ const make=instructions=>({distanceMeters:60,navigationInstruction:{instructions,maneuver:'TURN_RIGHT'}})
+ const first='右折して金山線支線第1号に入る',second='目的地は前方左側です'
+ const steps=[make(first+'\r\n'+second),make(first+'\x00'+second)]
+ state.matrix={routes:[{distanceMeters:60,duration:'50s',legs:[{steps}]}]}
+ const result=await googleClient().directions(points[0],points[0])
+ assert.deepEqual(result.route.steps.map(s=>s.text),[first+'\n'+second])
+})

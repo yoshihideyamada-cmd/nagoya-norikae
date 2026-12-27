@@ -1223,8 +1223,8 @@ function arrival(box,info,from,target,via=false){
    const {text,maneuver}=step
    const row=el('div',null,'step turn'),visual=el('span',null,'turnVisual')
    const description=el('div',null,'turnDetail')
-   const view=walkingPhoto(step,used)
-   const direction=i===0&&!view&&departureAction(info.origin,step)
+   const view=walkingPhoto(step,used,sections[i-1])
+   const direction=i===0&&!view?.pano&&departureAction(info.origin,step)
    const junction=text.match(/^([^（(]+)[（(]交差点[）)]/)?.[1]
    const action=step.action||view?.afterTurn||(i?(maneuver==='DEPART'?'この地点から次の道へ':walkAction(maneuver)):
     direction?direction.action:startName+'から歩き始める')
@@ -1238,6 +1238,8 @@ function arrival(box,info,from,target,via=false){
     const road=text.replace(/^(?:[左右]折して|(?:斜め)?[左右]方向に曲がり|[左右]に曲がって)\s*/,'')
     description.append(el('small',road))
    }
+   const side=text.match(/目的地は(?:前方)?([左右])側/)
+   if(side&&i===sections.length-1&&!description.textContent.includes(side[0]))description.append(el('small','目的地は'+side[1]+'側'))
    const link=walkPointLink(step,i===0)
    const photo=walkPhoto(step,view,link)
    if(link&&!photo){

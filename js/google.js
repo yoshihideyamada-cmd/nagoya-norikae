@@ -172,10 +172,17 @@ export function googleClient(){
  }
  return {ready,unavailable,enabled:()=>!!key(),shared:()=>!!shared,predict,details,busStops,busDetails,compare,directions,
   embed:(origin,target)=>embedUrl(key(),origin,target),
-  panorama({pano,heading}){
+  panorama({pano,heading,location,radius}){
    const secret=key()
-   if(secret&&validId(pano)&&Number.isFinite(heading))return 'https://www.google.com/maps/embed/v1/streetview?'+
-    new URLSearchParams({key:secret,pano,heading,language:'ja'})
+   if(!secret||!Number.isFinite(heading)||heading<(-180)||heading>360)return
+   const query=new URLSearchParams({key:secret,heading,language:'ja'})
+   if(validId(pano))query.set('pano',pano)
+   else if(!pano&&validPoint(location)&&Number.isInteger(radius)&&radius>0&&radius<=15){
+    query.set('location',location.lat+','+location.lon)
+    query.set('source','outdoor')
+    query.set('radius',radius)
+   }else return
+   return 'https://www.google.com/maps/embed/v1/streetview?'+query
   }}
 }
 
@@ -189,7 +196,11 @@ function walkingRoute(data){
  if(!Array.isArray(warnings)||warnings.length>20||!warnings.every(clean))return
  const steps=[]
  for(const step of r.legs[0].steps){
-  const nav=step?.navigationInstruction,text=clean(nav?.instructions)||''
+  const nav=step?.navigationInstruction
+  // 最終区間では道路名の次の行に、目的地が道のどちら側にあるかが届く。
+  const instruction=nav?.instructions
+  const text=typeof instruction==='string'&&instruction.length<=500&&
+   !/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]/.test(instruction)?instruction.trim().replace(/\r\n?/g,'\n'):''
   const start=routePoint(step?.startLocation),end=routePoint(step?.endLocation)
   if(!validMeters(step?.distanceMeters)||!text&&(!start||!end))continue
   const maneuver=typeof nav?.maneuver==='string'&&/^[A-Z_]{1,48}$/.test(nav.maneuver)?nav.maneuver:''
