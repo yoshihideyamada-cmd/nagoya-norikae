@@ -46,7 +46,7 @@ test('設定ページから開くスクリプトの版は配布するファイ�
 })
 
 test('設定画面に初回・更新の手順があり、単に開いたときは移動しない',()=>{
- assert.match(html,/アプリ内検索だけなら/)
+ assert.match(html,/NAVITIMEのWeb版で経路を確認/)
  assert.match(html,/https:\/\/www\.navitime\.co\.jp\/transfer\//)
  assert.match(html,/外部コードは自動実行しません/)
  assert.match(html,/スクリプト本体の更新にはiPhoneでの許可が必要/)

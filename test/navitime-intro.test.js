@@ -20,11 +20,12 @@ function page({local=storage(),session=storage(),data={},referrer='',busy=false,
  return {dialog,els,local,emit:name=>win.dispatchEvent(new Event(name))}
 }
 
-test('初回は設定なしで始めるか連携するかを選べる。どちらでも次の起動で再表示しない',()=>{
+test('初回はNAVITIME連携を優先し、設定を後回しにもできる。どちらでも次の起動で再表示しない',()=>{
  const html=readFileSync('index.html','utf8')
  assert.match(html,/<a id="introSetup"[^>]*href="\.\/safari\.html"/)
- assert.match(html,/<button id="introLater" class="primary"[^>]*>設定なしで始める/)
- assert.ok(html.indexOf('id="introLater"')<html.indexOf('id="introSetup"'))
+ assert.match(html,/<a id="introSetup"[^>]*class="primary">NAVITIMEの連携を設定する/)
+ assert.match(html,/<button id="introLater"[^>]*>あとで設定する/)
+ assert.ok(html.indexOf('id="introSetup"')<html.indexOf('id="introLater"'))
  for(const id of ['introSetup','introLater']){
   const {dialog,els,local}=page()
   assert.ok(dialog.open)

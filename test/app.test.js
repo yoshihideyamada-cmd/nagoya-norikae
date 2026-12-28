@@ -14,6 +14,7 @@ test('ショートカットのリンクは iCloud の指定パスに限定',()=>
 
 test('日時・出発地・目的地の質問と進行表示を同じ順で並べる',()=>{
  const html=fs.readFileSync('index.html','utf8')
+ assert.doesNotMatch(html,/railOnly|連携なしで検索|このアプリで検索/)
  const labels=[...html.matchAll(/<h2 class="question"><span>(\d)<\/span><label id="\w+" for="(\w+)">([^<]+)<\/label>/g)]
  assert.deepEqual(labels.map(m=>m.slice(1)),[
   ['1','searchWhen','いつ出発？'],['2','from','どこから乗る？'],['3','goal','どこへ行く？']
@@ -597,9 +598,9 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   store.delete('nagoya-last')
   assert.equal($('actions').className,'dock')
   assert.equal($('result').hidden,true)
-  assert.equal($('railOnly').className,'primary')
+  assert.equal($('navitime').className,'primary')
   assert.equal($('paste').className,'')
-  assert.match($('hint').text,/地下鉄の発車時刻/)
+  assert.match($('hint').text,/NAVITIMEのWeb版/)
   const url=new URL($('navitime').href)
   assert.equal(url.pathname,'/transfer/searchlist')
   assert.equal(url.searchParams.get('orvStationCode'),code)
@@ -613,12 +614,20 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   assert.equal($('navitime').click(),undefined)
   assert.equal(launches.length,before)
   assert.match($('hint').text,/経路の詳細/)
-  assert.equal($('paste').className,'primary')
-  assert.equal($('navitime').className,'')
+  assert.equal($('paste').className,'')
+  assert.equal($('navitime').className,'primary')
   assert.equal(JSON.parse(store.get('nagoya-last')).opened,true)
  }
  const codes=JSON.parse(fs.readFileSync('data/navitime-codes.json')).rail
- // 背面タブから1件も届かない場合も、元の駅の組み合わせのまま案内を続ける。
+ function tapPin(link){
+  link.dataset={}
+  link.isConnected=false
+  link.setAttribute=(name,value)=>{if(name==='id')link.bridge=value}
+  link.onclick({button:0,isTrusted:true,preventDefault(){assert.fail('検索が中断されました')}})
+  assert.equal(link.bridge,'navitime')
+  assert.equal(link.href,$('navitime').href)
+ }
+ // 背面タブから届かない場合も、元の駅の組み合わせでNAVITIMEの再検索を用意する。
  {
   const session=new Map()
   const prev=document.documentElement
@@ -635,19 +644,28 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   const pin=name=>board.children.at(-1).children.find(b=>b['aria-label']?.startsWith(name+'　'))
   // 降車地の自動提案に出ないバス停でも、連携用の照合データが切り替わる。
   $('arrivals').children.find(b=>b.text.startsWith('矢場町')).click()
-  pin('栄大津（バス停）').click()
+  const busPin=pin('栄大津（バス停）')
+  tapPin(busPin)
+  assert.equal(busPin.dataset.navitimeBusStops,$('navitime').dataset.navitimeBusStops)
   assert.equal($('to').value,'栄大津（バス停）')
-  assert.equal(pin('栄大津（バス停）')['aria-pressed'],'true')
+  assert.equal(pin('栄大津（バス停）')['aria-current'],'true')
   assert.equal(JSON.parse($('navitime').dataset.navitimeBusStops)[1].name,'栄大津')
   assert.equal(JSON.parse(store.get('nagoya-last')).stations.at(-1).manual,true)
-  pin('栄町駅').click()
+  tapPin(pin('栄町駅'))
   assert.equal(new URL($('navitime').href).searchParams.get('dnvStationCode'),'00000655')
-  pin('栄駅').click()
+  tapPin(pin('栄駅'))
   assert.equal(new URL($('navitime').href).searchParams.get('dnvStationCode'),'00000651')
   assert.equal($('from').value,'聚楽園')
-  board.clientWidth=0
-  $('navitime').click()
+  const again=pin('栄駅')
+  tapPin(again)
+  assert.equal(again.dataset.navitimeBackground,'ready')
+  assert.equal(JSON.parse(session.get('nagoya-navitime-search')).url,again.href)
   events['nagoya-navitime-start']()
+  const double={isTrusted:true,preventDefault(){this.canceled=true}}
+  pin('栄町駅').onclick(double)
+  assert.equal(double.canceled,true)
+  assert.equal($('to').value,'栄')
+  board.clientWidth=0
   assert.equal($('cancelSearch').hidden,false)
   const trip=(departure,arrival,price)=>({
    text:departure+' 発 聚楽園 名鉄常滑・空港線 08:26 着 08:29 発 金山 名古屋市営名城線右回り 4番ホーム '+arrival+' 着 栄',
@@ -667,11 +685,11 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   $('navitime').click()
   events['nagoya-navitime-start']()
   events['nagoya-navitime-no-result']()
-  assert.equal($('routePicker').open,true)
-  assert.equal($('routeContext').text,'聚楽園 → 栄')
-  assert.match($('routeInfo').text,/受信できず、アプリ内で検索/)
-  assert.match($('routeList').text,/金山.*名古屋/)
-  assert.equal($('routeUpdate').hidden,false)
+  assert.equal($('routePicker').open,false)
+  assert.equal($('routeList').text,'')
+  assert.match($('hint').text,/受信できませんでした。NAVITIME/)
+  assert.equal($('navitime').text,'同じ条件でNAVITIMEを開く')
+  assert.equal($('navitime').className,'primary')
   assert.equal($('navitime').dataset.navitimeBackground,'off')
   assert.equal($('navitime').dataset.navitimeChoices,'ready')
   assert.equal(session.has('nagoya-navitime-search'),false)
@@ -724,7 +742,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('to').value,'栄')
  assert.match($('goal').value,/三越/)
  assert.equal($('recent').firstChild.text,'金山')
- assert.equal($('paste').className,'primary')
+ assert.equal($('paste').className,'')
  assert.equal($('result').hidden,true)
  assert.equal(locations,0)
  $('locate').click()
@@ -816,7 +834,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('goal').value,'自宅')
  assert.equal($('from').value,'名古屋')
  assert.equal($('to').value,'栄')
- assert.equal($('railOnly').className,'primary')
+ assert.equal($('navitime').className,'primary')
  assert.equal($('resume').hidden,false)
  assert.equal($('segment').hidden,false)
  assert.deepEqual(JSON.parse(store.get('nagoya-last')).destination,{slot:'home'})
@@ -992,7 +1010,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await $('home').click()
  assert.equal($('to').value,'栄')
  assert.equal($('from').value,'名古屋')
- assert.equal($('railOnly').className,'primary')
+ assert.equal($('navitime').className,'primary')
  $('clear').click()
  ids.goal=new Element()
  railExits.stations=JSON.parse(fs.readFileSync('data/rail-exits.json')).stations
@@ -1051,13 +1069,13 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  navigator.clipboard.readText=async()=>{reads++;return ''}
  const before=reads
  events.visibilitychange()
- assert.equal($('railOnly').className,'primary')
+ assert.equal($('navitime').className,'primary')
  $('navitime').click()
  events.visibilitychange()
  assert.equal(reads,before)
- assert.equal($('paste').className,'primary')
+ assert.equal($('paste').className,'')
  await import('../js/app.js?navitimeReload')
- assert.equal($('paste').className,'primary')
+ assert.equal($('paste').className,'')
  assert.equal($('from').value,'金山')
  await $('paste').click()
  assert.match($('status').text,/コピーされていません/)
@@ -1569,21 +1587,54 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal(location.hash,'')
  assert.equal(store.get('nagoya-last'),previousTrip)
 
- // 市バス時刻表の対象外でも、選択したバス停は残して駅までの徒歩を案内する。
- noBus=offline=false
- store.delete('nagoya-last')
- await import('../js/app.js?nearbyRail')
- for(const [input,box,name] of [['from','departure','聚楽園駅前'],['to','arrival','名古屋城']]){
-  $(input).value=name
-  $(input).oninput()
-  $(box).firstChild.children[1].firstChild.click()
+ // 経路はバス停からもNAVITIMEで検索する。降車後の徒歩はアプリ内で続ける。
+ {
+  noBus=offline=false
+  store.delete('nagoya-last')
+  store.set('nagoya-fav',JSON.stringify([{place:{name:'愛知中学校',lat:35.18228,lon:136.97822}}]))
+  await import('../js/app.js?tapBus')
+  const schoolMap=$('arrivalMap').children[1]
+  schoolMap.clientWidth=360
+  schoolMap.clientHeight=340
+  function origin(name){
+   $('from').value=name
+   $('from').oninput()
+   $('departure').firstChild.children[1].firstChild.click()
+  }
+  origin('太田川')
+  await $('favorites').firstChild.firstChild.click()
+  const hikariPin=()=>schoolMap.children.at(-1).children.find(el=>el['aria-label']?.startsWith('光ケ丘（バス停）'))
+  const originalPin=hikariPin()
+  assert.equal(originalPin['aria-current'],'true')
+  assert.match(originalPin.text,/381m/)
+  assert.equal(JSON.parse(store.get('nagoya-last')).opened,false)
+  const untrusted={isTrusted:false,preventDefault(){this.blocked=true}}
+  originalPin.onclick(untrusted)
+  assert.equal(untrusted.blocked,true)
+  assert.equal(JSON.parse(store.get('nagoya-last')).opened,false)
+  $('searchWhen').value='departure'
+  $('searchWhen').onchange()
+  $('searchTime').value='17:30'
+  $('searchTime').onchange()
+  const hit=hikariPin()
+  tapPin(hit)
+  const url=new URL(hit.href)
+  assert.equal(url.searchParams.get('orvStationCode'),'00005479')
+  assert.equal(url.searchParams.get('dnvStationCode'),'00191614')
+  assert.equal(url.searchParams.get('hour'),'17')
+  assert.equal(url.searchParams.get('minute'),'30')
+  assert.equal(JSON.parse(store.get('nagoya-last')).opened,true)
+  assert.equal($('navitime').className,'primary')
+  $('clear').click()
+  origin('自由ヶ丘')
+  await $('favorites').firstChild.firstChild.click()
+  const stationPin=schoolMap.children.at(-1).children.find(el=>el['aria-label']?.startsWith('自由ヶ丘駅'))
+  assert.equal(stationPin.href,undefined)
+  const direct={isTrusted:true,preventDefault(){this.blocked=true}}
+  stationPin.onclick(direct)
+  assert.equal(direct.blocked,true)
+  assert.equal($('result').hidden,false)
+  assert.match(result.text,/自由ヶ丘.*愛知中学校/s)
+  assert.equal(JSON.parse(store.get('nagoya-last')).walkOnly,true)
  }
- await $('railOnly').click()
- assert.equal($('routePicker').open,true)
- const routeChoice=$('routeList').firstChild
- assert.match(routeChoice.text,/徒歩＋鉄道.*金山で乗換.*聚楽園駅前バス停.*徒歩で聚楽園駅.*聚楽園 → 金山.*金山 → 名古屋城/)
- assert.doesNotMatch(routeChoice.text,/\d+:\d+|最速/)
- routeChoice.click()
- assert.match(result.text,/聚楽園駅前から聚楽園まで徒歩.*聚楽園駅で乗る.*金山で降りる.*金山駅で乗る.*名古屋城で降りる/s)
- assert.doesNotMatch(result.text,/検索時刻を基準|乗り継ぎは未計算/)
 })

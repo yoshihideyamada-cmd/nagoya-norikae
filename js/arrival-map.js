@@ -142,7 +142,7 @@ function symbol(key){
  mark.append(icon)
  return mark
 }
-export function arrivalMap(panel,client,select,preview,compare){
+export function arrivalMap(panel,client,select,preview,compare,routeURL){
  const board=node('div','stopBoard'),layer=node('div','stopLayer')
  const frame=node('iframe')
  frame.title='目的地周辺の地図'
@@ -161,6 +161,41 @@ export function arrivalMap(panel,client,select,preview,compare){
   const width=board.clientWidth,height=board.clientHeight
   if(!width||!height)return
   const {zoom,center,points}=mapView(goal,rows,width,height)
+  function action(station,cls,label){
+   const walk=same(from,station)
+   let href
+   if(from&&!walk){
+    try{href=routeURL(from,station,snapshot.options)}
+    catch(error){if(!(error instanceof RangeError))throw error}
+   }
+   const link=node(href?'a':'button',cls)
+   if(href){
+    link.href=href
+    link.rel='noreferrer'
+   }
+   link.setAttribute('aria-label',label+'　'+(href?'NAVITIMEで検索':walk?'徒歩で案内':'降りる場所に選択'))
+   link.onclick=event=>{
+    if(current!==snapshot||event.defaultPrevented||!event.isTrusted||event.button>0||
+       event.metaKey||event.ctrlKey||event.altKey||event.shiftKey){
+     event.preventDefault()
+     return
+    }
+    const search=select(station)
+    if(!search||!href){
+     event.preventDefault()
+     return
+    }
+    // Safari連携は実際に押されたリンクだけを受け取る。再描画前のリンクに
+    // このタップの検索条件を渡す。選択済みの再タップでも文書内のIDは一つに保つ。
+    if(link.isConnected)paint()
+    link.href=search.href
+    for(const key of ['navitimeBusStops','navitimeRules','navitimeChoices','navitimeBackground']){
+     if(search.dataset?.[key]!==undefined)link.dataset[key]=search.dataset[key]
+    }
+    if(!link.isConnected)link.setAttribute('id','navitime')
+   }
+   return link
+  }
   const next=navigator.onLine===false?undefined:client.area(center,zoom)
   if(next!==url){
    url=next
@@ -182,20 +217,19 @@ export function arrivalMap(panel,client,select,preview,compare){
    for(const [stroke,w] of [['white',4],['currentColor',2]])group.append(svg('line',{x1:p.x,y1:p.y,x2:x,y2:y,stroke,'stroke-width':w}))
    group.append(svg('circle',{cx:p.x,cy:p.y,r:i?4:6,fill:'currentColor',stroke:'white','stroke-width':2}))
    links.prepend(group)
-   const pin=node(i?'button':'span','stopPin '+tone)
+   const pin=r?action(r.station,'stopPin '+tone,[nameOf(r.station),'直線'+meters(r.meters),
+    ...r.awards.map(k=>awardNames[k])].join('　')):node('span','stopPin goal')
    pin.style.left=a.x+'px'
    pin.style.top=a.y+'px'
    pin.style.width=a.w+'px'
    if(r){
     const s=r.station
-    pin.setAttribute('aria-label',[nameOf(s),'直線'+meters(r.meters),...r.awards.map(k=>awardNames[k])].join('　'))
-    pin.setAttribute('aria-pressed',String(r.active))
+    pin.setAttribute('aria-current',String(r.active))
     const name=node('span','stopName')
     name.append(node('span','stopType',s.bus?'バス':'駅'),node('b',null,s.name))
     const info=node('span','stopFacts')
     info.append(node('span',null,meters(r.meters)),...r.awards.map(symbol))
     pin.append(name,info)
-    pin.onclick=()=>{if(current===snapshot)select(s)}
    }else pin.textContent=goal.facility?'駅付近':'目的地'
    pins.push(pin)
   }
@@ -210,11 +244,11 @@ export function arrivalMap(panel,client,select,preview,compare){
   }
   const timed=rows.filter(r=>Number.isFinite(r.fast)).length
   note.textContent=!from?'':timed>1?'最速は徒歩込みで比較できた'+timed+'件の目安':
-   '時刻を比較できない経路は最速の対象外です'
+   !active?'':same(from,active.station)?'出発地と同じ場所からは徒歩で案内します':'駅・バス停をタップしてNAVITIMEで検索'
   bottom.replaceChildren()
   if(active){
    const s=active.station
-   const msg=node('span')
+   const msg=action(s,'selectedStop',nameOf(s))
    msg.append(node('small',null,manual?'選択中':'仮選択'),node('strong',null,nameOf(s)))
    if(Number.isFinite(active.few))msg.append(node('span','changeCount',active.few?'乗換'+active.few+'回':'乗換なし'))
    bottom.append(msg)
@@ -223,7 +257,7 @@ export function arrivalMap(panel,client,select,preview,compare){
     route.onclick=()=>preview(s,goal)
     bottom.append(route)
    }
-  }else bottom.append(node('small',null,'駅かバス停をタップして選択'))
+  }else bottom.append(node('small',null,from?'駅かバス停をタップして検索':'駅かバス停をタップして選択'))
  }
  if(typeof ResizeObserver!=='undefined')new ResizeObserver(paint).observe(board)
  window.addEventListener('online',paint)
@@ -236,7 +270,7 @@ export function arrivalMap(panel,client,select,preview,compare){
   const rows=arrivalRows(goal,stations,stops,extra,selected)
   panel.hidden=!rows.length
   const previous=sameTrip&&current.rows
-  current=rows.length?{goal,rows,extra,selected,manual,from,query}:null
+  current=rows.length?{goal,rows,extra,selected,manual,from,query,options}:null
   if(current){
    for(const r of rows)r.near=Math.round(r.meters)
    if(previous?.length===rows.length&&rows.every((r,i)=>same(r.station,previous[i].station)&&previous[i].done)){

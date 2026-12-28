@@ -1,8 +1,6 @@
 import {personalPlaces,modes} from './personal.js'
 import {nearby,navitimeURL,japanNow,transportOptions} from './search.js'
 import {places,suggest,norm,distance,busEligible,busCandidates,busArrival,busKey} from './places.js'
-import {localRoutes} from './local-routes.js'
-import {journeyNodes,busOptions,cityBusPlatform,nearbyRailOptions} from './local-journey.js'
 import {subwayDepartures} from './subway-schedule.js'
 import {network,choices} from './lines.js'
 import {parseItinerary,arrivalMinutes,webStationLabel} from './itinerary.js'
@@ -108,12 +106,10 @@ function copyIcon(b,done=false){
 const os=device(navigator)
 const navitimeReturnKey='nagoya-navitime-return'
 const queryKey='nagoya-navitime-search'
-let background=false,retryInTab=false,localSearch
+let background=false,retryInTab=false
 function clearNavitimeReturn(){
- localSearch=undefined
  background=false
  retryInTab=false
- $('routeUpdate').hidden=true
  $('cancelSearch').hidden=true
  $('navitime').removeAttribute('aria-busy')
  $('reopenChoices').hidden=true
@@ -175,7 +171,7 @@ net.terminals=terminals
 net.busStops=busStops
 const links=routeLinks(net,groups,guide)
 const client=googleClient(),lookup=session(client)
-const showStops=arrivalMap($('arrivalMap'),client,station=>setEndpoint(nodes.length-1,station),previewWalk,compareNearby)
+const showStops=arrivalMap($('arrivalMap'),client,selectMapStop,previewWalk,compareNearby,stopLink)
 async function compareNearby(from,goal,rows,options){
  const now=new Date()
  const [subway,bus]=await Promise.all([timetable('subway'),timetable('bus')])
@@ -419,6 +415,13 @@ restoreOptions()
 const bindScript=scriptUpdate({doc:document,win:window,save:()=>saveSearch(),
  canReload:()=>ready&&!background&&!detail&&!$('source').value&&(!!destination||!!activeSlot||!$('goal').value)&&
   !nodes.some(n=>n.name&&!n.station)})
+function stopCode(station){
+ return navitimeCodes[station.bus?'bus':'rail']?.[stationId(station)]
+}
+function stopLink(from,to,conditions){
+ const name=s=>s.bus?s.name:s.name+(s.area||'')
+ return navitimeURL(stopCode(from),stopCode(to),name(from),name(to),conditions)
+}
 function launchButtons(complete){
  const from=nodes[0].station,to=nodes.at(-1).station
  const link=$('navitime'),hint=$('hint')
@@ -429,7 +432,6 @@ function launchButtons(complete){
  const canStay=document.documentElement?.dataset?.nagoyaBackground==='ready'&&!retryInTab
  const synced=supportsRules(document.documentElement?.dataset)
  const legacy=(choices||auto)&&!synced
- const local=$('railOnly')
  const direct=!!(destination&&from&&(from.gps||from===to||to&&!!from.bus===!!to.bus&&stationId(from)===stationId(to)))
  const walkButton=$('justWalk')
  walkButton.hidden=!(from&&destination&&!background&&!opened&&!pasted)
@@ -438,12 +440,8 @@ function launchButtons(complete){
  walkButton.className=direct||!complete?'primary':''
  walkButton.textContent=direct?(from.gps?'現在地から徒歩で案内':from.name+(from.bus?'バス停':'駅')+'から徒歩で案内'):'徒歩のみ'
  const canSearch=complete&&!direct&&from!==to&&!background
- const preferLocal=canSearch&&!opened&&!auto&&!choices
- local.hidden=!canSearch
- local.className=preferLocal?'primary':''
- local.textContent=preferLocal?'このアプリで検索':'連携なしで検索'
- link.className=canSearch&&!opened&&!preferLocal?'primary':''
- $('paste').hidden=!opened||background
+ link.className=canSearch?'primary':''
+ $('paste').hidden=!opened||background||choices||auto
  $('pasteMore').hidden=!$('paste').hidden||background
  $('safariSetup').textContent=synced?'NAVITIME連携　読み取り設定は自動更新':
   legacy?'NAVITIME連携の設定・更新手順':'NAVITIMEの自動連携を設定'
@@ -452,7 +450,6 @@ function launchButtons(complete){
  $('updateScript').hidden=!canSearch||synced&&!retryInTab||os!=='ios'
  $('updateScript').textContent=legacy?'スクリプトを更新':retryInTab?'NAVITIMEの連携を確認':'NAVITIMEの自動連携を設定'
  bindScript($('updateScript'),legacy)
- bindScript($('routeUpdate'),legacy)
  $('cancelSearch').hidden=!background
  $('webMode').hidden=!choices
  const batch=choices&&!$('preferWeb').checked
@@ -465,19 +462,16 @@ function launchButtons(complete){
  displayConditions(conditions)
  hint.className=''
  if(direct){
-  link.hidden=local.hidden=hint.hidden=$('updateScript').hidden=true
+  link.hidden=hint.hidden=$('updateScript').hidden=true
   link.removeAttribute('href')
   return
  }
  if(!complete)return
- const code=station=>navitimeCodes[station.bus?'bus':'rail']?.[stationId(station)]
- const fromCode=code(from),toCode=code(to)
- const name=station=>station.bus?station.name:station.name+(station.area||'')
+ const fromCode=stopCode(from),toCode=stopCode(to)
  try{
-  link.href=navitimeURL(fromCode,toCode,name(from),name(to),conditions)
+  link.href=stopLink(from,to,conditions)
  }catch(error){
   if(!(error instanceof RangeError))throw error
-  local.hidden=true
   hint.textContent=error.message
   link.hidden=true
   link.removeAttribute('href')
@@ -495,18 +489,15 @@ function launchButtons(complete){
   hint.textContent='NAVITIMEで経路を検索中…'
   return
  }
- if(missing.length&&batch&&canStay){
-  link.hidden=true
-  local.className='primary'
-  hint.textContent=missing.join('・')+'を自動で指定できません。駅を選び直すか、検索条件でWeb版を選んでください。'
+ if(missing.length&&link.dataset)link.dataset.navitimeBackground='off'
+ link.textContent=retryInTab?'同じ条件でNAVITIMEを開く':batch&&!missing.length?'NAVITIMEで経路を検索':missing.length?'乗換NAVITIMEのWeb版を開く':'乗換NAVITIMEのWeb版で検索'
+ if(retryInTab){
+  hint.textContent='経路を受信できませんでした。NAVITIMEで同じ条件を確認できます。'
   return
  }
- if(missing.length&&link.dataset)link.dataset.navitimeBackground='off'
- link.textContent=retryInTab?'同じ条件でWeb版を開く':batch&&!missing.length?'経路を検索':missing.length?'乗換NAVITIMEのWeb版を開く':'乗換NAVITIMEのWeb版で検索'
- if(preferLocal){
+ if(!auto&&!choices&&!opened){
   if(!missing.length)hint.className='sr'
-  hint.textContent=missing.length?'Web版では'+missing.join('・')+'を候補から選んでください。':
-   from.bus||to.bus?'市バスの発着時刻・鉄道との乗り換え':'鉄道の乗り換え・地下鉄の発車時刻・市バス'
+  hint.textContent=missing.length?'NAVITIMEで'+missing.join('・')+'を候補から選んでください。':'乗換NAVITIMEのWeb版で検索します。'
   return
  }
  const standalone=navigator.standalone||window.matchMedia?.('(display-mode: standalone)').matches
@@ -595,7 +586,7 @@ function layout(){
  $('actions').className=complete&&!manual?'dock':''
  $('startStation').hidden=!hasGoal||!nodes.at(-1).station||!!nodes[0].station||opened
  launchButtons(complete)
- $('paste').className=opened?'primary':''
+ $('paste').className=opened&&!complete?'primary':''
  $('findGoal').className=manual||(opened||complete)&&!viewing?'':'primary'
 }
 document.addEventListener('visibilitychange',()=>{
@@ -1058,6 +1049,21 @@ function lineField(i,n){
  }
  return box
 }
+function selectMapStop(station){
+ if(background||showing||$('routePicker').open)return
+ const retry=retryInTab&&station===nodes.at(-1).station
+ setEndpoint(nodes.length-1,station)
+ if(!nodes[0].station||!destination)return
+ if(!$('justWalk').hidden)return startWalk()
+ if(retry){
+  retryInTab=true
+  layout()
+ }
+ const link=$('navitime')
+ if(link.hidden||!link.href||$('actions').hidden)return
+ prepareNavitime()
+ return link
+}
 function setEndpoint(i,station){
  editingFrom=false
  clearNavitimeReturn()
@@ -1237,12 +1243,16 @@ $('preferWeb').onchange=()=>{clearNavitimeReturn();layout()}
 $('pasteMore').onclick=()=>{menu.close();$('paste').click()}
 $('safariSetup').onclick=()=>saveSearch()
 $('navitime').onpointerdown=()=>saveSearch(true)
-$('navitime').onclick=()=>{
+$('navitime').onclick=prepareNavitime
+function prepareNavitime(){
  if($('searchWhen').value==='nowArrival')launchButtons(true)
+ const retry=retryInTab
  clearNavitimeReturn()
+ retryInTab=retry
  opened=true
  saveSearch()
  const link=$('navitime')
+ if(nodes[0].station&&nodes.at(-1).station)rememberStart()
  if(link.dataset?.navitimeChoices==='ready'){
   try{
    const state=get('nagoya-last')
@@ -1251,7 +1261,6 @@ $('navitime').onclick=()=>{
   }catch{link.dataset.navitimeChoices='off'}
  }
  menu.close()
- if(nodes[0].station&&nodes.at(-1).station)rememberStart()
 }
 $('locate').onclick=()=>{
  const status=$('locationStatus')
@@ -2306,144 +2315,19 @@ function departureLabel(ride,conditions,now,element){
 function busReference(times){
  return '参考　市バスの発車時刻 '+times.join('・')+'（鉄道との接続は未確認）'
 }
-function railLines(choice,rides,conditions,now,showTimes=true){
- for(const r of rides){
-  const badge=el('span',r.ring?r.label:r.symbol?r.line:r.op+' '+r.line,'badge')
-  badge.setAttribute('data-line',r.symbol||r.op)
-  const row=el('span',null,'journeyLines')
-  row.append(badge,el('span',r.from.name+' → '+r.to.name))
-  choice.append(row)
-  if(showTimes&&r.op==='地下鉄'){
-   const line=el('span',null,'journeySchedule')
-   choice.append(line)
-   departureLabel(r,conditions,now,line)
-  }
- }
-}
 function markEarliest(choice,row){
  choice.className+=' earliest'
  const badge=el('span',null,'arrivalBadge')
  badge.append(icon('fastest'),el('span','最速到着'))
  row.append(badge)
 }
-function busLine(choice,l,timed){
- const row=el('span',null,'busTime')
- row.append(el('strong',timed?l.departure:'乗車'),el('span',l.from.name+' '+cityBusPlatform(l)),
-  el('small',l.line+'　'+l.headsign+'行'),el('strong',timed?l.arrival:'下車'),el('span',l.to.name))
- choice.append(row)
-}
-$('railOnly').onclick=()=>showLocalOptions(false)
-async function showLocalOptions(fallback){
- const picker=$('routePicker')
- if(showing||picker.open)return
- const from=nodes[0].station,to=nodes.at(-1).station
- if(!from||!to)return
- clearNavitimeReturn()
- const token=localSearch={},conditions=searchOptions(),now=new Date()
- const routes=localRoutes(net,from,to,conditions)
- const nearbyRail=nearbyRailOptions(net,from,to,conditions)
- const select=journey=>button(null,()=>{
-  if(token!==localSearch)return
-  picker.close()
-  cancelBus()
-  walk=undefined
-  opened=false
-  pasted=true
-  nodes=journeyNodes(net,from,to,journey)
-  retryInTab=false
-  $('status').textContent=journey.walkFrom||journey.walkTo?'徒歩と鉄道の経路です。発着時刻は未計算です。':journey.hub?'鉄道と市バスの接続時刻は未確認です。':
-   journey.rides?'鉄道の乗り換え案内。発車時刻は駅ごとの目安です。':'名古屋市バスの時刻表で案内します。'
-  draw(true)
- },'journeyChoice')
- const list=$('routeList')
- $('routeContext').textContent=from.name+' → '+to.name
- $('routeTitle').textContent='アプリ内の経路'
- $('routeInfo').hidden=false
- $('routeInfo').textContent=(fallback?'NAVITIMEから受信できず、アプリ内で検索しました。':'')+
-  (routes.length?(['arrival','nowArrival'].includes(conditions.mode)?'鉄道は到着時刻を逆算できません。':
-   routes.some(rr=>rr.some(r=>r.symbol))?'地下鉄は駅ごとの発車時刻です。乗り継ぎは未計算です。':'')+
-   ((routes.some(rr=>rr.some(r=>!r.symbol)))?'名鉄・JR・近鉄は経路のみです。':''):nearbyRail.length?'近くの駅を使う経路です。発着時刻は含みません。':'市バスは直通・乗換1回に対応しています。')
- $('routeUpdate').hidden=!fallback||supportsRules(document.documentElement?.dataset)
- $('routeUpdate').textContent='スクリプトを更新'
- list.replaceChildren(...routes.map(rides=>{
-  const choice=select({rides})
-  choice.append(el('strong',rides.length>1?'乗換'+(rides.length-1)+'回　'+rides.slice(1).map(r=>r.from.name).join('・'):'乗換なし'))
-  railLines(choice,rides,conditions,now)
-  return choice
- }))
- for(const journey of nearbyRail){
-  const {rides,walkFrom,walkTo}=journey
-  const choice=select(journey)
-  choice.append(el('strong','徒歩＋鉄道　'+(rides.length>1?rides.slice(1).map(r=>r.from.name).join('・')+'で乗換':'乗換なし')))
-  function connection(text,a,b){
-   const row=el('span',null,'journeyLines')
-   row.append(el('span',text))
-   if(a&&b)row.append(el('span','直線 約'+Math.max(10,Math.round(distance(a,b)/10)*10)+'m','walkRange'))
-   choice.append(row)
-  }
-  if(walkFrom)connection(from.name+'バス停 → 徒歩で'+walkFrom.name+'駅へ',from,walkFrom)
-  railLines(choice,rides,conditions,now,false)
-  if(walkTo){
-   const goal=destination&&!destination.bus?destination:to
-   connection(walkTo.name+'駅 → 徒歩で'+(goal===to?to.name+'バス停':goal.facility||goal.name)+'へ',
-    walkTo,goal===to?to:null)
-  }
-  list.append(choice)
- }
- $('reopenChoices').hidden=false
- $('reopenChoices').textContent='経路を選び直す'
- $('reopenChoices').onclick=()=>picker.showModal()
- const message=el('small','市バスの時刻を確認中…')
- list.append(message)
- picker.showModal()
- const data=conditions.off.includes('mtrplbus')?null:await timetable('bus')
- if(token!==localSearch)return
- const found=data?busOptions(net,data,from,to,conditions,now):
-  {error:conditions.off.includes('mtrplbus')?'disabled':'fetch',routes:[],connections:[]}
- message.hidden=true
- if(found.routes.length){
-  list.append(el('h3','市バス　時刻表','groupLabel'))
-  const timed=found.routes.map(legs=>({legs,s:{departure:legs[0].departure,arrival:legs.at(-1).arrival}}))
-  for(const {legs,earliest} of rankArrivals(timed,conditions)){
-   const choice=select({legs})
-   if(earliest)markEarliest(choice,choice)
-   for(const [i,l] of legs.entries()){
-    if(i)choice.append(el('small','ここで乗り換え'))
-    busLine(choice,l,true)
-   }
-   list.append(choice)
-  }
- }
- if(found.connections.length){
-  list.append(el('h3','鉄道と市バス','groupLabel'),el('small','乗り継ぎ時刻は未計算です。'))
-  for(const c of found.connections){
-   const choice=select({...c,legs:[c.bus]})
-   choice.append(el('strong',c.hub.name+'駅で乗り換え'))
-   if(!c.first)railLines(choice,c.rides,conditions,now)
-   busLine(choice,c.bus,false)
-   if(c.first)choice.append(el('small',busReference(c.times)))
-   if(c.first)railLines(choice,c.rides,conditions,now)
-   list.append(choice)
-  }
- }
- if(!routes.length&&!nearbyRail.length&&!found.routes.length&&!found.connections.length){
-  message.hidden=false
-  message.textContent=({date:'市バスの時刻表は'+data?.start+'〜'+data?.end+'に対応しています。',
-   disabled:'検索条件で「路線バス」をオンにしてください。',fetch:'市バスの時刻表を読み込めませんでした。',
-   stops:'この区間はアプリ内の時刻表で検索できません。',none:'指定の条件で市バスの便が見つかりませんでした。'})[found.error]
-  list.append(button('条件を見直す',()=>picker.close(),'primary'))
-  $('reopenChoices').hidden=true
- }
-}
-// 受信失敗でも同じ条件から案内を続ける。外部サイトへの再送はタップ時だけ。
+// 自動取得ができない場合も同じ条件でNAVITIMEを開けるようにする。
 function recoverSearch(){
  if(showing||$('routePicker').open||!$('manualPaste').hidden)return
  opened=false
  clearNavitimeReturn()
- showLocalOptions(true)
  retryInTab=true
  layout()
- $('hint').textContent='時刻表を受信できませんでした。Web版で再検索できます。'
  saveSearch()
 }
 function returnCandidates(){
@@ -2535,7 +2419,6 @@ async function parse(text,automatic=false){
  if(parsed.missingRoute)return pasteError('経路の文字が入っていません。発の時刻から着の駅までを選んでコピーしてください')
  if(parsed.routes){
   $('routeContext').textContent=''
-  $('routeUpdate').hidden=true
   $('routeInfo').hidden=true
   $('routeTitle').textContent='経路を選ぶ'
   menu.close()
