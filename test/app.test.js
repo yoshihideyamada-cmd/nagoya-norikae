@@ -15,6 +15,10 @@ test('ショートカットのリンクは iCloud の指定パスに限定',()=>
 test('日時・出発地・目的地の質問と進行表示を同じ順で並べる',()=>{
  const html=fs.readFileSync('index.html','utf8')
  assert.doesNotMatch(html,/railOnly|連携なしで検索|このアプリで検索/)
+ const when=html.match(/<select id="searchWhen">([\s\S]*?)<\/select>/)[1]
+ assert.deepEqual([...when.matchAll(/<option value="(\w+)">([^<]+)<\/option>/g)].map(m=>m.slice(1)),[
+  ['now','今すぐ出発'],['departure','日時指定で出発'],['arrival','日時指定で到着'],['last','終電・終バス'],['first','始発']
+ ])
  const labels=[...html.matchAll(/<h2 class="question"><span>(\d)<\/span><label id="\w+" for="(\w+)">([^<]+)<\/label>/g)]
  assert.deepEqual(labels.map(m=>m.slice(1)),[
   ['1','searchWhen','いつ出発？'],['2','from','どこから乗る？'],['3','goal','どこへ行く？']
@@ -129,11 +133,11 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  }
  checkProgress('stepTime')
  assert.equal($('searchWhen').value,'now')
- for(const mode of ['departure','arrival','first','last','nowArrival','now']){
+ for(const mode of ['departure','arrival','first','last','now']){
   $('searchWhen').value=mode
   $('searchWhen').onchange()
-  assert.equal($('whenTitle').textContent,['nowArrival','arrival'].includes(mode)?'いつ到着？':'いつ出発？')
-  assert.equal($('searchClock').hidden,['now','nowArrival'].includes(mode))
+  assert.equal($('whenTitle').textContent,mode==='arrival'?'いつ到着？':'いつ出発？')
+  assert.equal($('searchClock').hidden,mode==='now')
   assert.equal($('timeBox').hidden,!['departure','arrival'].includes(mode))
  }
  fire($('boarding'),'focusin')
@@ -764,9 +768,12 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(result.text,/行き先を選ぶと決まります/)
  // 再起動直後、Google の場所を再取得している間の貼り付け。
  const last=JSON.parse(store.get('nagoya-last'))
+ last.conditions.mode='nowArrival' // 旧版の選択が残っている場合
  last.destination={placeId:'mock',input:'テスト店舗'}
  store.set('nagoya-last',JSON.stringify(last))
  await import('../js/app.js?googleRestore')
+ assert.equal($('searchWhen').value,'now')
+ assert.equal($('searchClock').hidden,true)
  $('source').value='名古屋→東山線→伏見'
  await $('read').click()
  assert.equal($('goal').value,'テスト店舗')

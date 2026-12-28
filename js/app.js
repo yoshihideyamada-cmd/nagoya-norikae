@@ -373,7 +373,7 @@ let choosingFrom=false
 function restoreOptions(c={}){
  choosingFrom=false
  const now=japanNow()
- $('searchWhen').value=c.mode||'now'
+ $('searchWhen').value=['departure','arrival','last','first'].includes(c.mode)?c.mode:'now'
  $('searchDate').value=c.date||now.date
  $('searchTime').value=c.time||now.time
  $('searchOrder').value=c.order||'4'
@@ -390,8 +390,8 @@ function searchOptions(){
   off:transportKeys.filter(key=>!$('use-'+key).checked)}
 }
 function displayConditions(c){
- $('whenTitle').textContent=['nowArrival','arrival'].includes(c.mode)?'いつ到着？':'いつ出発？'
- $('searchClock').hidden=c.mode==='now'||c.mode==='nowArrival'
+ $('whenTitle').textContent=c.mode==='arrival'?'いつ到着？':'いつ出発？'
+ $('searchClock').hidden=c.mode==='now'
  $('timeBox').hidden=!['departure','arrival'].includes(c.mode)
  $('defaultOrder').textContent=arrivalFirst(c.mode)?'到着が早い順':'おすすめ'
  const order=$('searchOrder').selectedOptions?.[0]?.textContent
@@ -400,7 +400,7 @@ function displayConditions(c){
 }
 for(const id of ['searchWhen','searchDate','searchTime','searchOrder','searchSpeed',...transportKeys.map(k=>'use-'+k)]){
  $(id).onchange=()=>{
-  if(id==='searchWhen'&&!['now','nowArrival'].includes($(id).value)&&$('searchClock').hidden){
+  if(id==='searchWhen'&&$(id).value!=='now'&&$('searchClock').hidden){
    const now=japanNow()
    $('searchDate').value=now.date
    $('searchTime').value=now.time
@@ -1245,7 +1245,6 @@ $('safariSetup').onclick=()=>saveSearch()
 $('navitime').onpointerdown=()=>saveSearch(true)
 $('navitime').onclick=prepareNavitime
 function prepareNavitime(){
- if($('searchWhen').value==='nowArrival')launchButtons(true)
  const retry=retryInTab
  clearNavitimeReturn()
  retryInTab=retry
