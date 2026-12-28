@@ -11,7 +11,7 @@ const v192={...old,nagoyaTabCleanup:'ready'}
 const updated={nagoyaTabCleanup:'ready',nagoyaBridgeVersion:'1.10.0'}
 const event=(node,type)=>node.dispatchEvent(new Event(type))
 
-function page({history={state:{other:true}},referrer=app,flags={},hash=''}={}){
+function page({history={state:{other:true}},referrer=app,flags={},hash='',store=new Map(),ua='iPhone Safari'}={}){
  const elements=new Map([...html.matchAll(/id="([^"]+)"/g)].map(([,id])=>[id,new EventTarget()]))
  const element=id=>elements.get(id)
  element('safariScriptStatus').textContent='初めての設定'
@@ -19,6 +19,8 @@ function page({history={state:{other:true}},referrer=app,flags={},hash=''}={}){
   documentElement:{dataset:{...flags}}})
  const window=new EventTarget(),location=new URL('safari.html'+hash,app)
  const actions=[]
+ window.navigator={userAgent:ua}
+ window.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)}
  location.replace=url=>actions.push(new URL(url,location).href)
  location.reload=()=>actions.push('reload')
  history.replaceState=state=>{history.state=structuredClone(state)}
@@ -32,14 +34,15 @@ function page({history={state:{other:true}},referrer=app,flags={},hash=''}={}){
   document.hidden=hidden
   event(document,'visibilitychange')
  }
- return {element,history,actions,click,notify,hide,show:()=>event(window,'pageshow'),leave:()=>event(window,'pagehide')}
+ return {element,history,actions,click,notify,hide,store,show:()=>event(window,'pageshow'),leave:()=>event(window,'pagehide')}
 }
 
 test('設定ページから開くスクリプトの版は配布するファイルと一致する',()=>{
  const version=readFileSync('js/navitime.user.js','utf8').match(/@version\s+([\d.]+)/)[1]
  assert.equal(version,updated.nagoyaBridgeVersion)
  assert(html.includes('href="./js/navitime.user.js?v='+version+'" target="_blank" rel="noopener"'))
- assert(html.includes('スクリプト Ver.'+version+' を開く'))
+ assert(html.includes('Ver.'+version))
+ assert(html.includes('連携用ファイルを開く'))
 })
 
 test('設定画面に初回・更新の手順があり、単に開いたときは移動しない',()=>{
@@ -159,4 +162,75 @@ test('NAVITIME検索の中継タブは設定画面の自動復帰対象になら
  p.show()
  p.notify()
  assert.deepEqual(p.actions,[])
+})
+
+test('App StoreとNAVITIMEから戻ると続きへ。画面を閉じても手順を復元し、導入の可否は拡張からの応答で判定',()=>{
+ const p=page()
+ const {store}=p
+ const stage=(tab,n)=>{
+  const ids=['getApp','enableExtension','allowNavitime','safariLast']
+  assert.equal(tab.element('setupProgress').value,n)
+  assert.equal(tab.element('safariReady').hidden,true)
+  assert.deepEqual(ids.filter(id=>!tab.element(id).hidden),[ids[n-1]])
+ }
+ stage(p,1)
+ p.hide(true)
+ p.hide(false)
+ stage(p,1)
+ p.click('openStore')
+ stage(p,1)
+ p.hide(true)
+ p.hide(false)
+ p.show()
+ stage(p,2)
+ p.element('enabledHere').onclick()
+ stage(p,3)
+ const next=page({store})
+ stage(next,3)
+ next.click('openNavitime')
+ next.leave()
+ next.show()
+ stage(next,4)
+ next.element('prevSetup').onclick()
+ stage(next,3)
+ next.element('allowedThere').onclick()
+ stage(next,4)
+ assert.deepEqual(next.actions,[])
+ next.click()
+ next.hide(true)
+ next.hide(false)
+ assert.deepEqual(next.actions,['reload'])
+ const check=page({store,history:next.history})
+ stage(check,4)
+ assert.match(check.element('safariScriptStatus').textContent,/まだ連携を確認できません/)
+ check.notify()
+ assert.equal(check.element('safariReady').hidden,false)
+ assert.deepEqual(check.actions,[app])
+ assert.equal(store.has('nagoya-setup-step'),false)
+})
+
+test('LINE内ではSafariへの案内だけを表示し、案内中のリンクに検索内容を含めない',async()=>{
+ const p=page({ua:'iPhone Line/15.0.0',hash:'#script'})
+ assert.equal(p.element('safariInstall').hidden,true)
+ assert.equal(p.element('safariOutside').hidden,false)
+ assert.match(p.element('safariBrowserHint').textContent,/LINE.*Safari/)
+ const field=p.element('setupAddress')
+ field.select=()=>{field.selected=true}
+ await p.element('copySetup').onclick()
+ assert.equal(field.value,app+'safari.html')
+ assert.ok(field.selected)
+ assert.deepEqual(p.actions,[])
+})
+
+test('既存のスクリプトでは更新画面に直行。検索用中継タブでは保存済みの手順を変えない',()=>{
+ const store=new Map([['nagoya-setup-step','2']])
+ const p=page({flags:v192,store})
+ assert.equal(p.element('safariFirst').hidden,true)
+ assert.equal(p.element('safariLast').hidden,false)
+ assert.equal(p.element('prevSetup').hidden,true)
+ const q=page({flags:updated,hash:'#nagoya-search=12345678-1234-1234-1234-123456789012',store})
+ q.hide(true)
+ q.hide(false)
+ assert.equal(store.get('nagoya-setup-step'),'2')
+ assert.deepEqual(q.actions,[])
 })

@@ -9,36 +9,73 @@
 <link rel="stylesheet" href="./css/style.css">
 <script type="module" src="./js/safari-setup.js"></script>
 </head>
-<body>
-<header><strong>なごや乗りかえ</strong><a href="./">アプリへ</a></header>
+<body class="transit safariGuide">
+<header><strong>なごや乗りかえ</strong><a href="./">アプリへ戻る</a></header>
 <main class="about setup">
 <h1>NAVITIMEの自動取り込み</h1>
-<p>アプリ内検索だけなら<strong>設定は不要</strong>です。</p>
 <section id="script">
-<h2>Safariで設定</h2>
-<p id="safariScriptStatus" role="status">iPhoneのSafariでこのページを開いてください。</p>
+<p id="safariScriptStatus" role="status"></p>
+<div id="safariOutside" hidden>
+<h2>Safariで開いてください</h2>
+<p id="safariBrowserHint">このページのリンクをコピーして、Safariのアドレス欄に貼り付けます。</p>
+<button id="copySetup" class="primary">設定ページのリンクをコピー</button>
+<input id="setupAddress" readonly aria-label="設定ページのリンク" hidden>
+</div>
 <div id="safariInstall">
-<ol id="safariFirst">
-<li><a href="https://apps.apple.com/jp/app/userscripts/id1463298887" target="_blank" rel="noopener noreferrer">Userscriptsを入れて</a>一度開きます。</li>
-<li>「設定 → アプリ → Safari → 機能拡張」で<strong>Userscriptsをオン</strong>にします。</li>
-<li>このサイトと<a href="https://www.navitime.co.jp/transfer/" target="_blank" rel="noopener noreferrer">NAVITIME</a>の両方で、ページメニューからUserscriptsを開き「このサイトで常に許可」を選びます。</li>
+<div id="safariFirst">
+<div class="setupProgress"><strong id="safariPosition" aria-live="polite">手順 1 / 4</strong><progress id="setupProgress" value="1" max="4" aria-label="設定の進み具合"></progress></div>
+<div id="getApp">
+<h2>Userscriptsを入れる</h2>
+<p>Safariに連携機能を追加します。</p>
+<p>App Storeで「入手」を押し、<strong>一度アプリを開いて</strong>から、この画面に戻ってください。</p>
+<a id="openStore" class="primary" href="https://apps.apple.com/jp/app/userscripts/id1463298887" target="_blank" rel="noopener noreferrer">App Storeで開く</a>
+<button id="haveApp">すでに入っている</button>
+</div>
+<div id="enableExtension" hidden>
+<h2>Safariでオンにする</h2>
+<p>アドレス欄の左にあるページメニューを押します。</p>
+<div class="menuSample" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="9" rx="2"/><path d="M4 16h16M4 20h16"/></svg>yoshihideyamada-cmd.github.io</div>
+<p>「機能拡張を管理」で<strong>Userscripts</strong>をオン。</p>
+<p>もう一度、ページメニューから「Userscripts」を開き、このサイトでの使用を許可します。</p>
+<button id="enabledHere" class="primary">許可したら次へ</button>
+</div>
+<div id="allowNavitime" hidden>
+<h2>NAVITIMEでも許可する</h2>
+<p>下のボタンでNAVITIMEを開き、アドレス欄のページメニューを押します。</p>
+<div class="menuSample" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="9" rx="2"/><path d="M4 16h16M4 20h16"/></svg>www.navitime.co.jp</div>
+<p>「Userscripts」を開いて<strong>このサイトでの使用を許可</strong>し、この画面に戻ってください。</p>
+<a id="openNavitime" class="primary" href="https://www.navitime.co.jp/transfer/" target="_blank" rel="noopener noreferrer">NAVITIMEを開く</a>
+<button id="allowedThere">すでに許可した</button>
+</div>
+</div>
+<div id="safariLast" hidden>
+<h2 id="installTitle">連携を仕上げる</h2>
+<p>下のボタンを押すと文字が並びます。<strong>コピーや入力は不要です。</strong></p>
+<ol class="installFlow">
+<li>アドレス欄の<strong>ページメニュー</strong>を押す</li>
+<li><strong>Userscripts</strong>を開く</li>
+<li><strong id="safariAction">Install（インストール）</strong>を押す</li>
 </ol>
-<a id="safariOpen" class="primary" href="./js/navitime.user.js?v=1.10.0" target="_blank" rel="noopener">スクリプト Ver.1.10.0 を開く</a>
-<p>コードが開いたら、アドレス欄の<strong>ページメニュー → Userscripts → <span id="safariAction">Install（インストール）</span></strong>をタップ。</p>
-<p>このタブに戻ると自動で確認します。</p>
+<p>この画面に戻ると、自動で確認します。</p>
+<a id="safariOpen" class="primary" href="./js/navitime.user.js?v=1.10.0" target="_blank" rel="noopener">連携用ファイルを開く</a>
 <button type="button" id="safariCheck">もう一度確認</button>
 </div>
+<button id="prevSetup" hidden>前の手順へ戻る</button>
+</div>
 <a class="primary" id="safariReady" href="./" hidden>アプリに戻る</a>
-<p>アプリ更新時に自動で反映するのは、NAVITIMEの読み取り設定だけです。外部コードは自動実行しません。スクリプト本体の更新にはiPhoneでの許可が必要です。</p>
 </section>
-<section>
+<a id="skipSetup" href="./">設定せずに検索する</a>
 <details>
-<summary>設定や検索がうまくいかないとき</summary>
-<p>Userscriptsの保存先を聞かれたら「このiPhone内」のフォルダを選びます。すでにインストール済みなら「Update（更新）」をタップします。</p>
-<p>このページではNAVITIME側の許可は確認できません。<a href="https://www.navitime.co.jp/transfer/" target="_blank" rel="noopener noreferrer">NAVITIMEを開く</a> → ページメニュー → Userscripts から許可してください。</p>
-<p>Safariで背後のタブを読み込めない場合は、検索条件で「経路をNAVITIME側で選ぶ」をオンにして検索します。</p>
+<summary>設定がうまくいかないとき</summary>
+<p>アプリ内検索だけなら設定は不要です。</p>
+<p>「Userscripts」が見つからない場合は、iPhoneの「設定」→「アプリ」→「Safari」→「機能拡張」からオンにしてください。</p>
+<p>保存先を聞かれたら「このiPhone内」のフォルダを選びます。インストール済みなら「Update（更新）」を押します。</p>
+<p>この画面からNAVITIME側の許可は確認できません。<a href="https://www.navitime.co.jp/transfer/" target="_blank" rel="noopener noreferrer">NAVITIMEを開く</a> → ページメニュー → Userscripts から許可してください。</p>
+<p>Safariで背後のタブを読み込めない場合は、検索条件の「経路をNAVITIME側で選ぶ」をオンにして検索します。</p>
 </details>
-</section>
+<details><summary>連携と更新について</summary>
+<p>Ver.1.10.0 はアプリの更新と一緒に読み取り設定を反映します。外部コードは自動実行しません。スクリプト本体の更新にはiPhoneでの許可が必要です。</p>
+</details>
 </main>
 </body>
 </html>

@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         なごや乗りかえ NAVITIME自動取り込み
+// @description  ページメニュー → Userscripts → Install（更新時はUpdate）。NAVITIMEの検索結果をなごや乗りかえに取り込みます。
 // @namespace    https://yoshihideyamada-cmd.github.io/nagoya-norikae/
 // @version      1.10.0
 // @updateURL    https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
 // @downloadURL  https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
-// @description  なごや乗りかえの画面を保ったまま、検索したWeb版の候補を受け取ります。
 // @match        https://www.navitime.co.jp/transfer/*
 // @match        https://yoshihideyamada-cmd.github.io/nagoya-norikae/*
 // @run-at       document-end

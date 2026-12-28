@@ -31,7 +31,7 @@ export function setupIntro(doc,win){
  }
  const ua=win.navigator.userAgent
  const hint=doc.getElementById('introBrowser')
- if(/Line\//i.test(ua))hint.textContent='連携するには、LINEの「…」からSafariで開いてください。'
+ if(/Line\//i.test(ua))hint.textContent='NAVITIMEの経路候補も取り込む場合は、LINEの「…」からSafariで開いてください。'
  else if(win.navigator.standalone||!/Safari/i.test(ua)||/CriOS|FxiOS|EdgiOS/i.test(ua)){
   hint.textContent='自動連携を使うときは、このページをSafariで開いてください。設定はあとでもできます。'
  }
