@@ -93,8 +93,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 #summary small{flex:none}
 #routeText{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #boarding{background:var(--card);border-radius:20px;padding:16px;margin-top:16px;box-shadow:var(--shadow)}
-#boarding>label,.endpoint>label{display:block;margin-bottom:8px;font-weight:700}
-#boarding>label{font-size:1.15rem}
+.endpoint>label{display:block;margin-bottom:8px;font-weight:700}
 #boarding>.row{align-items:flex-start}
 #boarding input{font-size:1.1rem}
 #boarding:has(.copy:disabled) .copy{display:none}
@@ -370,9 +369,6 @@ summary,.check{padding:12px 8px}
 
 #searchOptions,#searchOptions select,#searchOptions input{scroll-margin-block:var(--header-height,90px) var(--dock,180px)}
 .liftCaution{border-left:4px solid var(--accent);padding-left:10px;font-size:.9rem}
-#searchOptions{background:var(--card);border-radius:20px;margin:14px 0 16px;padding:8px 14px 2px;box-shadow:var(--shadow)}
-#searchOptions>.conditionRow label{color:var(--ink);font-weight:700}
-#searchMore{border-top:1px solid var(--line)}
 #searchMore[open]{padding-bottom:10px}
 .conditionRow,#searchClock,#searchMore summary{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .conditionRow{margin-block:4px 10px}
@@ -384,10 +380,6 @@ summary,.check{padding:12px 8px}
 #searchClock input{display:block;width:100%;min-width:0;max-width:100%;padding:6px;margin:4px 0 8px;font:inherit;font-size:1rem;color:var(--ink);-webkit-appearance:none}
 #searchMore summary{font-size:.9rem}
 #searchMore summary::-webkit-details-marker{display:none}
-#searchMore summary span{flex:none}
-#searchMore summary small{font-weight:500;text-align:right;margin-left:auto}
-#searchMore summary:after{content:'';border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);width:7px;height:7px;flex:none;margin:0 4px 3px}
-#searchMore[open] summary:after{transform:rotate(225deg);margin-top:6px}
 #transportOptions{margin:12px 0 0;border:0;border-top:1px solid var(--line);padding:4px 0}
 #transportOptions legend{padding-right:8px}
 #transportList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,133px),1fr));font-size:.875rem}
@@ -468,7 +460,7 @@ button.stopPin{flex-direction:column;gap:1px;line-height:1.18}
 .stopSelection button:after{content:'';border:solid;border-width:2px 2px 0 0;transform:rotate(45deg);width:6px;height:6px;margin-left:5px}
 #arrivalMap:not([hidden])~#segment{margin-top:6px}
 
-/* 乗る場所 → 目的地 → 経路 → 案内 */
+/* 日時 → 出発地 → 目的地 → 経路 → 案内 */
 .transit{--bg:#f2f5f8;--card:white;--ink:#132337;--button:#14273d;--muted:#526479;--field:#edf2f7;--line:#dbe3ec;--accent:#ffca27;--shadow:0 2px 5px #152d4710;--soft:#fff4c9;--track:#1656a0}
 @media(prefers-color-scheme:dark){
  .transit{--bg:#0b121b;--card:#172332;--ink:#f7f9fc;--muted:#b2bfd1;--line:#324155;--field:#243347;--soft:#483d21;--button:#fff;--track:#92c5ff}
@@ -481,26 +473,30 @@ button.stopPin{flex-direction:column;gap:1px;line-height:1.18}
 #appHeader #restart{font-size:.84rem;padding:0 12px;gap:5px}
 #appHeader #restart svg{width:18px}
 #steps{position:relative;gap:0;isolation:isolate;margin:0 0 17px}
-#steps:before{content:'';position:absolute;inset:10px 12.5% auto;height:3px;background:var(--line);z-index:-1}
-#steps span,#steps [aria-current=step]{position:relative;width:25%;font-size:.76rem;padding:0;background:none}
+#steps:before{content:'';position:absolute;inset:10px 10% auto;height:3px;background:var(--line);z-index:-1}
+#steps span,#steps [aria-current=step]{position:relative;width:20%;font-size:.76rem;padding:0;background:none}
 #steps span:before{content:attr(data-stop);display:grid;place-items:center;margin:0 auto 5px;width:22px;height:22px;font-size:.76rem;line-height:1;background:var(--card);box-shadow:inset 0 0 0 2px var(--line);border-radius:50%}
 #steps .done:after{content:'';position:absolute;left:50%;width:100%;top:10px;height:3px;z-index:-1;background:var(--accent)}
 #steps .done:before,#steps [aria-current=step]:before{background:var(--accent);color:#132337;font-weight:800;box-shadow:none}
 #steps [aria-current=step]{color:var(--ink);font-weight:800}
 #steps [aria-current=step]:before{box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--accent)}
-#searchOptions{position:relative;margin:0 0 14px;padding:4px 12px;border-radius:16px}
-#searchOptions>.conditionRow{width:calc(100% - 105px);gap:2px;margin:0}
-#searchOptions>.conditionRow label{display:flex;align-items:center}
-#searchOptions #searchWhen{background:transparent;color:var(--ink);font-weight:700;flex:1;width:auto;border:none;font-size:.96rem}
-#searchOptions #searchMore{border:0}
-#searchMore summary{position:absolute;top:4px;right:8px;height:44px;gap:5px;padding:0 7px;font-size:.83rem;color:var(--muted)}
-#searchMore summary svg,#searchOptions>.conditionRow svg{width:19px}
-#searchMore summary:after{display:none}
+#searchOptions,#boarding,#search{margin:0;background:var(--card);box-shadow:var(--shadow);border-radius:21px;padding:16px}
+#searchOptions{position:relative;margin-bottom:14px}
+.question{display:flex;align-items:center;gap:10px;font-size:1.35rem;line-height:1.4;margin:0 0 12px;letter-spacing:-.02em}
+.question span,#fromBrief b{display:grid;place-items:center;flex:none;width:27px;height:27px;border-radius:50%;background:var(--accent);color:#132337;font-size:.98rem;font-weight:800;line-height:1}
+.question label{cursor:pointer}
+#afterTrip .question span{display:none}
+#searchOptions .question{margin-right:6rem;font-size:1.45rem}
+.timeChoice{position:relative;display:flex;align-items:center}
+.timeChoice svg,.timeChoice:after{position:absolute;pointer-events:none}
+.timeChoice svg{left:15px}
+.timeChoice:after{content:'';right:20px;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+#searchOptions #searchWhen{appearance:none;-webkit-appearance:none;cursor:pointer;width:100%;padding:12px 42px 12px 47px;min-height:56px;border:1.5px solid var(--accent);background:var(--soft);color:var(--ink);font-size:1.15rem;font-weight:700}
+#searchMore summary{position:absolute;top:10px;right:12px;min-height:44px;gap:5px;padding:0 6px;font-size:.85rem;color:var(--muted)}
+#searchMore summary svg{width:19px}
 #searchMore[open] summary{color:var(--ink);background:var(--field);border-radius:12px}
-#optionSummary{padding:10px 2px;border-top:1px solid var(--line)}
-#searchClock:not([hidden]){padding:4px 0 10px}
-#boarding,#search{margin:0;background:var(--card);box-shadow:var(--shadow);border-radius:21px;padding:20px 16px 16px}
-#boarding>label,#search h2{font-size:1.45rem;line-height:1.4;margin:0 0 15px;letter-spacing:-.02em}
+#optionSummary{margin-top:12px;padding:10px 2px;border-top:1px solid var(--line)}
+#searchClock:not([hidden]){padding-top:10px}
 #boarding input,.searchBox{height:56px;background:var(--field);box-shadow:none;border:1px solid var(--line);font-size:1rem}
 #boarding input{padding:12px 15px}
 #boarding input:focus,.searchBox:focus-within{outline:none;border-color:var(--track);box-shadow:0 0 0 2px color-mix(in srgb,var(--track) 10%,transparent)}
@@ -524,6 +520,7 @@ button.stopPin{flex-direction:column;gap:1px;line-height:1.18}
 #nearby button{border-radius:12px;justify-content:space-between;padding:10px 12px;white-space:normal;max-width:100%}
 #fromBrief{background:var(--card);border-radius:16px;width:100%;display:flex;gap:12px;padding:14px 16px;margin:0 0 14px;box-shadow:var(--shadow);text-align:left}
 #fromBrief small,#fromBrief span{flex:none;font-size:.82rem}
+#fromBrief small{display:flex;align-items:center;gap:8px}
 #fromBrief span{color:var(--track);margin-left:auto}
 #fromBrief strong{font-size:1.05rem}
 #places{margin-top:16px}
@@ -559,10 +556,11 @@ button.stopPin{flex-direction:column;gap:1px;line-height:1.18}
  .appBrand>svg{width:30px;height:30px}
  #appHeader #restart{padding-inline:9px}
  #appHeader #restart svg{display:none}
- #boarding,#search{padding:16px 12px 12px}
- #searchOptions>.conditionRow{width:calc(100% - 88px)}
- #searchMore summary{padding:0 4px;font-size:.78rem}
- #searchOptions #searchWhen{font-size:.88rem}
+ #searchOptions,#boarding,#search{padding:14px 12px 12px}
+ .question{gap:8px;font-size:1.22rem}
+ #searchOptions .question{font-size:1.3rem;margin-right:5.5rem}
+ #searchMore summary{top:7px;right:8px;padding:0 4px;font-size:.8rem}
+ #fromBrief{gap:8px;padding:12px}
  .stopLegend{gap:4px}
  .stopLegend>span{font-size:.72rem}
 }
@@ -598,8 +596,6 @@ button.stopPin{flex-direction:column;gap:1px;line-height:1.18}
 .footTitle{font-size:1.1rem}
 .changeOrigin{margin-left:auto}
 .onlyWalk .floorStack{clear:both}
-#searchOptions #searchWhen{appearance:none;-webkit-appearance:none;outline-offset:-2px}
-#searchOptions>.conditionRow:after{content:'';width:6px;height:6px;transform:rotate(45deg);border:solid currentColor;border-width:0 2px 2px 0;pointer-events:none;flex:none;margin-right:12px;margin-left:-24px}
 #arrivalMap>.row:first-child strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #arrivalMap>.row:first-child small{flex:none}
 #actions.dock{padding-top:10px}
@@ -607,6 +603,7 @@ button.stopPin{flex-direction:column;gap:1px;line-height:1.18}
 #actions .sr{min-width:0;min-height:0}
 #arrivalMap .comparisonNote{text-align:center}
 #arrivalMap .stopSelection{margin-top:8px}
+#departure .field{margin-bottom:0}
 #departure .field>.row{min-height:0}
 #undo{margin-bottom:12px}
 @media(max-height:750px){.stopBoard{height:326px}}

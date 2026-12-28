@@ -373,7 +373,9 @@ for(const key of transportKeys){
  label.append(input,el('span',transportOptions[key]))
  $('transportList').append(label)
 }
+let choosingFrom=false
 function restoreOptions(c={}){
+ choosingFrom=false
  const now=japanNow()
  $('searchWhen').value=c.mode||'now'
  $('searchDate').value=c.date||now.date
@@ -392,6 +394,7 @@ function searchOptions(){
   off:transportKeys.filter(key=>!$('use-'+key).checked)}
 }
 function displayConditions(c){
+ $('whenTitle').textContent=['nowArrival','arrival'].includes(c.mode)?'いつ到着？':'いつ出発？'
  $('searchClock').hidden=c.mode==='now'||c.mode==='nowArrival'
  $('timeBox').hidden=!['departure','arrival'].includes(c.mode)
  $('defaultOrder').textContent=arrivalFirst(c.mode)?'到着が早い順':'おすすめ'
@@ -522,6 +525,25 @@ function discardUndo(){
  previousTrip=undefined
  $('undo').hidden=true
 }
+const searchSteps=['stepTime','stepFrom','stepGoal','stepRoutes','stepGuide']
+function showStep(step){
+ searchSteps.forEach((id,i)=>{
+  const item=$(id)
+  item.setAttribute('data-stop',i+1<step?'✓':String(i+1))
+  item.className=i+1<step?'done':''
+  item.setAttribute('aria-current',step===i+1?'step':'false')
+ })
+}
+// 「今すぐ出発」は確定ボタンなしで使える。出発地を選び始めたら次へ進める。
+for(const id of ['searchOptions','boarding']){
+ const enter=()=>{
+  if(nodes[0].station||editingFrom||showing)return
+  choosingFrom=id==='boarding'
+  showStep(choosingFrom?2:1)
+ }
+ $(id).addEventListener('focusin',enter)
+ $(id).addEventListener('click',enter)
+}
 function layout(){
  const hasGoal=!!(destination||activeSlot)
  const segment=hasGoal||pasted||$('manual').open
@@ -535,21 +557,14 @@ function layout(){
  $('afterTrip').hidden=!after
  $('goalTitle').textContent=after?'降りた後の行き先':'どこへ行く？'
  const hasFrom=!!nodes[0].station
- const step=viewing?4:editingFrom?1:complete?3:hasFrom||segment||opened?2:1
+ const needsFrom=choosingFrom||nodes[0].name||segment||opened
+ showStep(viewing?5:editingFrom?2:complete?4:hasFrom?3:needsFrom?2:1)
  const compact=hasFrom&&!editingFrom
  $('boarding').hidden=compact
  $('keepFrom').hidden=!editingFrom||!hasFrom
  $('fromBrief').hidden=!compact
  $('fromBriefName').textContent=hasFrom?nodes[0].station.name+(nodes[0].station.bus?'（バス停）':''):''
- if(step!==1||$('goal').value||nodes.some(n=>n.station))discardUndo()
- const labels=['乗る場所','目的地','経路','案内']
- labels.forEach((name,i)=>{
-  const item=$(['step1','step2','stepRoutes','step3'][i])
-  item.textContent=name
-  item.setAttribute('data-stop',i+1<step?'✓':String(i+1))
-  item.className=i+1<step?'done':''
-  item.setAttribute('aria-current',step===i+1?'step':'false')
- })
+ if(viewing||segment||opened||$('goal').value||nodes.some(n=>n.station))discardUndo()
  $('result').hidden=!viewing
  $('resume').hidden=viewing||!$('result').firstChild||!(pasted||activeSlot)
  $('resume').textContent=activeSlot&&!pasted?'乗る位置を見る':'案内に戻る'
@@ -1138,7 +1153,6 @@ function drawButtons(){
  $('busReason').hidden=!to?.bus||pasted||(!caution&&!!explicit)
  $('busReason').textContent=caution||'駅から遠いので、近くのバス停にしました。電車とバスのどちらがよいかは乗換NAVITIMEが比べます。'
  showDeparture(from)
- $('departureTitle').textContent='どこから乗る？'
  function option(g,end=false){
   const b=button(g.name+(!end&&g.bus?'（バス停）':'')+(g.area||''),()=>setEndpoint(end?nodes.length-1:0,g))
   if(!end&&!canDepart(g))b.disabled=true

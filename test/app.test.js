@@ -12,6 +12,18 @@ test('ショートカットのリンクは iCloud の指定パスに限定',()=>
  }
 })
 
+test('日時・出発地・目的地の質問と進行表示を同じ順で並べる',()=>{
+ const html=fs.readFileSync('index.html','utf8')
+ const labels=[...html.matchAll(/<h2 class="question"><span>(\d)<\/span><label id="\w+" for="(\w+)">([^<]+)<\/label>/g)]
+ assert.deepEqual(labels.map(m=>m.slice(1)),[
+  ['1','searchWhen','いつ出発？'],['2','from','どこから乗る？'],['3','goal','どこへ行く？']
+ ])
+ const bar=html.match(/<div id="steps"[^>]*>([\s\S]*?)<\/div>/)[1]
+ assert.deepEqual([...bar.matchAll(/<span id="(\w+)">([^<]+)<\/span>/g)].map(m=>m.slice(1)),[
+  ['stepTime','日時'],['stepFrom','出発地'],['stepGoal','目的地'],['stepRoutes','経路'],['stepGuide','案内']
+ ])
+})
+
 test('貼り付けの通知と案内の下にある行き先欄',()=>{
  const html=fs.readFileSync('index.html','utf8')
  assert.match(html,/id="goal"[^>]*enterkeyhint="search"/)
@@ -109,6 +121,26 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   t.after(()=>old?Object.defineProperty(globalThis,name,old):delete globalThis[name])
  }
  await import('../js/app.js?first')
+ const progress=['stepTime','stepFrom','stepGoal','stepRoutes','stepGuide']
+ function checkProgress(current){
+  assert.deepEqual(progress.filter(id=>$(id)['aria-current']==='step'),[current])
+  progress.forEach((id,i)=>assert.equal($(id)['data-stop'],i<progress.indexOf(current)?'✓':String(i+1)))
+ }
+ checkProgress('stepTime')
+ assert.equal($('searchWhen').value,'now')
+ for(const mode of ['departure','arrival','first','last','nowArrival','now']){
+  $('searchWhen').value=mode
+  $('searchWhen').onchange()
+  assert.equal($('whenTitle').textContent,['nowArrival','arrival'].includes(mode)?'いつ到着？':'いつ出発？')
+  assert.equal($('searchClock').hidden,['now','nowArrival'].includes(mode))
+  assert.equal($('timeBox').hidden,!['departure','arrival'].includes(mode))
+ }
+ fire($('boarding'),'focusin')
+ checkProgress('stepFrom')
+ fire($('searchOptions'),'focusin')
+ checkProgress('stepTime')
+ fire($('boarding'),'click')
+ checkProgress('stepFrom')
  assert.equal($('boarding').hidden,false)
  assert.equal($('guideActions').hidden,true)
  assert.equal($('beforeTrip').hidden,true)
@@ -124,6 +156,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   assert.equal(JSON.parse(store.get('nagoya-last')),null)
  }
  restart(false)
+ checkProgress('stepTime')
  $('goal').value='名古'
  fire($('goal'),'input')
  restart(true)
@@ -973,7 +1006,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  $('goal').onkeydown({key:'Enter',preventDefault(){}})
  assert.equal($('searchStatus').text,'行き先を選んでください')
  assert.equal($('destination').hidden,true)
- assert.equal($('step1')['aria-current'],'step')
+ assert.equal($('stepTime')['aria-current'],'step')
  navigator.clipboard.readText=async()=>ride
  await $('paste').click()
  assert.equal(result.hidden,false)
@@ -983,7 +1016,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.equal($('suggestions').firstChild.text,'東海市役所')
  await $('suggestions').firstChild.click()
  assert.match(result.text,/太田川で降りる.*改札口を出る.*東海市役所.*歩く道/)
- assert.equal($('step3')['aria-current'],'step')
+ assert.equal($('stepGuide')['aria-current'],'step')
  await import('../js/app.js?guideReload')
  assert.equal(result.hidden,false)
  $('shareRoute').click()
@@ -1006,10 +1039,15 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  await import('../js/app.js?noDeparture')
  assert.equal($('goal').value,'東海市役所')
  assert.equal($('to').value,'太田川')
- assert.equal($('step2')['aria-current'],'step')
+ checkProgress('stepFrom')
  $('from').value='金山'
  $('from').oninput()
  $('departure').firstChild.children[1].firstChild.click()
+ checkProgress('stepRoutes')
+ $('fromBrief').click()
+ checkProgress('stepFrom')
+ $('keepFrom').click()
+ checkProgress('stepRoutes')
  navigator.clipboard.readText=async()=>{reads++;return ''}
  const before=reads
  events.visibilitychange()
