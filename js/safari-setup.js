@@ -65,7 +65,7 @@ function setupWizard(){
 }
 function installed(){
  const data=document.documentElement.dataset
- return data.nagoyaBridgeVersion==='1.10.0'&&data.nagoyaTabCleanup==='ready'
+ return data.nagoyaBridgeVersion==='1.11.0'&&data.nagoyaTabCleanup==='ready'
 }
 function showStatus(){
  const {nagoyaNavitime,nagoyaAutoReturn,nagoyaTabCleanup,nagoyaBridgeVersion}=document.documentElement.dataset
@@ -88,8 +88,9 @@ function showStatus(){
  $('prevSetup').hidden=previous||step===1
  $('installTitle').textContent=previous?'連携を更新する':'連携を仕上げる'
  $('safariAction').textContent=previous?'Update（更新）':'Install（インストール）'
- if(ready)status.textContent='Ver.1.10.0 を確認しました。読み取り設定の自動反映が有効です。'
- else if(nagoyaBridgeVersion==='1.10.0')status.textContent='Ver.1.10.0 がまだ動作していません。Userscriptsの許可を確認してください。'
+ if(ready)status.textContent='Ver.1.11.0 を確認しました。終電・終バスの一括検索と読み取り設定の自動反映が有効です。'
+ else if(nagoyaBridgeVersion==='1.11.0')status.textContent='Ver.1.11.0 がまだ動作していません。Userscriptsの許可を確認してください。'
+ else if(nagoyaBridgeVersion==='1.10.0')status.textContent='Ver.1.10.0でも引き続き検索できます。終電・終バスをまとめて調べるには、一度だけ更新してください。'
  else if(nagoyaTabCleanup==='ready')status.textContent='Ver.1.9.2でも引き続き検索できます。読み取り設定を自動で反映するには、一度だけ更新してください。'
  else if(previous)status.textContent='読み取り設定の自動反映と検索用タブの自動終了を使うには、スクリプトを更新してください。'
  else status.textContent=autoReturn&&step===4?'まだ連携を確認できません。インストールとSafariの許可を確認してください。':''

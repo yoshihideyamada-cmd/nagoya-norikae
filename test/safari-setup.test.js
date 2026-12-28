@@ -8,7 +8,7 @@ const script=readFileSync('js/safari-setup.js','utf8')
 const app='https://yoshihideyamada-cmd.github.io/nagoya-norikae/'
 const old={nagoyaNavitime:'ready',nagoyaAutoReturn:'ready',nagoyaBackground:'ready'}
 const v192={...old,nagoyaTabCleanup:'ready'}
-const updated={nagoyaTabCleanup:'ready',nagoyaBridgeVersion:'1.10.0'}
+const updated={nagoyaTabCleanup:'ready',nagoyaBridgeVersion:'1.11.0'}
 const event=(node,type)=>node.dispatchEvent(new Event(type))
 
 function page({history={state:{other:true}},referrer=app,flags={},hash='',store=new Map(),ua='iPhone Safari'}={}){
@@ -79,12 +79,20 @@ test('Ver.1.9.2のまま、または新版の準備中なら再確認しても�
  assert.deepEqual(checked.actions,[])
  assert.equal(checked.element('safariInstall').hidden,false)
  checked.click('safariCheck')
- const pending=page({history:checked.history,flags:{nagoyaBridgeVersion:'1.10.0'}})
+ const pending=page({history:checked.history,flags:{nagoyaBridgeVersion:'1.11.0'}})
  pending.show()
  assert.deepEqual(pending.actions,[])
  pending.notify()
  assert.deepEqual(pending.actions,[app])
- assert.match(pending.element('safariScriptStatus').textContent,/Ver\.1\.10\.0.*自動反映が有効/)
+ assert.match(pending.element('safariScriptStatus').textContent,/Ver\.1\.11\.0.*終電・終バス.*自動反映が有効/)
+})
+
+test('Ver.1.10.0では通常検索を妨げず終電・終バスの一括検索用に更新を案内する',()=>{
+ const p=page({flags:{...v192,nagoyaBridgeVersion:'1.10.0'}})
+ assert.match(p.element('safariScriptStatus').textContent,/Ver\.1\.10\.0でも引き続き検索できます。.*終電・終バス/)
+ assert.equal(p.element('safariReady').hidden,true)
+ assert.equal(p.element('safariInstall').hidden,false)
+ assert.match(p.element('safariAction').textContent,/Update/)
 })
 
 test('スクリプトのタブから戻ったときだけ一度再読み込みし、検出後に元のアプリへ戻る',()=>{

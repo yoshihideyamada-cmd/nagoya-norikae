@@ -10,6 +10,7 @@ import {underground,indoorExitRoute} from './underground.js'
 import {walkingSections,walkingPhotos} from './walking.js'
 import {transferPlans,floorChange} from './concourse.js'
 import {routeSummary,rankArrivals,arrivalFirst} from './route-cards.js'
+import {setupLastSheet} from './last-sheet.js'
 import {setupShare,alightTime} from './route-share.js'
 import {routeLinks} from './route-link.js'
 import {platformExit} from './platform-exit.js'
@@ -369,9 +370,10 @@ for(const key of transportKeys){
  label.append(input,el('span',transportOptions[key]))
  $('transportList').append(label)
 }
-let choosingFrom=false
+let choosingFrom=false,serviceDay
 function restoreOptions(c={}){
  choosingFrom=false
+ serviceDay=undefined
  const now=japanNow()
  $('searchWhen').value=['departure','arrival','last','first'].includes(c.mode)?c.mode:'now'
  $('searchDate').value=c.date||now.date
@@ -400,6 +402,7 @@ function displayConditions(c){
 }
 for(const id of ['searchWhen','searchDate','searchTime','searchOrder','searchSpeed',...transportKeys.map(k=>'use-'+k)]){
  $(id).onchange=()=>{
+  if(['searchWhen','searchDate','searchTime'].includes(id))serviceDay=undefined
   if(id==='searchWhen'&&$(id).value!=='now'&&$('searchClock').hidden){
    const now=japanNow()
    $('searchDate').value=now.date
@@ -415,6 +418,7 @@ restoreOptions()
 const bindScript=scriptUpdate({doc:document,win:window,save:()=>saveSearch(),
  canReload:()=>ready&&!background&&!detail&&!$('source').value&&(!!destination||!!activeSlot||!$('goal').value)&&
   !nodes.some(n=>n.name&&!n.station)})
+const lastSheet=setupLastSheet({$,el,net,code:stopCode,bindScript})
 function stopCode(station){
  return navitimeCodes[station.bus?'bus':'rail']?.[stationId(station)]
 }
@@ -1232,7 +1236,7 @@ function saveSearch(launch=false){
    busTo:nodes[i-1]?.busFrom&&!n.station?n.name:undefined,
    walkTo:(isWalkingLeg(nodes[i-1])||isWalkingLeg(n))&&!n.station?n.label||n.name:undefined}
  })
- const state={conditions:searchOptions(),walkOnly:nodes[0].onFoot&&!nodes[0].station?.gps||undefined,result:showing&&!nodes[0].station?.gps,opened:opened||launch,pasted,stations,destination:goal,exitChoice:walk?.manual}
+ const state={conditions:searchOptions(),serviceDay,walkOnly:nodes[0].onFoot&&!nodes[0].station?.gps||undefined,result:showing&&!nodes[0].station?.gps,opened:opened||launch,pasted,stations,destination:goal,exitChoice:walk?.manual}
  const {expires:old,...previous}=get('nagoya-last',{})
  if(old>Date.now()&&JSON.stringify(previous)===JSON.stringify(state))return
  const expires=Date.now()+lifetime
@@ -1245,6 +1249,7 @@ $('safariSetup').onclick=()=>saveSearch()
 $('navitime').onpointerdown=()=>saveSearch(true)
 $('navitime').onclick=prepareNavitime
 function prepareNavitime(){
+ serviceDay=searchOptions().date||japanNow().date
  const retry=retryInTab
  clearNavitimeReturn()
  retryInTab=retry
@@ -1859,7 +1864,8 @@ function render(focus=false){
  }
  if((activeSlot||onFoot)&&!destination&&detail){layout();return}
  const lift=$('lift').checked,last=nodes.at(-1)
- const stamp=sharedView?.stamp||japanNow()
+ const now=japanNow()
+ const stamp=sharedView?.stamp||{...now,date:serviceDay||now.date}
  const time=arrivalMinutes(last.arrival||last.time||stamp.time)
  const tripDate=searchOptions().date||stamp.date
  // 一つ前の乗車と最後の徒歩だけを結ぶ。連続する徒歩は各経由地を残す。
@@ -2252,6 +2258,7 @@ function render(focus=false){
   note.append(button('徒歩案内を再読み込み',()=>location.reload()))
   result.append(note)
  }
+ lastSheet.setTrip({nodes,rides,date:tripDate,conditions:searchOptions()})
  // 出口の比較中に、仮の乗車位置・出口で送らない。文面は共有を開いた時点で固定する。
  $('shareRoute').disabled=!!final?.pending
  $('shareLabel').textContent=final?.pending?'出口を比較中…':'LINEで共有'
@@ -2334,10 +2341,11 @@ function returnCandidates(){
  if(!data?.nagoyaCandidates||!ready)return
  const payload=data.nagoyaCandidates
  delete data.nagoyaCandidates
- const request=savedRequest()
- if(!request||pendingShare!==undefined||location.hash)return
  let batch
  try{batch=JSON.parse(payload)}catch{return}
+ if(batch&&lastSheet.receiveSingle(batch))return
+ const request=savedRequest()
+ if(!request||pendingShare!==undefined||location.hash)return
  if(batch?.request!==request.url||!Array.isArray(batch.choices))return
  clearNavitimeReturn()
  const entries=[]
@@ -2446,6 +2454,7 @@ function stopsForTrip(stop=nodes.at(-1).station){
  return stop?.bus&&stop.placeId?[stop,...busStops]:busStops
 }
 async function guideRoute(parsed,automatic){
+ if(!automatic||!serviceDay)serviceDay=searchOptions().date||japanNow().date
  editingFrom=false
  const walkOnly=parsed.nodes.length>1&&parsed.nodes.slice(0,-1).every(isWalkingLeg)
  if(parsed.nodes.length<2||(!walkOnly&&!parsed.nodes.some(n=>n.candidates?.length||n.busFrom)&&!parsed.nodes.every(n=>n.kind)))
@@ -2569,6 +2578,8 @@ if(last&&!(last.expires>Date.now())){
 if(last){
  expireAt(last.expires)
  restoreOptions(last.conditions)
+ if(/^\d{4}-\d\d-\d\d$/.test(last.serviceDay)&&Number.isFinite(Date.parse(last.serviceDay))&&
+  new Date(last.serviceDay).toISOString().slice(0,10)===last.serviceDay)serviceDay=last.serviceDay
 }
 if(Array.isArray(last?.stations)&&last.stations.length>=2){
  nodes=last.stations.map(({id,local,indoorExit,bus,busFrom,busTo,walkTo,busOperator,terminal,walk,manual,busDetail,platform,time,arrival,
@@ -2696,6 +2707,7 @@ $('cancelSearch').onclick=()=>{
 }
 window.addEventListener('pagehide',()=>{if(background)$('cancelSearch').onclick()})
 window.addEventListener('nagoya-navitime-no-result',()=>{
+ if(lastSheet.receiveSingle())return
  if(background){
   recoverSearch()
   return

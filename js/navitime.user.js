@@ -2,7 +2,7 @@
 // @name         なごや乗りかえ NAVITIME自動取り込み
 // @description  ページメニュー → Userscripts → Install（更新時はUpdate）。NAVITIMEの検索結果をなごや乗りかえに取り込みます。
 // @namespace    https://yoshihideyamada-cmd.github.io/nagoya-norikae/
-// @version      1.10.0
+// @version      1.11.0
 // @updateURL    https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
 // @downloadURL  https://yoshihideyamada-cmd.github.io/nagoya-norikae/js/navitime.user.js
 // @match        https://www.navitime.co.jp/transfer/*
@@ -261,7 +261,8 @@
  }
  // 広告、リンク、時刻表へのボタン、お知らせは渡さず、移動に使う項目を取り出す。
  function service(row){
-  const body=row.innerText.normalize('NFKC').replace(/時刻表/g,' ')
+  // 翌日以降の検索では路線名の前に注記が入る。先頭の項目を選ぶ前に除く。
+  const body=row.innerText.normalize('NFKC').replace(/※\s*経路結果は翌日以降の便となります。?/g,' ').replace(/時刻表/g,' ')
   const fields=body.split(/\n|\s*\|\s*/).map(x=>x.trim()).filter(Boolean)
   // 徒歩区間では改札と出口が先頭に並び、その後に次のバス乗り場が出ることがある。
   if(fields.some(x=>/^徒歩(?:$|\s|\d)/.test(x))){
@@ -543,7 +544,7 @@
   return
  }
  if(!/^\/nagoya-norikae\/(?:index\.html|safari\.html)?$/.test(location.pathname))return
- document.documentElement.dataset.nagoyaBridgeVersion='1.10.0'
+ document.documentElement.dataset.nagoyaBridgeVersion='1.11.0'
  if(location.pathname.endsWith('/safari.html')&&location.hash.startsWith(relay)){
   receiveJob(location.hash.slice(relay.length)).catch(()=>{})
   return
@@ -553,6 +554,7 @@
  if(supportsBackground){
   document.documentElement.dataset.nagoyaBackground='ready'
   document.documentElement.dataset.nagoyaTabCleanup='ready'
+  document.documentElement.dataset.nagoyaLastService='ready'
  }
  document.documentElement.dataset.nagoyaNavitime='ready'
  document.documentElement.dataset.nagoyaBusLookup='ready'
@@ -573,29 +575,35 @@
  }
  cleanExpired().catch(()=>{})
  let importing=false,navigating=false
- let activeId
+ let activeId,lastBatch
  function done(id,choices,request){
   if(activeId!==id)return
   activeId=undefined
-  navigating=false
   clearJob(id)
-  if(sessionStorage.getItem(key)!==id)return
-  sessionStorage.removeItem(key)
+  const own=sessionStorage.getItem(key)===id
+  if(own)sessionStorage.removeItem(key)
+  if(lastBatch){
+   lastBatch.finish(own?choices||[]:null)
+   return
+  }
+  navigating=false
+  if(!own)return
   if(choices)deliver(request,choices)
   else window.dispatchEvent(new Event('nagoya-navitime-no-result'))
  }
- async function background(url,link,rules){
+ async function background(url,link,rules,buses){
+  const batch=lastBatch
   let id,started=false
   try{
    id=crypto.randomUUID()
    const request=url.href,expires=Date.now()+waitForResults
-   const active=()=>activeId===id&&sessionStorage.getItem(key)===id&&Date.now()<expires
+   const active=()=>activeId===id&&sessionStorage.getItem(key)===id&&Date.now()<expires&&(!batch||batch.current())
    sessionStorage.setItem(key,id)
    started=true
    activeId=id
-   window.dispatchEvent(new Event('nagoya-navitime-start'))
+   if(!batch)window.dispatchEvent(new Event('nagoya-navitime-start'))
    setTimeout(()=>done(id),waitForResults)
-   const stops=busStops(link)
+   const stops=busStops(link,buses)
    await GM.setValue(jobKey(id),{id,request,expires,state:'opening'})
    if(!active()){await clearJob(id);return}
    const opened=await GM.openInTab(app+'safari.html'+relay+id,true)
@@ -616,29 +624,110 @@
    }
   }catch{
    if(!started){
+    if(batch){batch.finish([]);return}
     navigating=false
     window.dispatchEvent(new Event('nagoya-navitime-no-result'))
    }
   }finally{if(started)done(id)}
  }
- function busStops(link){
-  const buses=JSON.parse(link.dataset?.navitimeBusStops||'[]')
+ function busStops(link,buses=JSON.parse(link.dataset?.navitimeBusStops||'[]')){
   return ['orv','dnv'].map((side,i)=>({side,bus:buses[i]})).filter(stop=>validStop(stop.bus))
  }
+ // 終電・終バスはボタンを押した時点の区間のみ。全件を照合してから専用タブを一つずつ開く。
+ function lastRequests(raw){
+  if(!supportsBackground||!raw||raw.length>32768)return
+  const {id,requests}=JSON.parse(raw)
+  if(!valid(id)||!Array.isArray(requests)||!requests.length||requests.length>8)return
+  const seen=new Set()
+  let day
+  for(const {url,buses=[]} of requests){
+   if(typeof url!=='string'||url.length>2048||!Array.isArray(buses)||buses.length>2)return
+   const target=new URL(url),p=target.searchParams
+   if(!allowed(target)||target.href!==url||p.get('basis')!=='3'||p.get('hour')!=='00'||p.get('minute')!=='00')return
+   const date=(p.get('month')||'').replace('/','-')+'-'+p.get('day')
+   if(!/^\d{4}\/\d{2}$/.test(p.get('month'))||!/^\d{2}$/.test(p.get('day'))||
+      new Date(date).toISOString().slice(0,10)!==date||day&&day!==date)return
+   day=date
+   for(const [name,value] of p){
+    if(p.getAll(name).length!==1)return
+    if(/^(?:(?:orv|dnv)Station(?:Code|Name)|basis|month|day|hour|minute)$/.test(name))continue
+    if(/^thrStationCode[1-3]$/.test(name)&&code(value))continue
+    if(name==='sort'&&/^[0124]$/.test(value)||name==='wspeed'&&/^(156|125|100|83|66)$/.test(value))continue
+    if(!/^(mtrplbus|intercitybus|sprexprs|utrexprs|othexprs|airplane|ferry)$/.test(name)||!/^[01]$/.test(value))return
+   }
+   let missing=false
+   for(const [i,side] of ['orv','dnv'].entries()){
+    const name=p.get(side+'StationName'),station=p.get(side+'StationCode'),bus=buses[i]
+    if(name!==null&&(!name.trim()||name.length>120||/[\u0000-\u001f]/.test(name)))return
+    if(station!==null){
+     if(!code(station)||bus!=null)return
+    }else{
+     if(!validStop(bus)||!bus.name.trim()||Math.abs(bus.lat)>90||Math.abs(bus.lon)>180||
+        Object.keys(bus).some(key=>!['name','lat','lon','operators'].includes(key))||
+        !bus.operators.every(op=>typeof op==='string'&&op.length<=100))return
+     missing=true
+    }
+   }
+   if(missing!==(target.pathname==='/transfer/'))return
+   p.sort()
+   // 両端とも未照合なら停留所名・位置はURLに含まれない。
+   const pair=JSON.stringify([target.href,[buses[0],buses[1]].map(b=>b&&[b.name,b.lat,b.lon,b.operators])])
+   if(seen.has(pair))return
+   seen.add(pair)
+  }
+  return {id,requests}
+ }
+ async function searchLast(button){
+  const raw=button.dataset.navitimeLast
+  let batch
+  try{batch=lastRequests(raw)}catch{return}
+  if(!batch||navigating)return
+  const rules=linkRules(button.dataset.navitimeRules)
+  batch.current=()=>lastBatch===batch&&button.isConnected!==false&&button.dataset.navitimeLast===raw
+  navigating=true
+  lastBatch=batch
+  try{
+   for(const [index,{url,buses=[]}] of batch.requests.entries()){
+    if(!batch.current())break
+    const choices=await new Promise(resolve=>{
+     batch.finish=resolve
+     background(new URL(url),button,rules,buses)
+    })
+    if(!choices||!batch.current())break
+    document.documentElement.dataset.nagoyaLastResult=JSON.stringify({id:batch.id,index,request:url,choices})
+    window.dispatchEvent(new Event('nagoya-last-result'))
+   }
+  }finally{if(lastBatch===batch)cancelLast()}
+ }
+ function cancelLast(){
+  if(!lastBatch)return
+  if(activeId)done(activeId)
+  lastBatch=undefined
+  navigating=false
+ }
+ window.addEventListener('nagoya-last-cancel',cancelLast)
  window.addEventListener('pagehide',()=>{
+  cancelLast()
   if(!activeId)return
   try{if(sessionStorage.getItem(key)===activeId)sessionStorage.removeItem(key)}catch{}
   done(activeId)
  })
  document.addEventListener('click',event=>{
   if(activeId&&sessionStorage.getItem(key)!==activeId)done(activeId)
-  if(!navigating||!event.target.closest?.('#navitime'))return
+  if(!navigating||!event.target.closest?.('#navitime,#lastService'))return
   event.preventDefault()
   event.stopImmediatePropagation()
  },true)
  document.addEventListener('click',event=>{
-  const link=event.target.closest?.('#navitime')
+  const link=event.target.closest?.('#navitime,#lastService')
   if(!event.isTrusted||event.defaultPrevented||!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return
+  if(link.id==='lastService'){
+   if(!navigating&&supportsBackground&&link.dataset?.navitimeLast){
+    event.preventDefault()
+    searchLast(link)
+   }
+   return
+  }
   const url=new URL(link.href)
   if(url.origin!=='https://www.navitime.co.jp'||!url.pathname.startsWith('/transfer/'))return
   event.preventDefault()

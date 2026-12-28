@@ -1590,6 +1590,36 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
  assert.match(result.text,/前から1両目1番ドア.*栄で降りる17:51着.*北改札口を出る.*10A番出口から外へ/)
  assert.equal(location.hash,fromLine.hash)
  assert.equal(store.get('nagoya-last'),previousTrip)
+ // 共有リンクから終電を照会しても、元の案内と端末の検索履歴は変更しない。
+ {
+  const original=result.text
+  const link=$('lastService')
+  assert.equal(link.hidden,false)
+  link.dataset={}
+  const data={nagoyaLastService:'ready'}
+  document.documentElement={dataset:data}
+  link.onclick({currentTarget:link,isTrusted:true,button:0})
+  const {id,requests}=JSON.parse(link.dataset.navitimeLast)
+  assert.equal(requests.length,1)
+  const request=requests[0].url
+  assert.equal(new URL(request).searchParams.get('basis'),'3')
+  const choices=[{text:'23:59 発 金山 名古屋市営名城線右回り 栄,大曽根方面 00:06 着 栄',places:['金山','栄']}]
+  for(const key of ['stale',id]){
+   data.nagoyaLastResult=JSON.stringify({id:key,index:0,request,choices})
+   events['nagoya-last-result']()
+   assert.equal($('lastTrips').text.includes('23:59'),key===id)
+  }
+  assert.match($('lastTrips').text,/終電.*金山.*栄.*23:59.*翌00:06/)
+  $('lastBack').click()
+  window.dispatchEvent=e=>events[e.type]?.()
+  $('lastSheet').onclose()
+  delete window.dispatchEvent
+  delete document.documentElement
+  assert.equal($('lastSheet').open,false)
+  assert.equal(location.hash,fromLine.hash)
+  assert.equal(result.text,original)
+  assert.equal(store.get('nagoya-last'),previousTrip)
+ }
  $('restart').click()
  assert.equal(location.hash,'')
  assert.equal(store.get('nagoya-last'),previousTrip)
@@ -1642,6 +1672,7 @@ test('貼り付け許可・手動欄・修正・保存対象・再表示・従�
   assert.equal(direct.blocked,true)
   assert.equal($('result').hidden,false)
   assert.match(result.text,/自由ヶ丘.*愛知中学校/s)
+  assert.equal($('lastService').hidden,true)
   assert.equal(JSON.parse(store.get('nagoya-last')).walkOnly,true)
  }
 })

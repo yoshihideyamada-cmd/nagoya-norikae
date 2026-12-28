@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {bridgeVersion,readingRules} from '../js/navitime-bridge.js'
+import {navitimeURL} from '../js/search.js'
 
 const source=fs.readFileSync('js/navitime.user.js','utf8')
 const key='nagoya-navitime-return'
@@ -77,7 +78,7 @@ function safari(background=false){
     get textContent(){return this.text}
    })}
   vm.runInNewContext(source,{location,window,document,URL,URLSearchParams,AbortSignal,
-   fetch:async()=>({ok:true,json:async()=>env.lookup||[]}),crypto:{randomUUID:()=>id},
+   fetch:async()=>({ok:true,json:async()=>env.lookup||[]}),crypto:{randomUUID:()=>env.nextId||id},
    sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
    GM:{...(background?{
     listValues:async()=>[...values.keys()],
@@ -108,7 +109,7 @@ function safari(background=false){
     if(env.failSave===true||env.failSave==='route'&&value[key]?.text)throw Error('storage unavailable')
     owner.tab=structuredClone(value)
    }},
-   Event,Date:{now:()=>now},setTimeout:(fn,delay)=>timers.push({fn,at:now+delay})})
+   Event,Date:class extends Date{static now(){return now}},setTimeout:(fn,delay)=>timers.push({fn,at:now+delay})})
   function click(item,extra={}){
    let prevented=false
    events.get('click')({isTrusted:true,button:0,target:{closest:()=>item},preventDefault(){prevented=true},...extra})
@@ -374,6 +375,15 @@ test('同じ検索の全候補をタップなしでアプリに一度だけ渡�
  await browser.tick(1000)
  assert.equal(reload.dataset.nagoyaCandidates,undefined)
 })
+test('翌日以降の注記が先頭でも路線名・行先・駅数を保持する',async()=>{
+ const {browser,page}=await startAuto()
+ page.details[0].children[1].innerText='※経路結果は翌日以降の便となります\n名鉄常滑・空港線急行\n名鉄岐阜行\n３駅'
+ page.details[1].children[1].innerText='※ 経路結果は翌日以降の便となります。 | ＪＲ中央本線快速 | 高蔵寺行 | ４駅'
+ await browser.tick(600)
+ const [meitetsu,jr]=browser.tab[key].choices
+ assert.equal(meitetsu.text.split('\n')[2],'名鉄常滑・空港線急行 名鉄岐阜行 3駅')
+ assert.equal(jr.text.split('\n')[2],'JR中央本線快速 高蔵寺行 4駅')
+})
 test('検索条件の不一致、欠けた詳細、同時刻で照合不能な別便、期限切れは自動で戻らない',async()=>{
  for(const change of ['date','detail','time','route','same','expired']){
   const {browser,page}=await startAuto(change==='date'?search+'&minute=10':search)
@@ -416,6 +426,147 @@ test('改札と出口が徒歩の前にある場合も、徒歩区間とその�
 })
 
 const bgLink={href:search,dataset:{navitimeChoices:'ready',navitimeBackground:'ready'}}
+const lastOpts={mode:'last',date:'2027-02-01',order:'4',speed:'100'}
+const lastRail=navitimeURL('00001879','00005479','名古屋','栄',{...lastOpts,off:['mtrplbus','intercitybus']})+'&thrStationCode1=00004372'
+const lastBus=navitimeURL('00191614','00001879','光ケ丘','名古屋駅',lastOpts)
+const lastJobs=[{url:lastRail,buses:[null,null]},{url:lastBus}]
+const batchId='22222222-3333-4444-8888-999999999999'
+function lastFixture(requests=lastJobs){
+ const browser=safari(true),home=browser.load(app)
+ const button={id:'lastService',dataset:{navitimeLast:JSON.stringify({id:batchId,requests}),navitimeRules:readingRules}}
+ const received=[],ordinary=[]
+ home.window.addEventListener('nagoya-last-result',()=>{
+  received.push(JSON.parse(home.dataset.nagoyaLastResult))
+  delete home.dataset.nagoyaLastResult
+ })
+ for(const evt of ['start','candidates','no-result'])
+  home.window.addEventListener('nagoya-navitime-'+evt,()=>ordinary.push(evt))
+ return {browser,home,button,received,ordinary}
+}
+test('終便を調べるには背面機能と実タップが必要。全件が同じ有効な日付・指定先・終電条件なら起動',async()=>{
+ assert.equal(safari().load(app).dataset.nagoyaLastService,undefined)
+ const {browser,home,button,ordinary}=lastFixture()
+ assert.equal(home.dataset.nagoyaLastService,'ready')
+ for(const extra of [{isTrusted:false},{defaultPrevented:true},{button:1},{metaKey:true},{altKey:true},{ctrlKey:true},{shiftKey:true}])
+  assert.equal(home.click(button,extra),false)
+ const invalid=[
+  [],[...lastJobs,lastJobs[0]],[lastJobs[0],{url:lastRail}],
+  Array.from({length:9},(_,i)=>({url:lastRail.replace('00005479','0000547'+i)})),
+  [{url:lastBus,buses:[{name:'栄',lat:35,lon:137,operators:[]},null]}],
+  [{url:navitimeURL(undefined,undefined,'','',lastOpts)}],
+  ...['https://example.org/',lastBus.replace('searchlist','foo'),lastBus+'#foo',lastBus+'&foo=1',
+   lastBus+'&thrStationCode4=00004372',lastBus+'&thrStationCode1=abc',
+   lastBus.replace('basis=3','basis=1'),lastBus+'&basis=0',lastBus.replace('00191614','123'),
+   lastBus.replace('day=01','day=31'),lastBus.replace('day=01','day=02'),lastBus.replace('hour=00','hour=15')]
+   .map(url=>[lastJobs[0],{url}])
+ ]
+ for(const raw of ['{',JSON.stringify({id:'not-a-uuid',requests:lastJobs}),...invalid.map(requests=>JSON.stringify({id,requests}))]){
+  button.dataset.navitimeLast=raw
+  home.click(button)
+  await browser.tick()
+  assert.equal(browser.opened.length,0,raw)
+ }
+ assert.deepEqual(ordinary,[])
+})
+test('終電と未照合の終バスを順番に一度ずつ検索。通常の経路を上書きせず区間番号と元のURLを返す',async()=>{
+ const bus={name:'栄',lat:35.168,lon:136.908,operators:['名古屋市営']}
+ const href=navitimeURL('00001879',undefined,'名古屋','栄',lastOpts)
+ const {browser,home,button,received,ordinary}=lastFixture([lastJobs[0],{url:href,buses:[null,bus]}])
+ browser.lookup=[{name:'栄〔名古屋市営バス〕',types:['shuttle_busstop'],id:'00999999',coord:bus}]
+ assert(home.click(button))
+ await browser.tick()
+ assert.equal(browser.opened.length,1)
+ home.click(button)
+ await browser.tick()
+ assert.equal(browser.opened.length,1)
+ browser.nextId=otherId
+ for(const [i,url] of [lastRail,href].entries()){
+  const owner={tab:{}},session=new Map()
+  const load=url=>browser.load(url,session,owner)
+  assert.equal(browser.opened.length,i+1)
+  assert.equal(browser.opened[i].hidden,true)
+  assert.equal(browser.opened[i].url,app+'safari.html#nagoya-search='+(i?otherId:id))
+  const relay=load(browser.opened[i].url)
+  await browser.tick()
+  assert.deepEqual(relay.replaced,[url])
+  assert.deepEqual(owner.tab[key].rules,JSON.parse(readingRules))
+  let page=load(url)
+  if(i){
+   await browser.tick()
+   assert.equal(new URL(page.replaced[0]).searchParams.get('dnvStationCode'),'00999999')
+   page=load(page.replaced[0])
+  }
+  await browser.tick(250)
+  assert.equal(page.closed,1)
+  assert.equal(received.length,i+1)
+  const {choices,...meta}=received[i]
+  assert.equal(choices.length,2)
+  assert.deepEqual(meta,{id:batchId,index:i,request:url})
+ }
+ await browser.tick(26000)
+ assert.equal(browser.values.size,0)
+ assert.equal(browser.session.has(key),false)
+ assert.equal(home.location.href,app)
+ assert.equal(home.dataset.nagoyaCandidates,undefined)
+ assert.deepEqual(ordinary,[])
+ assert.equal(received.length,2)
+ assert(home.click(bgLink))
+ await browser.tick()
+ assert.deepEqual(ordinary,['start'])
+})
+test('両端が未照合でURLが同じでも別のバス停は区別。1件の失敗・期限切れでほかの区間を失わない',async()=>{
+ const url=navitimeURL(undefined,undefined,'','',lastOpts)
+ const stop=name=>({name,lat:35,lon:137,operators:['名古屋市営']})
+ const a=stop('栄'),b=stop('光ケ丘'),c=stop('名古屋駅')
+ const {browser,home,button,received,ordinary}=lastFixture([{url,buses:[a,b]},{url,buses:[a,c]}])
+ browser.failOpen=true
+ home.click(button)
+ await browser.tick()
+ assert.deepEqual(received,[0,1].map(index=>({id:batchId,index,request:url,choices:[]})))
+ browser.failOpen=false
+ home.click(button)
+ await browser.tick(24999)
+ assert.equal(browser.opened.length,1)
+ browser.nextId=otherId
+ await browser.tick(1)
+ assert.equal(browser.opened.length,2)
+ assert.deepEqual(received[2],received[0])
+ assert.deepEqual([...browser.values.values()][0].stops.map(s=>s.bus),[a,c])
+ await browser.tick(25000)
+ assert.deepEqual(received[3],received[1])
+ assert.deepEqual(ordinary,[])
+ assert.equal(browser.values.size,0)
+})
+test('終便照会の途中で閉じる・ページを離れると追加検索をやめる。現在の通常検索の中止とは分離',async()=>{
+ for(const mode of ['cancel','pagehide','pending','removed']){
+  const {browser,home,button,received,ordinary}=lastFixture()
+  let release
+  if(mode==='pending')browser.opening=new Promise(resolve=>{release=resolve})
+  home.click(button)
+  await browser.tick()
+  assert.equal(browser.opened.length,1)
+  if(mode==='pagehide')home.window.dispatchEvent(new Event('pagehide'))
+  else{
+   delete button.dataset.navitimeLast
+   if(mode!=='removed')home.window.dispatchEvent(new Event('nagoya-last-cancel'))
+  }
+  release?.()
+  await browser.tick(26000)
+  assert.equal(browser.opened.length,1)
+  assert.equal(browser.values.size,0)
+  assert.equal(browser.session.has(key),false)
+  assert.deepEqual(received,[])
+  assert.deepEqual(ordinary,[])
+  if(mode==='pagehide')continue
+  browser.nextId=otherId
+  home.click(bgLink)
+  home.window.dispatchEvent(new Event('nagoya-last-cancel'))
+  await browser.tick()
+  assert.deepEqual(ordinary,['start'])
+  assert.equal(browser.opened.length,2)
+  assert.equal(browser.session.get(key),otherId)
+ }
+})
 async function backgroundSearch(change,link=bgLink){
  const browser=safari(true),home=browser.load(app)
  const results=[]

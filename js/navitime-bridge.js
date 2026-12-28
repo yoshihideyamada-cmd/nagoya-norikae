@@ -1,5 +1,5 @@
 // 読み取り規則はこのサイトのリリースに含める。拡張側は項目名と短い語句のみを受け取る。
-export const bridgeVersion='1.10.0'
+export const bridgeVersion='1.11.0'
 export const readingRules=JSON.stringify({
  v:1,
  classes:{time:'departure-arrival-time',price:'price',section:'section-name',
